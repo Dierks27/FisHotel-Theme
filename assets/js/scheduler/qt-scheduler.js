@@ -1322,6 +1322,20 @@
     return m ? '20' + m[1] + m[2] : String(value === null || value === undefined ? '' : value);
   }
 
+  /**
+   * What the Start Date field settles on (v1.30.1). An empty field while the
+   * person is still in it is half-typed (a browser's calendar field is empty
+   * after "12 0", before the day's second digit): null, leave it alone. Empty
+   * and left: today. Otherwise the date it means (startDateMeant). Pure.
+   */
+  function startDateSettled(value, stillInField, today) {
+    var v = String(value === null || value === undefined ? '' : value);
+    if (!v) {
+      return stillInField ? null : String(today);
+    }
+    return startDateMeant(v);
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     $tankSlider     = document.getElementById('fst-tank');
     $tankText       = document.getElementById('fst-tank-text');
@@ -1346,20 +1360,22 @@
       $startDateInput.value = todayIso();
       state.startDate = todayIso();
       $startDateInput.addEventListener('change', function () {
-        var v = $startDateInput.value;
-        if (!v) {
-          // Defend against manual clear — snap back to today
-          v = todayIso();
-          $startDateInput.value = v;
+        var v = startDateSettled($startDateInput.value, document.activeElement === $startDateInput, todayIso());
+        if (v === null) {
+          return; // still being typed (12 0… is no date yet): leave the field alone
         }
-        state.startDate = startDateMeant(v); // typed "26" → 2026, never the year 26
+        if (v !== $startDateInput.value && !$startDateInput.value) {
+          $startDateInput.value = v; // emptied and left: back to today
+        }
+        state.startDate = v; // typed "26" → 2026, never the year 26
         regenerateScheduleIfRendered();
       });
-      // Once the person leaves the field it shows the year it was read as. (Not
-      // while they type: "2026" passes through 0002, 0020 and 0202 on the way.)
+      // Once the person leaves the field it shows the year it was read as, or
+      // today if it was left empty. (Not while they type: "2026" passes through
+      // 0002, 0020 and 0202 on the way, and a day typed "03" is empty after "0".)
       $startDateInput.addEventListener('blur', function () {
-        var meant = startDateMeant($startDateInput.value);
-        if (meant !== $startDateInput.value) {
+        var meant = startDateSettled($startDateInput.value, false, todayIso());
+        if (meant !== $startDateInput.value || meant !== state.startDate) {
           $startDateInput.value = meant;
           state.startDate = meant;
           regenerateScheduleIfRendered();
@@ -1434,7 +1450,8 @@
       praziLabel: praziLabel,
       medLink: medLink,
       renderMedsBlock: renderMedsBlock,
-      startDateMeant: startDateMeant
+      startDateMeant: startDateMeant,
+      startDateSettled: startDateSettled
     };
   }
 

@@ -722,7 +722,9 @@ shows each note through `keep_together()`, which wraps the date in `<span class=
 (styled `white-space:nowrap`). Only what is shown changes; the note as stored is untouched.
 
 A year typed with two digits in the QT Scheduler's calendar ("26", which the browser writes as
-the year 0026) is read as 2026. `parse()` refuses years outside 1900–2100.
+the year 0026) is read as 2026, and a day typed with a leading zero (12 03 26) is no longer
+snapped back to today half-way through: an empty field is only set to today once the person
+leaves it. `parse()` refuses years outside 1900–2100.
 
 The medication terms line is the one place customers saw a year-first date. "terms v2026-10" in
 that line is the name of the terms version, not a date, and stays.

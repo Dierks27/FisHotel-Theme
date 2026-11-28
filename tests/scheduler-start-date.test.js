@@ -46,10 +46,24 @@ assert.strictEqual(typeof sched.startDateMeant, 'function', 'scheduler must expo
 assert.strictEqual(sched.startDateMeant(null), '', 'nothing: nothing');
 assert.strictEqual(sched.startDateMeant(undefined), '', 'nothing: nothing');
 
+// A day typed with a leading zero (12 03 26): after "12 0" the field is empty
+// for a moment. While the person is still in the field that is left alone —
+// the page used to snap it back to today right there, so the rest of the
+// typing landed in today's date. Empty and left: today, as before.
+assert.strictEqual(typeof sched.startDateSettled, 'function', 'scheduler must export startDateSettled');
+assert.strictEqual(sched.startDateSettled('', true, '2026-11-28'), null, 'empty while still typing: left alone');
+assert.strictEqual(sched.startDateSettled('', false, '2026-11-28'), '2026-11-28', 'emptied and left: today');
+assert.strictEqual(sched.startDateSettled(null, false, '2026-11-28'), '2026-11-28', 'nothing and left: today');
+assert.strictEqual(sched.startDateSettled('0026-12-03', true, '2026-11-28'), '2026-12-03', 'typed 12 03 26: 2026-12-03');
+assert.strictEqual(sched.startDateSettled('0026-12-03', false, '2026-11-28'), '2026-12-03', 'typed 12 03 26 and left: 2026-12-03');
+assert.strictEqual(sched.startDateSettled('2026-12-01', true, '2026-11-28'), '2026-12-01', 'picked on the calendar');
+assert.ok(/var v = startDateSettled\(\$startDateInput\.value, document\.activeElement === \$startDateInput, todayIso\(\)\);\s*if \(v === null\) \{\s*return;/.test(source), 'a change while the day is half-typed does nothing');
+assert.ok(/var meant = startDateSettled\(\$startDateInput\.value, false, todayIso\(\)\);/.test(source), 'leaving the field settles it');
+
 // The page: the schedule is built from the year that was meant, and the field
 // shows it once the person leaves it (never while the year is being typed).
-assert.ok(/state\.startDate = startDateMeant\(v\);/.test(source), 'a change builds the schedule from the year that was meant');
-assert.ok(/\$startDateInput\.addEventListener\('blur', function \(\) \{\s*var meant = startDateMeant\(\$startDateInput\.value\);/.test(source), 'leaving the field puts that year in it');
+assert.ok(/state\.startDate = v; \/\/ typed "26" → 2026/.test(source), 'a change builds the schedule from the year that was meant');
+assert.ok(/\$startDateInput\.addEventListener\('blur', function \(\) \{\s*var meant = startDateSettled\(/.test(source), 'leaving the field puts that year in it');
 assert.ok(!/addEventListener\('input', function \(\) \{[^}]*startDateMeant/.test(source), 'the field is not rewritten while the year is being typed');
 
 // The field stays the browser's own calendar; its value is the stored form.

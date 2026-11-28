@@ -1,7 +1,7 @@
 <?php
 /**
  * FisHotel_Theme_US_Dates — how the theme shows a date to a person, and how
- * it reads one a person typed (1.29.1).
+ * it reads one a person typed (1.30.1).
  *
  * In the United States a date is written month-day-year, so everything a
  * person READS as digits in wp-admin, an order note, a staff e-mail or the

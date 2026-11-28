@@ -71,7 +71,7 @@ class FisHotel_Med_Terms_Display {
 
 	/**
 	 * Legacy timestamp in the site timezone as a person reads it
-	 * ('10-17-26 14:03 EDT' since 1.29.1), '' when none. Display only.
+	 * ('10-17-26 14:03 EDT' since 1.30.1), '' when none. Display only.
 	 */
 	public static function legacy_local_time( $order ) {
 		if ( ! $order instanceof WC_Order ) {

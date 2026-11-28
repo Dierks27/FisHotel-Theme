@@ -16,7 +16,7 @@
  *   accepted_at_local string  site timezone, 'Y-m-d H:i T' — stored like this
  *                             for good; a person reads it through
  *                             accepted_time() / shown_time() as
- *                             '10-17-26 14:03 EDT' (1.29.1)
+ *                             '10-17-26 14:03 EDT' (1.30.1)
  *   accepted_at       int     unix timestamp (for sorting / re-formatting)
  *   ip                string  <= 45 chars (IPv6 max)
  *   user_agent        string  <= 255 chars
@@ -285,7 +285,7 @@ class FisHotel_Med_Terms {
 	 *   Medication terms accepted 10-17-26 14:03 EDT · terms v2026-10
 	 *   Medication terms accepted 10-17-26 14:03 EDT · IP 203.0.113.9 · v2026-10
 	 *
-	 * The date is written month-day-year (1.29.1); "v2026-10" is the name
+	 * The date is written month-day-year (1.30.1); "v2026-10" is the name
 	 * of the terms version, not a date, and stays. A manual record is marked
 	 * as such so nobody mistakes it for a checkout click. Plain text —
 	 * callers escape for their context.

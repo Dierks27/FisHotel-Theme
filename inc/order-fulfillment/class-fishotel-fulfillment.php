@@ -511,7 +511,7 @@ class FisHotel_Fulfillment {
 			// attach_source() clears the source's own date right after this,
 			// so decide here while it's still readable. The meta keeps the
 			// year-first date (strcmp() below relies on it); the two notes
-			// show it month-day-year (1.29.1).
+			// show it month-day-year (1.30.1).
 			$src_date = (string) $o->get_meta( self::META_SHIP_DATE );
 			$ff_date  = (string) $f->get_meta( self::META_SHIP_DATE );
 			if ( '' !== $src_date && ( '' === $ff_date || strcmp( $src_date, $ff_date ) < 0 ) ) {

@@ -511,7 +511,7 @@ class FisHotel_Self_Serve_Date {
 
 		// Commit the date to the authoritative order. The meta keeps the
 		// year-first date; the notes and the staff e-mail below show it the
-		// way it is read here, month-day-year (1.29.1).
+		// way it is read here, month-day-year (1.30.1).
 		$old_shown = '' !== $current ? FisHotel_Theme_US_Dates::show( $current ) : __( '(unset)', 'fishotel' );
 		$new_shown = FisHotel_Theme_US_Dates::show( $new_date );
 		$authoritative->update_meta_data( self::META_DELIVERY, $new_date );
@@ -573,7 +573,7 @@ class FisHotel_Self_Serve_Date {
 	 */
 	private static function notify_admin( WC_Order $viewed_order, WC_Order $authoritative, $is_in_group, array $group, $old, $new ) {
 		$to = get_option( 'admin_email' );
-		// Staff read the two dates month-day-year (1.29.1).
+		// Staff read the two dates month-day-year (1.30.1).
 		$old_shown = '' !== $old ? FisHotel_Theme_US_Dates::show( $old ) : '(unset)';
 		$new_shown = FisHotel_Theme_US_Dates::show( $new );
 		if ( $is_in_group ) {

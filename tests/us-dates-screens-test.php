@@ -1,6 +1,6 @@
 <?php
 /**
- * US dates — where the theme shows a date as digits (1.29.1).
+ * US dates — where the theme shows a date as digits (1.30.1).
  *
  *   php tests/us-dates-screens-test.php
  *   php tests/us-dates-screens-test.php --theme=DIR   (another copy of the theme)

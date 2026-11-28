@@ -1311,6 +1311,17 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
 
+  /**
+   * What the Start Date calendar holds, as the date it means (v1.30.1). In the
+   * United States a year is typed with two digits; a browser's calendar field
+   * writes a typed "26" as the year 0026. A two-digit year is 20YY, so that is
+   * 2026. Anything else comes back as it was. Pure.
+   */
+  function startDateMeant(value) {
+    var m = /^00(\d{2})(-\d{2}-\d{2})$/.exec(String(value === null || value === undefined ? '' : value));
+    return m ? '20' + m[1] + m[2] : String(value === null || value === undefined ? '' : value);
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     $tankSlider     = document.getElementById('fst-tank');
     $tankText       = document.getElementById('fst-tank-text');
@@ -1341,8 +1352,18 @@
           v = todayIso();
           $startDateInput.value = v;
         }
-        state.startDate = v;
+        state.startDate = startDateMeant(v); // typed "26" → 2026, never the year 26
         regenerateScheduleIfRendered();
+      });
+      // Once the person leaves the field it shows the year it was read as. (Not
+      // while they type: "2026" passes through 0002, 0020 and 0202 on the way.)
+      $startDateInput.addEventListener('blur', function () {
+        var meant = startDateMeant($startDateInput.value);
+        if (meant !== $startDateInput.value) {
+          $startDateInput.value = meant;
+          state.startDate = meant;
+          regenerateScheduleIfRendered();
+        }
       });
     }
 
@@ -1412,7 +1433,8 @@
       praziDoseMg: praziDoseMg,
       praziLabel: praziLabel,
       medLink: medLink,
-      renderMedsBlock: renderMedsBlock
+      renderMedsBlock: renderMedsBlock,
+      startDateMeant: startDateMeant
     };
   }
 

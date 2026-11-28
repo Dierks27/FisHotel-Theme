@@ -212,13 +212,66 @@ class FisHotel_Hotel_Data {
 		return is_array( $filtered ) ? array_values( array_intersect( $keys, $filtered ) ) : $keys;
 	}
 
-	/** Field hints shown under a few facts. */
-	private static function hints() {
-		return [
+	/**
+	 * Field hints shown under a few facts: a line of text, or — under a
+	 * care box of a fish whose category has care text (v1.31.0,
+	 * inc/care-notes.php) — what FisHotel_Care_Notes::hint_for() says, drawn
+	 * by render_care_hint(). A fish with no category text, and a product
+	 * that is not a fish, keep the line they always had.
+	 *
+	 * @param int $product_id The product on screen (0 = none).
+	 * @return array<string, string|array>
+	 */
+	private static function hints( $product_id = 0 ) {
+		$hints = [
 			'region'        => 'A region tag such as Indo-Pacific overrides this.',
 			'foods_feeding' => 'Empty = the site\'s default text (FisHotel Theme settings).',
 			'habitat'       => 'Empty = the site\'s default text (FisHotel Theme settings).',
 		];
+		if ( $product_id && class_exists( 'FisHotel_Care_Notes' ) ) {
+			foreach ( [ 'foods_feeding' => 'foods', 'habitat' => 'habitat' ] as $key => $note ) {
+				$hint = FisHotel_Care_Notes::hint_for( $product_id, $note );
+				if ( 'default' !== $hint['kind'] ) {
+					$hints[ $key ] = $hint;
+				}
+			}
+		}
+		return $hints;
+	}
+
+	/**
+	 * Under a care box of a fish whose category has care text: which text
+	 * the fish page shows, and where to change it. The link opens the
+	 * category's card on the settings screen in a new tab, so nothing
+	 * typed on this screen is lost.
+	 *
+	 * @param array $hint FisHotel_Care_Notes::hint_for().
+	 */
+	private static function render_care_hint( array $hint ) {
+		$name = (string) $hint['name'];
+		if ( 'own' === $hint['kind'] ) {
+			echo '<p class="fh-meta-hint">This fish shows its own text. Clear the box to show the ' . esc_html( $name ) . ' text instead.</p>';
+			return;
+		}
+		if ( 'typed' === $hint['kind'] ) {
+			echo '<p class="fh-meta-hint">' . esc_html( 'Empty = the site\'s default text (FisHotel Theme settings).' ) . ' The ' . esc_html( $name ) . ' text is not added, because this fish&#039;s description already has a ' . esc_html( $hint['label'] ) . ' line.</p>';
+			return;
+		}
+		echo '<p class="fh-meta-hint">Empty = this fish shows the ' . esc_html( $name ) . ' text:</p>';
+		echo '<p class="fh-meta-inherit">' . esc_html( $hint['quote'] ) . '</p>';
+		echo '<p class="fh-meta-hint">';
+		if ( '' !== (string) $hint['url'] ) {
+			echo '<a href="' . esc_url( $hint['url'] ) . '" target="_blank" rel="noopener">Change it for all ' . esc_html( $name ) . '</a> (opens in a new tab), or type here for this fish only.';
+		} else {
+			echo 'Change it for all ' . esc_html( $name ) . ' in FisHotel Theme &rsaquo; Product Page, or type here for this fish only.';
+		}
+		$also = array_values( (array) $hint['also'] );
+		if ( $also ) {
+			$last  = array_pop( $also );
+			$names = $also ? implode( ', ', $also ) . ' and ' . $last : $last;
+			echo ' Also in ' . esc_html( $names ) . ( $also ? ', which have their own text; ' : ', which has its own text; ' ) . esc_html( $name ) . ' is used because it is the older category.';
+		}
+		echo '</p>';
 	}
 
 	public static function render_meta_box( $post ) {
@@ -226,7 +279,7 @@ class FisHotel_Hotel_Data {
 
 		$fields = self::fields();
 		$keys   = self::box_field_keys();
-		$hints  = self::hints();
+		$hints  = self::hints( (int) $post->ID );
 		$groups = [
 			'species' => 'Species Info',
 			'care'    => 'Care Guide (Fish Dossier)',
@@ -281,6 +334,7 @@ class FisHotel_Hotel_Data {
 			}
 			.fh-meta-field textarea { min-height: 80px; resize: vertical; }
 			.fh-meta-hint { margin: 4px 0 0; font-size: 12px; color: #757575; }
+			.fh-meta-inherit { margin: 4px 0; padding: 6px 10px; border-left: 3px solid #c9963a; background: #f6f7f7; font-size: 12px; line-height: 1.5; color: #3c434a; }
 			.fh-meta-section { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #999; border-bottom: 1px solid #eee; padding-bottom: 6px; margin: 24px 0 8px; }
 			.fh-meta-section:first-of-type { margin-top: 8px; }
 			.fh-radio-group { display: flex; gap: 16px; margin-top: 4px; }
@@ -289,6 +343,11 @@ class FisHotel_Hotel_Data {
 			.fh-facts-oldstyle { margin: 8px 0 4px; padding: 8px 12px; background: #fcf9e8; border-left: 4px solid #dba617; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 			.fh-facts-oldstyle p { margin: 0; }
 			.fh-facts-copy-result { font-style: italic; }
+			/* One column on a phone (v1.31.0): two columns left each care box about 150px wide. */
+			@media (max-width: 782px) {
+				.fh-meta-grid { grid-template-columns: 1fr; }
+				.fh-radio-group { flex-wrap: wrap; }
+			}
 		</style>
 		<?php
 	}
@@ -310,7 +369,9 @@ class FisHotel_Hotel_Data {
 					<?php endforeach; ?>
 				</div>
 			<?php endif; ?>
-			<?php if ( '' !== $hint ) : ?>
+			<?php if ( is_array( $hint ) ) : ?>
+				<?php self::render_care_hint( $hint ); ?>
+			<?php elseif ( '' !== $hint ) : ?>
 				<p class="fh-meta-hint"><?php echo esc_html( $hint ); ?></p>
 			<?php endif; ?>
 		</div>

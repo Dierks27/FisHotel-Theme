@@ -215,13 +215,19 @@ while ( have_posts() ) :
     $pdp_glance = $pdp_split['glance'];
 
     // Care notes (Foods & Feeding, Habitat & Behavior): the product's own
-    // text; on a fish, else the site-wide default text. The defaults are
-    // fish care text ("Default Foods & Feeding text"), so they fill a
-    // fish's empty box only: before v1.30.0 they also put a "Fish Dossier"
-    // on gift card, sticker and invoice pages.
+    // text; on a fish, else the text of its category (v1.31.0,
+    // inc/care-notes.php), else the site-wide default text. Category and
+    // default text are fish care text, so they fill a fish's empty box
+    // only: before v1.30.0 the defaults also put a "Fish Dossier" on gift
+    // card, sticker and invoice pages.
     $foods_feeding = get_post_meta( $product_id, '_fh_foods_feeding', true );
     $habitat       = get_post_meta( $product_id, '_fh_habitat', true );
     if ( $is_fish && class_exists( 'FisHotel_Admin_Settings' ) ) {
+        if ( class_exists( 'FisHotel_Care_Notes' ) && ( ! $foods_feeding || ! $habitat ) ) {
+            $pdp_cat_care = FisHotel_Care_Notes::category_text( $product_id );
+            if ( ! $foods_feeding ) { $foods_feeding = $pdp_cat_care['foods']; }
+            if ( ! $habitat )       { $habitat       = $pdp_cat_care['habitat']; }
+        }
         if ( ! $foods_feeding ) { $foods_feeding = FisHotel_Admin_Settings::get( 'fh_default_foods' ); }
         if ( ! $habitat )       { $habitat       = FisHotel_Admin_Settings::get( 'fh_default_habitat' ); }
     }

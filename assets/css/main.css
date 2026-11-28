@@ -1477,8 +1477,9 @@ h1, h2, h3, h4, h5 {
 /* ═══════════════════════════════════════════════════════════════════════
    PRODUCT PAGE BODY (v1.30.0) — the "at a glance" row inside the top area,
    then one band: the story (description + Fun Facts card) on the left, the
-   details (Fish Dossier entries + quarantine buttons) on the right.
-   Replaces the .fh-species / .fh-careguide / .fh-plan-qt bands. Markup:
+   details (Fish Dossier entries) on the right. On a fish page the band is
+   laid out by section 4 instead (v1.30.2).
+   Replaces the old species, care guide and quarantine-plan bands. Markup:
    woocommerce/single-product.php; which piece is printed when:
    inc/product-layout.php. Theme tokens only.
 ═══════════════════════════════════════════════════════════════════════ */
@@ -1793,17 +1794,6 @@ h1, h2, h3, h4, h5 {
    start level with the first line of text on the left. */
 .fh-dossier--untitled { padding-top: 6px; }
 
-.fh-dossier__plan {
-  margin-top: 26px;
-  padding-top: 24px;
-  border-top: 1px solid var(--fh-border-md);
-}
-.fh-dossier__plan .fh-dossier__label { margin-bottom: 14px; }
-.fh-dossier__links { display: flex; flex-wrap: wrap; gap: 10px; }
-.fh-dossier__links .fh-btn { flex: 1 1 auto; text-align: center; }
-.fh-dossier--tools-only { padding-top: 6px; }
-.fh-dossier--tools-only .fh-dossier__plan { margin-top: 0; padding-top: 0; border-top: 0; }
-
 /* A food's or a medication's rows are printed before the story in the HTML
    (a phone shows them above the description). On a wide screen they are
    still the right-hand column. */
@@ -1821,7 +1811,6 @@ h1, h2, h3, h4, h5 {
 }
 .fh-pdp-body--care-only .fh-dossier__item,
 .fh-pdp-body--care-only .fh-dossier__items > .fh-dossier__item:last-child { border-bottom: 0; margin: 0; padding: 0; }
-.fh-pdp-body--care-only .fh-dossier__links .fh-btn { flex: 0 1 auto; }
 
 /* The band above "More Available Now" is now the dark one, so lift this one. */
 .fishotel-product-page .fh-related { background: var(--fh-bg); }
@@ -1830,8 +1819,7 @@ h1, h2, h3, h4, h5 {
 .fishotel-product-page .page-hero__breadcrumb a:focus-visible,
 .fh-glance a:focus-visible,
 .fh-story__prose a:focus-visible,
-.fh-funfacts a:focus-visible,
-.fh-dossier__links .fh-btn:focus-visible {
+.fh-funfacts a:focus-visible {
   outline: 2px solid var(--fh-gold);
   outline-offset: 3px;
 }
@@ -1854,20 +1842,128 @@ h1, h2, h3, h4, h5 {
   .fh-funfacts { padding: 18px 18px 4px; margin-top: 26px; }
 
   .fh-dossier,
-  .fh-dossier--untitled,
-  .fh-dossier--tools-only { border-left: 0; padding-left: 0; padding-top: 36px; border-top: 1px solid var(--fh-border-md); }
+  .fh-dossier--untitled { border-left: 0; padding-left: 0; padding-top: 36px; border-top: 1px solid var(--fh-border-md); }
   .fh-pdp-body--solo .fh-dossier,
   .fh-pdp-body--details-first .fh-dossier { border-top: 0; padding-top: 0; }
   .fh-story__spec { grid-template-columns: 112px minmax(0, 1fr); column-gap: 12px; }
-  .fh-dossier__links .fh-btn,
-  .fh-pdp-body--care-only .fh-dossier__links .fh-btn { flex: 1 1 100%; }
 }
 
-/* The two quarantine tool buttons (in the details column). */
-.fh-plan-qt__btn {
-  padding: 10px 20px;
-  font-size: 9px;
+/* 4 ── A fish page (v1.30.2): pieces that even themselves out ──────────
+   Every rule here hangs on .fh-pdp-body--flow or .fh-pdp-body--beside,
+   which only a FISH page prints (FisHotel_Product_Layout::body()). A
+   medication, food, gift card or any other product keeps sections 1 to 3.
+
+    stacked (default)  About This Fish across the band, its text in two even
+                       columns; the Fun Facts card across the band, facts side
+                       by side; the Fish Dossier across the band, entries in two
+                       even columns. The browser evens each piece out.
+    --beside           (FisHotel_Product_Layout::beside(): no Fun Facts, two
+                       or more entries, and the three columns would come out
+                       within 75% of each other) the description in the first
+                       third, the Dossier in the other two thirds, its entries
+                       in two even columns. From 960px wide.
+
+   beside() copies some sizes from here and from section 3 (line heights,
+   gaps, the column widths): change one, re-check its tests. Theme tokens
+   only: no script, no font, no image. */
+/* 4.1 ── Stacked pieces, each across the band */
+.fh-pdp-body--flow .fh-pdp-body__inner { display: block; }
+
+/* 4.2 ── About This Fish: two even columns of text
+   Every paragraph, list item and quote stays whole (a short paragraph cut in
+   two leaves one line alone at the top of a column), and so does a lone
+   entry (see 4.4). One exception, set in PHP: a description that is ONE long
+   paragraph (.fh-story__flow--split) may go on in the second column, three lines at least
+   on each side. */
+@media (min-width: 769px) {
+  .fh-pdp-body--flow .fh-story__flow { columns: 2; column-gap: 64px; }
+  .fh-pdp-body--flow .fh-story__prose > *,
+  .fh-pdp-body--flow .fh-story__prose li,
+  .fh-pdp-body--flow .fh-story__note { break-inside: avoid; }
+  .fh-pdp-body--flow .fh-story__flow--split .fh-story__prose > p { break-inside: auto; orphans: 3; widows: 3; }
 }
+
+/* 4.3 ── Fun Facts: one card across the band, facts side by side
+   Three to a line where they fit; a short last line stretches, so 1 to 7
+   facts always fill the card. Exactly four go two and two. */
+.fh-pdp-body--flow .fh-funfacts__list { display: flex; flex-wrap: wrap; }
+.fh-pdp-body--flow .fh-funfacts__item { flex: 1 1 320px; min-width: 0; padding-right: 36px; }
+.fh-pdp-body--flow .fh-funfacts__text { display: block; max-width: 39em; }
+@media (min-width: 769px) {
+  .fh-pdp-body--flow .fh-funfacts__item:first-child:nth-last-child(4),
+  .fh-pdp-body--flow .fh-funfacts__item:first-child:nth-last-child(4) ~ .fh-funfacts__item { flex-basis: 40%; }
+}
+
+/* 4.4 ── Fish Dossier: a section under the story, entries in two even columns.
+   No boxes and no lines between entries: the gold labels do it. */
+.fh-pdp-body--flow .fh-dossier {
+  align-self: auto;
+  border-left: 0;
+  padding-left: 0;
+  margin-top: 44px;
+  padding-top: 40px;
+  border-top: 1px solid var(--fh-border-md);
+}
+.fh-pdp-body--flow .fh-dossier:first-child { margin-top: 0; padding-top: 0; border-top: 0; }   /* nothing above it */
+.fh-pdp-body--flow .fh-dossier__item,
+.fh-pdp-body--flow .fh-dossier__items > .fh-dossier__item:last-child {
+  border-bottom: 0;
+  padding: 0;
+  margin: 0 0 28px;
+  break-inside: avoid;
+}
+.fh-pdp-body--flow .fh-dossier__items > .fh-dossier__item:last-child { margin-bottom: 0; }
+.fh-pdp-body--flow .fh-dossier__text { max-width: 39em; }      /* about 85 characters at most */
+/* One entry alone (a single care note, or only Also Known As): no section
+   of its own. It is the last block of the description's columns (after the
+   card when there is one), in the same lettering as a Dossier entry. */
+.fh-pdp-body--flow .fh-dossier__item.fh-story__note { margin: 28px 0 0; }
+.fh-pdp-body--flow .fh-funfacts + .fh-story__note { margin-top: 32px; }
+@media (min-width: 769px) {
+  .fh-pdp-body--flow .fh-dossier__items { columns: 2; column-gap: 64px; }
+}
+
+/* 4.5 ── Beside: a short description in the first third, the Dossier in the
+          other two (the 1.30.0 dividing line between them) */
+@media (min-width: 960px) {
+  .fh-pdp-body--beside .fh-pdp-body__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 56px;
+    align-items: start;
+  }
+  .fh-pdp-body--beside .fh-story__flow { columns: auto; }
+  .fh-pdp-body--beside .fh-dossier {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    align-self: stretch;
+    border-left: 1px solid var(--fh-border-md);
+    padding-left: 48px;
+  }
+  .fh-pdp-body--beside .fh-dossier__items { column-gap: 48px; }
+}
+
+/* 4.6 ── Tablet: tighter gutters, as 1.30.0 */
+@media (max-width: 1024px) {
+  .fh-pdp-body--flow .fh-story__flow,
+  .fh-pdp-body--flow .fh-dossier__items { column-gap: 36px; }
+  .fh-pdp-body--flow .fh-funfacts__item { padding-right: 28px; }
+}
+@media (min-width: 960px) and (max-width: 1024px) {
+  .fh-pdp-body--beside .fh-pdp-body__inner { column-gap: 36px; }
+  .fh-pdp-body--beside .fh-dossier { padding-left: 32px; }
+}
+
+/* 4.7 ── Phone: one column, in the order of the HTML */
+@media (max-width: 768px) {
+  .fh-pdp-body--flow .fh-dossier { margin-top: 36px; padding-top: 32px; }
+  .fh-pdp-body--flow .fh-dossier:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .fh-pdp-body--flow .fh-funfacts__item { flex-basis: 100%; padding-right: 0; }
+  .fh-pdp-body--flow .fh-funfacts__text,
+  .fh-pdp-body--flow .fh-dossier__text { max-width: none; }   /* one column: as wide as the text above, as 1.30.0 */
+}
+/* ── end of the fish page band ── */
 
 /* Related products — Also in Quarantine */
 .fh-related {

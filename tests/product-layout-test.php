@@ -141,76 +141,205 @@ check( 'never "Medication"', ! in_array( 'Medication', [ $L::story_word( false, 
 
 // ── body(): every combination of filled and empty ───────────────────────
 echo "body()\n";
-$b = $L::body( [ 'has_text' => true, 'facts' => 3, 'before' => 0, 'care' => 2, 'after' => 1, 'has_tools' => true, 'is_fish' => true ] );
-check( 'everything filled: two columns, both headings', $b['band'] && $b['story'] && $b['prose'] && $b['card'] && $b['details'] && $b['dossier_title'] && 'fh-pdp-body' === $b['band_class'] && 'fh-dossier' === $b['dossier_class'], j( $b ) );
-check( 'entries are h3 under "Fish Dossier", and so is the quarantine label', 'h3' === $b['entry_tag'] && 'h3' === $b['plan_tag'] );
+$b = $L::body( [ 'has_text' => true, 'facts' => 3, 'before' => 0, 'care' => 2, 'after' => 1, 'is_fish' => true ] );
+check( 'everything filled on a fish: the story, the card, the Dossier, both headings', $b['band'] && $b['story'] && $b['prose'] && $b['card'] && $b['details'] && $b['dossier_title'] && 'fh-pdp-body fh-pdp-body--flow' === $b['band_class'] && 'fh-dossier' === $b['dossier_class'], j( $b ) );
+check( 'entries are h3 under "Fish Dossier"', 'h3' === $b['entry_tag'] );
 
+// "Plan this fish's quarantine" is gone (v1.30.2): body() neither asks for
+// the buttons nor answers where their heading goes.
+$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'has_tools' => true, 'is_fish' => true ] );
+check( 'no plan_tag answer, and has_tools changes nothing', ! array_key_exists( 'plan_tag', $b ) && $b === $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'is_fish' => true ] ), j( $b ) );
+check( 'a fish with a description only: one story, no Dossier column waiting for buttons', $b['story'] && ! $b['details'] && ! $b['lone'] && false === strpos( $b['dossier_class'], 'tools-only' ), j( $b ) );
+check( 'body() never names the old tools-only column', false === strpos( file_get_contents( dirname( __DIR__ ) . '/inc/product-layout.php' ), 'tools-only' ) && false === strpos( file_get_contents( dirname( __DIR__ ) . '/inc/product-layout.php' ), 'has_tools' ) );
+
+// ── A fish page: pieces that even themselves out (v1.30.2) ──────────────
+echo "body(): a fish page\n";
 foreach ( [ 0, 1, 2 ] as $care ) {
-	$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => $care, 'after' => 0, 'has_tools' => true, 'is_fish' => true ] );
+	$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => $care, 'after' => 0, 'is_fish' => true ] );
 	if ( 0 === $care ) {
-		check( '0 care notes: no "Fish Dossier" heading; the quarantine label heads the column', $b['details'] && ! $b['dossier_title'] && 'fh-dossier fh-dossier--tools-only' === $b['dossier_class'] && 'h2' === $b['plan_tag'], j( $b ) );
+		check( '0 care notes: the description alone, no Dossier', $b['flow'] && $b['story'] && ! $b['details'] && ! $b['lone'] && ! $b['dossier_title'], j( $b ) );
+	} elseif ( 1 === $care ) {
+		check( '1 care note: no "Fish Dossier" of its own, the note is the last block of the story (an h3)', $b['flow'] && $b['lone'] && ! $b['details'] && ! $b['dossier_title'] && 'h3' === $b['entry_tag'] && 1 === $b['entries'], j( $b ) );
 	} else {
-		check( "$care care note(s): the same plain list under \"Fish Dossier\"", $b['details'] && $b['dossier_title'] && 'fh-dossier' === $b['dossier_class'] && $care === $b['entries'], j( $b ) );
+		check( '2 care notes: the Dossier, entries h3 under "Fish Dossier"', $b['flow'] && ! $b['lone'] && $b['details'] && $b['dossier_title'] && 'h3' === $b['entry_tag'] && 2 === $b['entries'], j( $b ) );
 	}
 }
+$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 1, 'is_fish' => true ] );
+check( 'only "Also Known As": a lone entry too', $b['lone'] && ! $b['details'], j( $b ) );
+$b = $L::body( [ 'has_text' => true, 'facts' => 3, 'before' => 0, 'care' => 1, 'after' => 0, 'is_fish' => true ] );
+check( 'one care note and a Fun Facts card: still lone (printed after the card)', $b['lone'] && $b['card'] && ! $b['details'], j( $b ) );
+$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 1, 'care' => 2, 'after' => 0, 'is_fish' => true ] );
+check( 'entries and no description: the Dossier alone, entries h3 under "Fish Dossier"', $b['band'] && ! $b['story'] && $b['details'] && ! $b['lone'] && $b['dossier_title'] && 'h3' === $b['entry_tag'] && 'fh-pdp-body fh-pdp-body--flow' === $b['band_class'], j( $b ) );
+$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 0, 'care' => 1, 'after' => 0, 'is_fish' => true ] );
+check( 'one entry and no description: a Dossier of one (nothing to sit under)', $b['details'] && ! $b['lone'] && $b['dossier_title'], j( $b ) );
+$b = $L::body( [ 'has_text' => false, 'facts' => 2, 'before' => 0, 'care' => 1, 'after' => 0, 'is_fish' => true ] );
+check( 'a card, one entry and no description: the Dossier, not a lone entry', $b['story'] && $b['card'] && ! $b['prose'] && $b['details'] && ! $b['lone'], j( $b ) );
 
-$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
+// ── Every other product: the v1.30.0 band ───────────────────────────────
+echo "body(): every other product\n";
+$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
 check( 'nothing filled in: no band at all', false === $b['band'] && false === $b['story'] && false === $b['details'], j( $b ) );
+check( '… and on a fish', false === $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'is_fish' => true ] )['band'] );
 
-$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
-check( 'a description only (sticker, gift card): one column, no details', $b['band'] && $b['story'] && ! $b['details'] && 'fh-pdp-body fh-pdp-body--solo' === $b['band_class'] && ! $b['card'], j( $b ) );
+$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
+check( 'a description only (sticker, gift card): one column, no details', $b['band'] && $b['story'] && ! $b['details'] && 'fh-pdp-body fh-pdp-body--solo' === $b['band_class'] && ! $b['card'] && ! $b['flow'], j( $b ) );
 
-$b = $L::body( [ 'has_text' => false, 'facts' => 2, 'before' => 0, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
+$b = $L::body( [ 'has_text' => false, 'facts' => 2, 'before' => 0, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
 check( 'fun facts and no other text: the story has the card and no empty text block', $b['story'] && $b['card'] && ! $b['prose'] );
 
-$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 1, 'care' => 2, 'after' => 0, 'has_tools' => true, 'is_fish' => true ] );
+$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 1, 'care' => 2, 'after' => 0, 'is_fish' => false ] );
 check( 'facts and care notes but no description: details alone, across the page', $b['band'] && ! $b['story'] && 'fh-pdp-body fh-pdp-body--solo fh-pdp-body--care-only' === $b['band_class'] && $b['dossier_title'] && 'h3' === $b['entry_tag'], j( $b ) );
 
-$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 3, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
+$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 3, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
 check( 'food or medication rows: a plain list, no "Fish Dossier" over it', $b['details'] && ! $b['lede'] && ! $b['dossier_title'] && 'fh-dossier fh-dossier--untitled' === $b['dossier_class'], j( $b ) );
 check( '… printed BEFORE the description in the HTML, so a phone shows "Contains" above the text, not last', true === $b['details_first'] && 'fh-pdp-body fh-pdp-body--details-first' === $b['band_class'] && 'h2' === $b['entry_tag'], j( $b ) );
 
 // One or two rows alone in a column look lost (a medicated food with only
 // its Food Source): they go above the description instead, in one column.
 foreach ( [ 1, 2 ] as $rows ) {
-	$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => $rows, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
+	$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => $rows, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
 	check( "$rows row(s) on a food or medication: above the description, no second column", $b['lede'] && ! $b['details'] && ! $b['details_first'] && $b['story'] && 'fh-pdp-body fh-pdp-body--solo' === $b['band_class'] && $rows === $b['entries'], j( $b ) );
 }
-$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 1, 'after' => 0, 'has_tools' => true, 'is_fish' => true ] );
-check( 'a fish keeps its Dossier column with one care note (the quarantine buttons sit under it)', ! $b['lede'] && $b['details'] && ! $b['details_first'] && $b['dossier_title'], j( $b ) );
-$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 1, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => true ] );
-check( 'one entry under "Fish Dossier" stays a column: it has its heading', ! $b['lede'] && $b['details'] && $b['dossier_title'] && ! $b['details_first'], j( $b ) );
-$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 1, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
+$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 1, 'care' => 0, 'after' => 0, 'is_fish' => true, 'is_med' => true ] );
+check( 'a fish that is also a medication page keeps the v1.30.0 band: one entry under "Fish Dossier" stays a column', ! $b['flow'] && ! $b['lone'] && ! $b['lede'] && $b['details'] && $b['dossier_title'] && ! $b['details_first'], j( $b ) );
+$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 1, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
 check( 'one row and no description: the row alone, nothing to sit above', ! $b['lede'] && $b['details'] && ! $b['details_first'] && 'h2' === $b['entry_tag'], j( $b ) );
 
-$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 2, 'care' => 0, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
+$b = $L::body( [ 'has_text' => false, 'facts' => 0, 'before' => 2, 'care' => 0, 'after' => 0, 'is_fish' => false ] );
 check( 'rows with no heading above them at all are h2, so no heading level is skipped', ! $b['dossier_title'] && 'h2' === $b['entry_tag'], j( $b ) );
 
-$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 1, 'after' => 0, 'has_tools' => false, 'is_fish' => false ] );
-check( 'a care note typed on a product that is not a fish still gets "Fish Dossier"', $b['dossier_title'] );
+$b = $L::body( [ 'has_text' => true, 'facts' => 0, 'before' => 0, 'care' => 1, 'after' => 0, 'is_fish' => false ] );
+check( 'a care note typed on a product that is not a fish still gets "Fish Dossier"', $b['dossier_title'] && ! $b['flow'] );
 
-// No combination ever gives a heading with nothing under it or an empty column.
-$bad = [];
-foreach ( [ true, false ] as $text ) foreach ( [ 0, 2 ] as $facts ) foreach ( [ 0, 1 ] as $before ) foreach ( [ 0, 1, 2 ] as $care ) foreach ( [ 0, 1 ] as $after ) foreach ( [ true, false ] as $tools ) foreach ( [ true, false ] as $fish ) {
-	$in = [ 'has_text' => $text, 'facts' => $facts, 'before' => $before, 'care' => $care, 'after' => $after, 'has_tools' => $tools, 'is_fish' => $fish ];
+/**
+ * body() as v1.30.0 answered it for a page with no quarantine buttons
+ * (every page that is not a fish never had them), less plan_tag. The
+ * dossier class of a band with no details column is not printed and is
+ * left out of the comparison.
+ */
+function body_1300( array $in ) {
+	$has_text = ! empty( $in['has_text'] );
+	$facts    = (int) $in['facts'];
+	$care     = (int) $in['care'];
+	$entries  = (int) $in['before'] + $care + (int) $in['after'];
+	$is_fish  = ! empty( $in['is_fish'] );
+	$story    = $has_text || $facts > 0;
+	$title    = $entries > 0 && ( $is_fish || $care > 0 );
+	$lede     = $story && $entries > 0 && $entries <= 2 && ! $title;
+	$details  = $entries > 0 && ! $lede;
+	$first    = $details && $story && $entries > 0 && ! $title;
+	$band_class = 'fh-pdp-body';
+	if ( $story xor $details ) {
+		$band_class .= ' fh-pdp-body--solo';
+		if ( $details ) {
+			$band_class .= ' fh-pdp-body--care-only';
+		}
+	} elseif ( $first ) {
+		$band_class .= ' fh-pdp-body--details-first';
+	}
+	return [
+		'band' => $story || $details, 'story' => $story, 'prose' => $has_text, 'card' => $facts > 0, 'lede' => $lede,
+		'details' => $details, 'details_first' => $first, 'entries' => $entries, 'band_class' => $band_class,
+		'dossier_class' => $details ? ( $title ? 'fh-dossier' : 'fh-dossier fh-dossier--untitled' ) : '',
+		'dossier_title' => $title, 'entry_tag' => ( $title || ( $story && ! $first ) ) ? 'h3' : 'h2',
+	];
+}
+
+// No combination ever gives a heading with nothing under it or an empty
+// column; a medication, food or any other product answers as v1.30.0 did.
+$bad  = [];
+$runs = 0;
+foreach ( [ true, false ] as $text ) foreach ( [ 0, 2 ] as $facts ) foreach ( [ 0, 1 ] as $before ) foreach ( [ 0, 1, 2 ] as $care ) foreach ( [ 0, 1 ] as $after ) foreach ( [ true, false ] as $fish ) foreach ( [ true, false ] as $med ) {
+	$runs++;
+	$in = [ 'has_text' => $text, 'facts' => $facts, 'before' => $before, 'care' => $care, 'after' => $after, 'is_fish' => $fish, 'is_med' => $med ];
 	$b  = $L::body( $in );
 	$n  = $before + $care + $after;
+	$flow = $fish && ! $med;
+	if ( $b['flow'] !== $flow )                                          $bad[] = 'flow ' . j( $in );
 	if ( $b['story'] !== ( $text || $facts > 0 ) )                       $bad[] = 'story ' . j( $in );
-	$lede = ( $text || $facts > 0 ) && $n > 0 && $n <= 2 && ! $tools && ! $fish && 0 === $care;
+	$lede = ( $text || $facts > 0 ) && $n > 0 && $n <= 2 && ! $fish && 0 === $care;
 	if ( $b['lede'] !== $lede )                                          $bad[] = 'lede ' . j( $in );
-	if ( $b['details'] !== ( ( $n > 0 || $tools ) && ! $lede ) )         $bad[] = 'details ' . j( $in );
-	if ( $b['details_first'] && ( ! $b['details'] || ! $b['story'] || $b['dossier_title'] || $tools ) ) $bad[] = 'details first ' . j( $in );
+	$lone = $flow && $text && 1 === $n;
+	if ( $b['lone'] !== $lone )                                          $bad[] = 'lone ' . j( $in );
+	if ( $b['details'] !== ( $n > 0 && ! $lede && ! $lone ) )            $bad[] = 'details ' . j( $in );
+	if ( $b['details'] && $b['lone'] )                                   $bad[] = 'details and lone ' . j( $in );
+	if ( $b['lone'] && ( ! $text || 1 !== $n ) )                         $bad[] = 'lone without a description and one entry ' . j( $in );
+	if ( $b['details_first'] && ( ! $b['details'] || ! $b['story'] || $b['dossier_title'] ) ) $bad[] = 'details first ' . j( $in );
 	if ( $b['details_first'] && 'h2' !== $b['entry_tag'] )               $bad[] = 'rows before the story heading must be h2 ' . j( $in );
 	if ( $b['band'] !== ( $b['story'] || $b['details'] ) )               $bad[] = 'band ' . j( $in );
 	if ( $b['dossier_title'] && 0 === $n )                               $bad[] = 'title over nothing ' . j( $in );
 	if ( $b['card'] && 0 === $facts )                                    $bad[] = 'card over nothing ' . j( $in );
 	if ( $b['prose'] && ! $text )                                        $bad[] = 'empty text block ' . j( $in );
-	if ( ( false !== strpos( $b['band_class'], '--solo' ) ) !== ( $b['story'] xor $b['details'] ) ) $bad[] = 'solo ' . j( $in );
+	if ( $flow ) {
+		if ( 'fh-pdp-body fh-pdp-body--flow' !== $b['band_class'] )       $bad[] = 'fish band class ' . j( $in );
+		if ( $b['details'] && ( ! $b['dossier_title'] || 'h3' !== $b['entry_tag'] ) ) $bad[] = 'fish entries not h3 under "Fish Dossier" ' . j( $in );
+		if ( $b['lone'] && ( ! $b['story'] || 'h3' !== $b['entry_tag'] ) ) $bad[] = 'lone entry not h3 under the story ' . j( $in );
+	} else {
+		if ( ( false !== strpos( $b['band_class'], '--solo' ) ) !== ( $b['story'] xor $b['details'] ) ) $bad[] = 'solo ' . j( $in );
+		if ( false !== strpos( $b['band_class'], '--flow' ) )            $bad[] = 'flow class off a fish ' . j( $in );
+		$got = $b;
+		unset( $got['flow'], $got['lone'] );
+		if ( ! $got['details'] ) {
+			$got['dossier_class'] = '';
+		}
+		if ( $got !== body_1300( $in ) )                                 $bad[] = 'not the v1.30.0 answer ' . j( $in ) . ' ' . j( array_diff_assoc( $got, body_1300( $in ) ) );
+	}
+	if ( false !== strpos( $b['band_class'], '--solo' ) && $flow )       $bad[] = 'solo on a fish ' . j( $in );
 	if ( 'h3' === $b['entry_tag'] && ! $b['story'] && ! $b['dossier_title'] && $n > 0 )             $bad[] = 'h3 under no h2 ' . j( $in );
 	if ( 'h3' === $b['entry_tag'] && $b['details_first'] )                                          $bad[] = 'h3 before the first h2 ' . j( $in );
-	if ( $tools && 'h3' === $b['plan_tag'] && 0 === $n )                 $bad[] = 'quarantine label h3 with no heading above it ' . j( $in );
 }
-check( 'no empty heading, column or band in any of 192 combinations', [] === $bad, implode( ' | ', array_slice( $bad, 0, 3 ) ) );
+check( "no empty heading, column or band in any of $runs combinations; off a fish page the v1.30.0 answers", [] === $bad, implode( ' | ', array_slice( $bad, 0, 3 ) ) );
+
+// ── beside(): the Dossier beside a short description ────────────────────
+// The texts of the design's mock-ups (all invented). Entry texts are passed
+// as the page prints them: escaped.
+echo "beside()\n";
+$e = function ( $t ) { return htmlspecialchars( $t, ENT_QUOTES, 'UTF-8' ); };
+$desc_a  = '<p>A bronze tang with fine copper lines that brighten as it settles in. It spends the day working over the rock, and it is one of the calmer tangs once it knows the tank.</p><p>Ours arrive small. They colour up within a few weeks on a steady diet of greens.</p>';
+$foods_a = $e( 'Tangs graze all day. Clip a sheet of dried seaweed in the tank every day, and feed a herbivore pellet or a frozen food with algae in it once or twice a day. A tang that is not grazing within a day or two of arriving needs a closer look.' );
+$hab_a   = $e( 'Shyer than most tangs in its first weeks. Give it a cave it can reach from open water. Fine with tangs of a different shape in 125 gallons and up.' );
+$aka_a   = $e( 'Copper Tang, Bronze Lined Surgeonfish, Penny Tang' );
+$desc_b  = '<p>A quiet red cardinal with one pale bar behind the eye. It hangs in the open by day and does most of its feeding as the lights go down.</p><p>Good in a small group. Ours are eating frozen food before they leave.</p>';
+$desc_d  = '<p>A small, steady goby that sits on the sand in the open and watches everything that goes past.</p>';
+$long_f  = $e( 'Feed small amounts three times a day for the first two weeks, then twice a day. It takes frozen mysis and finely chopped clam from the first day, and learns pellets within a week if they are soaked first. It will not chase food in a strong current, so turn the pumps down for five minutes at feeding time. Add a vitamin soak twice a week. A goby that spits food out is usually being offered pieces that are too large; chop them finer before trying a different food.' );
+$long_h  = $e( 'Lives on open sand next to rubble, never far from a hole it can back into. Give it at least two inches of fine sand and a few flat stones laid loosely on top, and it will dig its own burrow under one of them within days. It jumps when startled, so the tank needs a tight lid with no gaps around the pipes. Keep one to a tank unless it is a known pair. It ignores corals and shrimp, and is itself ignored by almost everything that is not a larger sand-dwelling fish.' );
+$desc_f  = '<p>The Violet Dusk Tang is a bold, active grazer that patrols the whole tank from the first day. Its body is a deep purple that <strong>turns almost black at dusk</strong>, with a bright yellow tail.</p><p>Give it plenty of swimming room and rock covered in algae to graze. It ships eating dried seaweed and pellets; our <a href="#">feeding notes</a> cover the first week.</p><p><em>Add it last</em> if other tangs are already in the tank.</p>';
+check( 'the texts are the mock-ups\' (167 + 80; 236, 146, 49; 93; 465, 465 characters)',
+	[ 167, 80 ] === [ $L::length( $L::plain( explode( '</p>', $desc_a )[0] ) ), $L::length( $L::plain( explode( '</p>', $desc_a )[1] ) ) ]
+	&& [ 236, 146, 49, 93, 465, 465 ] === array_map( function ( $t ) use ( $L ) { return $L::length( $L::plain( $t ) ); }, [ $foods_a, $hab_a, $aka_a, $desc_d, $long_f, $long_h ] )
+);
+check( 'case A (short description, two care notes, Also Known As): beside', true === $L::beside( $desc_a, [ $foods_a, $hab_a, $aka_a ] ) );
+check( 'case A typed with line breaks between the paragraphs (as wpautop leaves it): beside', true === $L::beside( str_replace( '</p><p>', "</p>\n<p>", $desc_a ), [ $foods_a, $hab_a, $aka_a ] ) );
+check( 'two one-line notes beside a one-line description: beside', true === $L::beside( '<p>A hardy bronze tang.</p>', [ 'Seaweed daily.', 'Open rock, strong flow.' ] ) );
+check( 'case D (one sentence, two long notes): stacked', false === $L::beside( $desc_d, [ $long_f, $long_h ] ) );
+check( 'a long note beside a note of a few words: stacked', false === $L::beside( $desc_b, [ $long_f, 'Sand and rubble. Needs a lid.' ] ) );
+check( 'a medium description (3 paragraphs) beside case A\'s notes: stacked', false === $L::beside( $desc_f, [ $foods_a, $hab_a, $aka_a ] ) );
+check( 'case B\'s description beside case A\'s two notes (0.74, just under): stacked', false === $L::beside( $desc_b, [ $foods_a, $hab_a ] ) );
+check( 'fewer than two entries: never beside', false === $L::beside( $desc_a, [ $foods_a ] ) && false === $L::beside( $desc_a, [] ) );
+$holds = [];
+foreach ( [ '<p><img src="x.jpg" alt=""></p>', '<table><tr><td>x</td></tr></table>', '<iframe src="x"></iframe>', '<blockquote><p>Quoted.</p></blockquote>', '<h3>Care</h3>' ] as $extra ) {
+	if ( false !== $L::beside( $desc_a . $extra, [ $foods_a, $hab_a, $aka_a ] ) ) {
+		$holds[] = $extra;
+	}
+}
+check( 'a description holding a picture, a table, a frame, a quote or a heading: never beside (its height cannot be guessed)', [] === $holds, j( $holds ) );
+check( 'a description with no paragraph at all: never beside', false === $L::beside( 'Just words.', [ $foods_a, $hab_a ] ) && false === $L::beside( '', [ $foods_a, $hab_a ] ) );
+$ten = $e( implode( "\n", [ 'Mysis.', 'Brine.', 'Pellet.', 'Clam.', 'Krill.', 'Nori.', 'Flake.', 'Roe.', 'Squid.', 'Algae.' ] ) );
+$nine = str_repeat( '<p>' . str_repeat( 'Sand, rock and flow. ', 6 ) . 'Lid.</p>', 3 ); // three paragraphs of 3 lines
+check( 'a typed line break adds a line: ten short lines are ten lines, not one',
+	true === $L::beside( $nine, [ $ten, $ten ] ) && false === $L::beside( $nine, [ str_replace( "\n", ' ', $ten ), str_replace( "\n", ' ', $ten ) ] )
+);
+check( 'a list in the description counts its items', false === $L::beside( '<p>Short.</p><ul><li>One</li><li>Two</li></ul>', [ $long_f, $long_h ] ) );
+
+// ── split_prose(): may one long paragraph run on into the second column ─
+echo "split_prose()\n";
+$p400 = '<p>' . str_repeat( 'abcd ', 79 ) . 'abcde</p>';
+check( 'one paragraph of 400 characters: may run on', 400 === $L::length( $L::plain( $p400 ) ) && true === $L::split_prose( $p400 ) );
+check( 'one paragraph of 399 characters: kept whole', false === $L::split_prose( '<p>' . str_repeat( 'abcd ', 79 ) . 'abcd</p>' ) );
+check( 'two paragraphs, a list, a paragraph and a list: kept whole',
+	false === $L::split_prose( $p400 . $p400 ) && false === $L::split_prose( '<ul><li>' . str_repeat( 'abcd ', 90 ) . '</li></ul>' ) && false === $L::split_prose( $p400 . '<ul><li>x</li></ul>' )
+);
+check( 'bold and a link inside the one paragraph do not count as characters', false === $L::split_prose( '<p><strong>' . str_repeat( 'abcd ', 70 ) . '</strong><a href="https://example.com/a-very-long-address-that-is-not-text">x</a></p>' ) );
 
 // ── crumb_order(): every category is one link in the breadcrumb ─────────
 echo "crumb_order()\n";
@@ -274,6 +403,43 @@ check( 'the details column is printed once: before the story when its rows have 
 	&& strpos( $pdp, '<div class="fh-story">' ) < strpos( $pdp, "if ( ! \$pdp_body['details_first'] ) { echo" )
 );
 check( 'the old bands are gone', false === strpos( $pdp, 'fh-species' ) && false === strpos( $pdp, 'fh-careguide' ) && false === strpos( $pdp, 'class="fh-plan-qt"' ) );
+// "Plan this fish's quarantine" is not printed on any product page (v1.30.2):
+// the QT Scheduler and the Compatibility Guide are in the menu and footer.
+$layout_src = file_get_contents( dirname( __DIR__ ) . '/inc/product-layout.php' );
+$main_css   = file_get_contents( dirname( __DIR__ ) . '/assets/css/main.css' );
+$plan_left  = [];
+foreach ( [ 'single-product.php' => $pdp, 'product-layout.php' => $layout_src, 'main.css' => $main_css ] as $file => $src ) {
+	foreach ( [ 'Plan this fish', 'Build a QT Schedule', 'Check Tank Compatibility', 'fh-dossier__plan', 'fh-dossier__links', 'fh-plan-qt', 'tools-only', 'has_tools', 'plan_tag', 'plan_sched_url', 'plan_compat_url', 'fishotel_tool_page_url' ] as $word ) {
+		if ( false !== stripos( $src, $word ) ) {
+			$plan_left[] = "$word in $file";
+		}
+	}
+}
+check( 'no "Plan this fish\'s quarantine", no QT Schedule or Tank Compatibility button on the product page, and no CSS for them', [] === $plan_left, implode( ', ', $plan_left ) );
+check( 'the tool pages are still linked from the footer', false !== strpos( file_get_contents( dirname( __DIR__ ) . '/footer.php' ), 'fishotel_tool_page_url' ) );
+check( 'the product page prints no button in the band', ! preg_match( '/fh-btn/', substr( $pdp, strpos( $pdp, "<?php if ( ! empty( \$pdp_body['band'] ) ) :" ), strpos( $pdp, 'RELATED PRODUCTS' ) - strpos( $pdp, "<?php if ( ! empty( \$pdp_body['band'] ) ) :" ) ) ) );
+
+// The fish band (v1.30.2).
+check( 'body() is told whether the page is a medication page', false !== strpos( $pdp, "'is_med'    => \$pdp_is_med_page," ) );
+check( 'beside(): asked on a fish page with a description, the Dossier and no card, with the entries as printed',
+	(bool) preg_match( "/if \( \\\$pdp_body\['flow'\] && \\\$pdp_body\['details'\] && \\\$pdp_body\['prose'\] && ! \\\$pdp_body\['card'\]\s*&& \\\$pdp_desc_html !== ''\s*&& FisHotel_Product_Layout::beside\( \\\$pdp_desc_html, array_column\( \\\$pdp_entries, 1 \) \) \) \{\s*\\\$pdp_body\['band_class'\] \.= ' fh-pdp-body--beside';/", $pdp )
+	&& strpos( $pdp, 'FisHotel_Product_Layout::beside(' ) > strpos( $pdp, "foreach ( \$pdp_split['after'] as \$pdp_entry )" )
+	&& strpos( $pdp, 'FisHotel_Product_Layout::beside(' ) < strpos( $pdp, "<div class=\"<?php echo esc_attr( \$pdp_body['band_class'] ); ?>\">" )
+);
+$story_at = strpos( $pdp, '<div class="fh-story">' );
+$flow_at  = strpos( $pdp, '<div class="<?php echo esc_attr( $pdp_flow_class ); ?>">' );
+$rich_at  = strpos( $pdp, 'wp_kses( $pdp_desc_html, $pdp_rich_tags )' );
+$plain_at = strpos( $pdp, '<p><?php echo wp_kses_post( nl2br( esc_html( $pdp_desc_plain ) ) ); ?></p>' );
+check( 'the rich description is wrapped in .fh-story__flow inside the story; the medication\'s plain text is not',
+	false !== $flow_at && $story_at < $flow_at && $flow_at < $rich_at && $plain_at < $flow_at
+	&& false !== strpos( $pdp, "\$pdp_flow_class = 'fh-story__flow' . ( FisHotel_Product_Layout::split_prose( \$pdp_desc_html ) ? ' fh-story__flow--split' : '' );" )
+);
+check( 'the lone entry is printed in the story: after the text when there is no card, after the card when there is one',
+	2 === substr_count( $pdp, "if ( \$pdp_body['lone'] && ! \$pdp_body['card'] ) { echo \$pdp_lone_html; }" )
+	&& 1 === substr_count( $pdp, "if ( \$pdp_body['lone'] && \$pdp_body['card'] ) { echo \$pdp_lone_html; }" )
+	&& strpos( $pdp, "if ( \$pdp_body['lone'] && \$pdp_body['card'] ) { echo \$pdp_lone_html; }" ) > strpos( $pdp, '</section>' )
+	&& false !== strpos( $pdp, '<div class="fh-dossier__item fh-story__note">' )
+);
 check( 'Region is no longer passed to the certificate, and no Category row', false === strpos( $pdp, "'region' => \$region" ) && false === strpos( $pdp, 'wc_get_product_category_list' ) );
 check( 'the SKU strip is printed only when it has something in it', false !== strpos( $pdp, "if ( trim( \$pdp_meta ) !== '' ) : ?>" ) );
 check( 'both product-meta hooks still fire', 1 === substr_count( $pdp, "do_action( 'woocommerce_product_meta_start' )" ) && 1 === substr_count( $pdp, "do_action( 'woocommerce_product_meta_end' )" ) );
@@ -308,7 +474,7 @@ check( 'nothing is stored by the page', false === strpos( $pdp, 'update_post_met
 
 $css = file_get_contents( dirname( __DIR__ ) . '/assets/css/main.css' ) . file_get_contents( dirname( __DIR__ ) . '/assets/css/woocommerce.css' );
 check( 'the old bands have no CSS left', ! preg_match( '/\.fh-(species|careguide)[\w-]*\s*[{,]/', $css ) && ! preg_match( '/\.fh-plan-qt(__inner|__label|__links)?\s*[{,]/', $css ) );
-foreach ( [ '.fh-glance', '.fh-pdp-body', '.fh-story__prose', '.fh-story__specs', '.fh-story__spec', '.fh-funfacts', '.fh-dossier', '.fh-dossier__plan', '.fh-product-layout--facts-below', '.fh-product-layout--facts-beside', '.fh-pdp-body--details-first' ] as $class ) {
+foreach ( [ '.fh-glance', '.fh-pdp-body', '.fh-story__prose', '.fh-story__specs', '.fh-story__spec', '.fh-funfacts', '.fh-dossier', '.fh-product-layout--facts-below', '.fh-product-layout--facts-beside', '.fh-pdp-body--details-first' ] as $class ) {
 	check( "CSS for $class", false !== strpos( $css, $class . ' ' ) || false !== strpos( $css, $class . ',' ) );
 }
 // Beside the photo the list sits under the notice and its rows stretch to
@@ -328,6 +494,40 @@ check( 'the photo does not follow the scroll over a facts row under it, at any w
 );
 check( 'the breadcrumb\'s links show the gold focus ring with the other new links', (bool) preg_match( '/\.fishotel-product-page \.page-hero__breadcrumb a:focus-visible,\s*\.fh-glance a:focus-visible,[^{]*\{\s*outline: 2px solid var\(--fh-gold\)/', $css ) );
 check( 'the breadcrumb wraps on the product page', (bool) preg_match( '/\.fishotel-product-page \.page-hero__breadcrumb \{[^}]*flex-wrap: wrap/', $css ) );
+// The fish band's CSS (v1.30.2): its own block, hung on classes only a
+// fish page prints.
+$fish_css = '';
+if ( false !== ( $fa = strpos( $main_css, '/* 4 ── A fish page' ) ) && false !== ( $fz = strpos( $main_css, '/* ── end of the fish page band' ) ) ) {
+	$fish_css = substr( $main_css, $fa, $fz - $fa );
+}
+$fish_flat = preg_replace( '~/\*.*?\*/~s', '', $fish_css );
+$loose     = [];
+preg_match_all( '~([^{}@]+)\{[^{}]*\}~', $fish_flat, $rules );
+foreach ( $rules[1] as $selectors ) {
+	foreach ( explode( ',', $selectors ) as $sel ) {
+		$sel = trim( $sel );
+		if ( '' !== $sel && false === strpos( $sel, '.fh-pdp-body--flow' ) && false === strpos( $sel, '.fh-pdp-body--beside' ) ) {
+			$loose[] = $sel;
+		}
+	}
+}
+check( 'the fish band\'s CSS is there, and every one of its rules hangs on --flow or --beside (no medication, food or other page touched)', '' !== $fish_css && count( $rules[1] ) > 20 && [] === $loose, implode( ' | ', $loose ) );
+check( 'no paragraph, list item, quote or lone entry is cut across columns',
+	(bool) preg_match( '/\.fh-pdp-body--flow \.fh-story__prose > \*,\s*\.fh-pdp-body--flow \.fh-story__prose li,\s*\.fh-pdp-body--flow \.fh-story__note \{ break-inside: avoid; \}/', $fish_flat )
+	&& (bool) preg_match( '/\.fh-pdp-body--flow \.fh-dossier__item,[^{]*\{[^}]*break-inside: avoid;/', $fish_flat )
+);
+check( 'only one long paragraph may run on, three lines at least on each side', (bool) preg_match( '/\.fh-pdp-body--flow \.fh-story__flow--split \.fh-story__prose > p \{ break-inside: auto; orphans: 3; widows: 3; \}/', $fish_flat ) );
+$grid_at = strpos( $fish_flat, 'grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);' );
+$wide_at = strpos( $fish_flat, '@media (min-width: 960px) {' );
+$wide_end = false !== $wide_at ? strpos( $fish_flat, "\n}\n", $wide_at ) : false;
+check( 'the beside grid exists only inside @media (min-width: 960px)',
+	false !== $grid_at && false !== $wide_at && false !== $wide_end && $wide_at < $grid_at && $grid_at < $wide_end
+	&& 1 === substr_count( $fish_flat, 'minmax(0, 2fr)' ) && 1 === substr_count( $fish_flat, 'display: grid' )
+);
+check( 'two columns of text only from 769px (a phone has one column, in HTML order)', (bool) preg_match( '/@media \(min-width: 769px\) \{\s*\.fh-pdp-body--flow \.fh-story__flow \{ columns: 2;/', $fish_flat ) && (bool) preg_match( '/@media \(min-width: 769px\) \{\s*\.fh-pdp-body--flow \.fh-dossier__items \{ columns: 2;/', $fish_flat ) );
+check( 'lines stay readable: a fact\'s text and an entry\'s text at most 39em on a fish page', false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-funfacts__text { display: block; max-width: 39em; }' ) && false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-dossier__text { max-width: 39em; }' ) );
+check( 'no font, picture, import or colour of its own in the fish band\'s CSS', ! preg_match( '/url\(|@import|font-family|#[0-9a-f]{3,6}\b|rgba?\(/i', $fish_flat ) );
+check( 'the gold focus ring is unchanged for links in the band', (bool) preg_match( '/\.fh-story__prose a:focus-visible,\s*\.fh-funfacts a:focus-visible \{\s*outline: 2px solid var\(--fh-gold\);\s*outline-offset: 3px;/', $main_css ) );
 check( 'no new font, image or script in the new CSS', ! preg_match( '/\.fh-(glance|pdp-body|story|funfacts|dossier)[^{}]*\{[^}]*(url\(|@import|font-family:\s*["\'])/', $css ) );
 
 echo "\n" . ( $failures ? "$failures FAILED" : 'all passed' ) . "\n";

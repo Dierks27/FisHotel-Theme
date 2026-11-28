@@ -29,7 +29,7 @@ fishotel-theme/
 │   ├── admin-settings.php     ★ FisHotel Theme admin pages (all editable copy + images)
 │   ├── hotel-data.php         ★ Fish facts box + Staff notes box (product screen)
 │   ├── product-facts.php      ★ Facts typed in the description: product-page text (plain, and with formatting + Fun Facts card), copy, old-style test
-│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0)
+│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2)
 │   ├── fish-notes.php         One-time list of fish whose Notes the product page showed (v1.28.0)
 │   ├── admin-product-screen.php  Medication & food tab only on meds / foods
 │   ├── hotel-journal.php      ★ Quarantine journal entries (repeatable)
@@ -144,6 +144,44 @@ box saving only its own fields, no empty rows from the facts box or the Medicati
 `node tests/admin-product.test.js` (what the Copy button fills, which handed-on facts were taken,
 the message).
 
+### The fish page band evens itself out (v1.30.2 — inc/product-layout.php)
+Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`body()`, `beside()`,
+`split_prose()`), `assets/css/main.css` ("PRODUCT PAGE BODY", section 4 "A fish page").
+
+On a fish whose description is short, 1.30.0 put the description in a wide left column beside a
+tall Fish Dossier, and the left side looked empty. Now the band under the photo looks balanced
+whatever the fish has, with nothing new to type and nothing added to the page:
+
+- **Stacked pieces, each in two even columns** (the default on a fish page): About This Fish (the
+  description in two text columns), then the Fun Facts card across the band (facts side by side,
+  three to a line; four go two and two), then the Fish Dossier under a thin line, its entries in
+  two columns. The browser evens each piece out. A paragraph, a list item, a quote or an entry is
+  never cut across the two columns; only a description that is ONE paragraph of 400 characters
+  or more may run on into the second column, three lines at least on each side.
+- **The Dossier beside a short description** (`--beside`, from 960px wide): with no Fun Facts card,
+  two or more entries, and the description, the Dossier's first column and its second column
+  coming out within 75% of each other's height (`beside()` estimates them from the number of
+  characters, with the line heights and gaps copied from the CSS), the description takes the first
+  third and the Dossier the other two thirds, in two columns, behind the 1.30.0 dividing line. This
+  is the "short description + both care notes" page that will soon be the most common. A
+  description with a picture, table, frame, quote or heading is never put beside.
+- **One entry alone** (a single care note, or only "Also Known As") gets no "Fish Dossier" heading
+  of its own: it is the last block of About This Fish, after the card when there is one.
+- **"Plan this fish's quarantine" is gone**: its heading, the Build a QT Schedule and Check Tank
+  Compatibility buttons and their CSS. The tool pages, and their links in the menu and footer,
+  are unchanged.
+- The HTML order is the same at every width and with styles off: description, Fun Facts, care
+  notes, Also Known As. Up to 768px everything is one column, as before. Lines are at most about
+  82 characters at 1440. No script, font or image is added; every new rule hangs on
+  `.fh-pdp-body--flow` / `.fh-pdp-body--beside`, which only a fish page prints.
+- **Medication, food and every other product: unchanged** (the v1.30.0 band, the v1.29.0 rules).
+
+Tests: `php tests/product-layout-test.php` (body() on a fish and off it — every other product
+answers exactly as v1.30.0 did — the lone entry, `beside()` on the mock-up texts and its limits,
+`split_prose()` at 399 / 400 characters, the Plan section gone from the page, the layout code and
+the CSS, the new CSS hung on the fish classes only), `php tests/product-rich-test.php` (the
+description wrapped for its columns on a fish page, never the medication's plain text).
+
 ### The product page: facts at a glance, the story, the Fish Dossier (v1.30.0)
 Files: `woocommerce/single-product.php`, `inc/product-layout.php`, `FisHotel_Product_Facts::rich()`
 in `inc/product-facts.php`, `assets/css/main.css` ("PRODUCT PAGE BODY").
@@ -192,9 +230,10 @@ is optional — nothing new to type, no field added, nothing stored:
     ever dropped by these rules.
 - **Fish Dossier** (right) — a plain list of labelled entries, no boxes: a Scientific Name that
   differs from the line under the name, any fact too long for the row, Foods & Feeding, Habitat
-  & Behavior, "Also Known As" (Common Names) — and "Plan this fish's quarantine" with its two
-  buttons at the foot. With no entries the buttons are the whole column; with nothing at all
-  there is no column, and with no story either there is no band. The two care notes come from
+  & Behavior, "Also Known As" (Common Names). With no entries there is no column, and with no
+  story either there is no band. (Until v1.30.2 "Plan this fish's quarantine" and its two
+  buttons sat at the foot; on a fish page the band is now laid out as the v1.30.2 section
+  above describes.) The two care notes come from
   the product's own boxes (product screen → "Fish facts" box → "Care Guide (Fish Dossier)" →
   "Foods & Feeding" and "Habitat & Behavior"). The site-wide defaults (FisHotel Theme → Product
   Page → Care Guide Defaults → "Default Foods & Feeding text" / "Default Habitat & Behavior

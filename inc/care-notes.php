@@ -683,7 +683,9 @@ class FisHotel_Care_Notes {
 				$out[ $note ] = self::pick( $note, $own, [], [], [], '', 0 );
 				continue;
 			}
-			$site = class_exists( 'FisHotel_Admin_Settings' ) ? FisHotel_Admin_Settings::get( $def['default'] ) : '';
+			// The default is looked up only when the fish's own text does not
+			// count (as the page did before v1.31.0): no extra option read.
+			$site = ( ! self::own_counts( $own ) && class_exists( 'FisHotel_Admin_Settings' ) ) ? FisHotel_Admin_Settings::get( $def['default'] ) : '';
 			if ( ! $rows ) {
 				$out[ $note ] = self::pick( $note, $own, [], [], [], $site, 0 );
 				continue;

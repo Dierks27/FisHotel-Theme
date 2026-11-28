@@ -119,6 +119,7 @@ function register_setting( $group, $key, $args ) { $GLOBALS['registered'][ $key 
 function add_settings_section( $id, $title, $cb, $page ) { $GLOBALS['sections'][ $page ][ $id ] = [ 'title' => $title, 'cb' => $cb, 'fields' => [] ]; }
 function add_settings_field( $key, $label, $cb, $page, $section, $args ) { $GLOBALS['sections'][ $page ][ $section ]['fields'][ $key ] = [ 'label' => $label, 'cb' => $cb, 'args' => $args ]; }
 function get_option( $key, $default = false ) {
+	$GLOBALS['option_asks'][] = $key;
 	if ( array_key_exists( $key, $GLOBALS['options'] ) ) return $GLOBALS['options'][ $key ];
 	if ( isset( $GLOBALS['registered'][ $key ] ) && array_key_exists( 'default', $GLOBALS['registered'][ $key ] ) && false === $default ) return $GLOBALS['registered'][ $key ]['default'];
 	return $default;
@@ -681,6 +682,19 @@ check( 'saving does not ask', false !== strpos( $js, "addEventListener( 'submit'
 check( 'the Save button under the list returns to the list', false !== strpos( $js, '_wp_http_referer' ) && false !== strpos( $js, "'#fh-care-cats'" ) && false !== strpos( $js, '.fh-care-cats__save input' ) );
 check( 'the script is plain and small: no library, no request, nothing sent anywhere', ! preg_match( '/jQuery|\$\(|fetch\(|XMLHttpRequest|ajax|src=/i', $js ) && strlen( $js ) < 1400, (string) strlen( $js ) );
 check( 'no script when there is no list', false === strpos( $none, '<script' ) );
+
+// A fish page asks for a site default only when it may print it: a fish
+// with its own text for a note does not look that default up (1.30.x did
+// not either).
+$GLOBALS['meta'][101] = [ '_fh_habitat' => 'OWN-HABITAT my words' ];
+$GLOBALS['option_asks'] = [];
+page_care( 101 );
+check( 'a fish with its own Habitat text does not ask for the Habitat default', ! in_array( 'fh_default_habitat', $GLOBALS['option_asks'], true ), j( $GLOBALS['option_asks'] ) );
+$GLOBALS['option_asks'] = [];
+unset( $GLOBALS['options']['fh_care_by_cat'] );
+page_care( 101 );
+check( 'nor with no table stored', ! in_array( 'fh_default_habitat', $GLOBALS['option_asks'], true ), j( $GLOBALS['option_asks'] ) );
+$GLOBALS['options']['fh_care_by_cat'] = $rows;
 
 // Max Length: the edit screen says why a size without a unit is not on the card.
 $b = box( 101 );

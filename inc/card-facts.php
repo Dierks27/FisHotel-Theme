@@ -61,12 +61,13 @@ class FisHotel_Card_Facts {
 	 */
 	public static function size( $raw ) {
 		$t = html_entity_decode( (string) $raw, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$t = (string) preg_replace( '@<(script|style)[^>]*?>.*?</\\1\s*>@si', ' ', $t );
 		$t = (string) preg_replace( '/<[^>]*>/', ' ', $t );
 		$t = trim( (string) preg_replace( '/\s+/u', ' ', $t ) );
 		$t = trim( (string) preg_replace( '/\s*[(\[].*$/u', '', $t ) );
 		$t = trim( (string) preg_replace( '/^(?:up to|max(?:imum)?\.?(?: (?:length|size))?:?|about|approx(?:imately|\.)?|around|~)\s*/iu', '', $t ) );
 		$t = trim( (string) preg_replace( '/[.,;:]+$/', '', $t ) );
-		$t = (string) preg_replace( '/(\d)\s*(?:inches|inch|in\.?|\x{2033}|\x{201D}|\'\')(?![a-z])/iu', '$1"', $t );
+		$t = (string) preg_replace( '/(\d)\s*(?:inches|inch|in\.?|"|\x{2033}|\x{201D}|\'\')(?![a-z])/iu', '$1"', $t );
 		if ( ! preg_match( '/\d\s*(?:"|cm|mm)(?![a-z])/i', $t ) ) {
 			return '';
 		}

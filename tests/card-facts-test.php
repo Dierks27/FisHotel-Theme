@@ -87,6 +87,15 @@ $sizes = [
 	'  8   inches  '                          => 'Grows to 8"',
 	'<b>8 inches</b>'                         => 'Grows to 8"',
 	'8&quot;'                                 => 'Grows to 8"',
+	// v1.31.0 review: a space before a typed inch mark is dropped, so every
+	// card writes it the same way; a script's or a style's text is removed
+	// with its tags and never reaches the card.
+	'8 "'                                     => 'Grows to 8"',
+	'8 &quot;'                                => 'Grows to 8"',
+	'3 - 4 "'                                 => 'Grows to 3 - 4"',
+	'<b>8 in</b><script>x</script>'           => 'Grows to 8"',
+	'<script>var a = 1;</script>6 in'         => 'Grows to 6"',
+	'<style>b { color: red }</style>5 cm'     => 'Grows to 5 cm',
 	// No unit, no digit, or too long: nothing at all.
 	'8'                                       => '',
 	'12.5'                                    => '',
@@ -165,7 +174,7 @@ check( 'it reads Max Length and Reef Safe and no other field', [ '_fh_max_length
 check( 'staff notes, region and care text are not on the card', false === strpos( $out, 'MARKER' ) && false === strpos( $out, 'Red Sea' ) );
 check( 'a fish with neither fact: an empty string', '' === fishotel_card_facts( 12 ) );
 $out13 = fishotel_card_facts( 13 );
-check( 'typed markup never reaches the card', false === strpos( $out13, '<script' ) && false === strpos( $out13, 'alert' ) && 'Reef safe with caution' === words( $out13 ), $out13 );
+check( 'typed markup never reaches the card (the script and its text go; the size after it is kept)', false === strpos( $out13, '<script' ) && false === strpos( $out13, 'alert' ) && 'Grows to 4" | Reef safe with caution' === words( $out13 ), $out13 );
 $GLOBALS['meta_asks'] = [];
 check( 'not a fish (medication, food, gift card, sticker, invoice, dry goods): an empty string', '' === fishotel_card_facts( 20 ) );
 check( 'and its fields are not even read', [] === $GLOBALS['meta_asks'] );

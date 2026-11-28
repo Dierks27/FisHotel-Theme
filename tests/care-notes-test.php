@@ -81,7 +81,14 @@ function term_objects( array $ids, $object_id = 0 ) {
 	}
 	return $out;
 }
-function get_terms( $args = [] ) { $GLOBALS['term_asks']++; return term_objects( array_keys( $GLOBALS['terms'] ) ); }
+function get_terms( $args = [] ) {
+	$GLOBALS['term_asks']++;
+	// A failed look-up (taxonomy not registered, database error): WordPress gives a WP_Error.
+	if ( ! empty( $GLOBALS['terms_fail'] ) ) return new WP_Error_Stub();
+	return term_objects( array_keys( $GLOBALS['terms'] ) );
+}
+class WP_Error_Stub {}
+function wp_specialchars_decode( $t, $q = ENT_NOQUOTES ) { return htmlspecialchars_decode( (string) $t, ENT_QUOTES ); }
 function get_the_terms( $id, $tax ) { return isset( $GLOBALS['in_cats'][ $id ] ) ? term_objects( $GLOBALS['in_cats'][ $id ] ) : false; }
 function get_posts( $args = [] ) {
 	$root = $args['tax_query'][0]['terms'][0];
@@ -477,7 +484,7 @@ $b = box( 102 );
 check( 'text from a parent category the fish is not ticked in: the hint names the parent', 0 === strpos( under( $b, 'fh_foods_feeding' ), '<p class="fh-meta-hint">Empty = this fish shows the Tangs text:</p>' ) && false !== strpos( under( $b, 'fh_foods_feeding' ), '#fh-care-cat-27"' ) );
 check( 'two unrelated categories: says which is used and why',
 	false !== strpos( under( $b, 'fh_habitat' ), 'Empty = this fish shows the Nano Fish text:' )
-	&& false !== strpos( under( $b, 'fh_habitat' ), 'Change it for all Nano Fish</a> (opens in a new tab), or type here for this fish only. Also in Bristletooth Tangs, which has its own text; Nano Fish is used because it is the older category.</p>' ),
+	&& false !== strpos( under( $b, 'fh_habitat' ), 'Change it for all Nano Fish</a> (opens in a new tab), or type here for this fish only. Also in Bristletooth Tangs, which has text too. Nano Fish is used because it was made first.</p>' ),
 	under( $b, 'fh_habitat' )
 );
 $b = box( 104 );
@@ -488,7 +495,7 @@ $b = box( 106 );
 check( 'a medication: exactly the line it always had', $TODAY === under( $b, 'fh_foods_feeding' ) && $TODAY === under( $b, 'fh_habitat' ) );
 $b = box( 107 );
 check( 'a typed description line: the hint does not promise the category text',
-	'<p class="fh-meta-hint">Empty = the site&#039;s default text (FisHotel Theme settings). The Tangs text is not added, because this fish&#039;s description already has a Foods &amp; Feeding line.</p>' === under( $b, 'fh_foods_feeding' ),
+	'<p class="fh-meta-hint">Empty = the site&#039;s default text (FisHotel Theme settings). The Tangs text is not added, because this fish&#039;s description already has a Foods &amp; Feeding line. Delete that line from the description to show the Tangs text.</p>' === under( $b, 'fh_foods_feeding' ),
 	under( $b, 'fh_foods_feeding' )
 );
 $GLOBALS['meta'][107] = [ '_fh_foods_feeding' => 'MINE' ];
@@ -522,7 +529,7 @@ $pdp   = file_get_contents( $root . '/woocommerce/single-product.php' );
 $fence = strpos( $pdp, "if ( \$is_fish && class_exists( 'FisHotel_Admin_Settings' ) ) {" );
 $cat   = strpos( $pdp, 'FisHotel_Care_Notes::category_text( $product_id )' );
 check( 'the category text is read for a fish only, after the fish\'s own text and before the site default',
-	false !== $fence && false !== $cat && 1 === substr_count( $pdp, 'FisHotel_Care_Notes::' )
+	false !== $fence && false !== $cat && 1 === substr_count( $pdp, 'FisHotel_Care_Notes::category_text(' )
 	&& $cat > $fence && $cat > strpos( $pdp, "get_post_meta( \$product_id, '_fh_habitat', true )" )
 	&& $cat < strpos( $pdp, "'fh_default_foods'" ) && $cat < strpos( $pdp, 'FisHotel_Product_Layout::care_notes(' )
 );
@@ -533,6 +540,152 @@ check( 'the only thing written is the one option; no product or category is chan
 check( 'no staff notes, cost, supplier or Clean Room data is read', ! preg_match( '/_fh_notes|cleanroom|supplier|_cost|register_rest_route/i', $src ) );
 check( 'loaded by functions.php', false !== strpos( file_get_contents( $root . '/functions.php' ), "'/inc/care-notes.php'" ) );
 check( 'the cache is cleared from the option\'s own hooks (they fire only when the stored table changed)', isset( $GLOBALS['hooks']['update_option_fh_care_by_cat'], $GLOBALS['hooks']['add_option_fh_care_by_cat'] ) );
+
+// ── After review (v1.31.0) ──────────────────────────────────────────────
+echo "after review\n";
+
+// A category look-up that fails while the screen is saved (WooCommerce off,
+// a database hiccup) must not wipe the table: nothing typed is lost.
+check( 'no category is known: the stored table is kept as it is, whatever was posted',
+	$rows === $N::clean_table( null, $rows, [] ) && $rows === $N::clean_table( $empty_table, $rows, [] ) && $rows === $N::clean_table( [ 27 => [ 'foods' => 'NEW', 'habitat' => '' ] ], $rows, [] ) );
+$GLOBALS['options']['fh_care_by_cat'] = $rows;
+$GLOBALS['terms_fail'] = true;
+$N::flush();
+$GLOBALS['fired'] = [];
+save_product_page( $form + [ 'fh_qt_line_1' => 'a trust line changed' ] );
+check( 'the category list cannot be read during a save that does not carry the table: every row is kept', $rows === $GLOBALS['options']['fh_care_by_cat'], j( $GLOBALS['options']['fh_care_by_cat'] ) );
+save_product_page( $form + [ 'fh_care_by_cat' => $typed ] );
+check( 'nor during a save that carries the table', $rows === $GLOBALS['options']['fh_care_by_cat'] );
+save_product_page( $form + [ 'fh_care_by_cat' => $empty_table ] );
+check( 'nor when the posted boxes are all empty', $rows === $GLOBALS['options']['fh_care_by_cat'] );
+check( 'and no cache is cleared, because nothing changed', ! in_array( 'breeze_clear_all_cache', $GLOBALS['fired'], true ) );
+check( 'while the look-up fails, fish pages fall back as if no category had text', 'site' === $N::for_product( 101 )['foods']['source'] );
+$GLOBALS['terms_fail'] = false;
+check( 'a failed look-up is not remembered for the rest of the request', isset( $N::tree()[27] ) );
+$N::flush();
+check( 'once the categories can be read again, the text is back', 'category' === $N::for_product( 101 )['foods']['source'] );
+$GLOBALS['terms_fail'] = true;
+$N::flush();
+$failed_screen = render( [ $N, 'render_table' ], 'fh_care_by_cat' );
+$GLOBALS['terms_fail'] = false;
+$N::flush();
+check( 'the screen does not offer empty boxes while the categories cannot be read', false === strpos( $failed_screen, '<textarea' ) );
+
+// A sub-category always sits under its parent on the settings screen,
+// whatever its name starts with.
+$tree2 = $tree;
+$tree2[31] = [ 'name' => '2 Inch And Under', 'parent' => 27, 'slug' => 'tangs-2-inch' ];
+$tree2[32] = [ 'name' => '#1 Picks', 'parent' => 27, 'slug' => 'tangs-picks' ];
+$tree2[33] = [ 'name' => 'Tangs Rare', 'parent' => 10, 'slug' => 'tangs-rare' ];
+$names2 = array_map( function ( $c ) { return ( $c['path'] ? implode( ' › ', $c['path'] ) . ' › ' : '' ) . $c['name']; }, $N::listed( $tree2, [], [], $ROOT, $excluded ) );
+check( 'a sub-category whose name starts with a digit or a sign is listed under its parent, not above it',
+	[ 'Angelfish', 'Gobies', 'Nano Fish', 'Tangs', 'Tangs › #1 Picks', 'Tangs › 2 Inch And Under', 'Tangs › Bristletooth Tangs', 'Tangs Rare', 'Wrasses' ] === $names2, j( $names2 ) );
+
+// Two categories with the same name: the hint names the parent too, as the
+// settings screen does.
+$tree3 = $tree;
+$tree3[34] = [ 'name' => 'Dwarf', 'parent' => 21, 'slug' => 'dwarf-angelfish' ];
+$tree3[35] = [ 'name' => 'Dwarf', 'parent' => 29, 'slug' => 'dwarf-wrasses' ];
+$rows3 = [ 34 => [ 'foods' => 'DWARF-ANGEL-FOODS', 'habitat' => '' ], 35 => [ 'foods' => 'DWARF-WRASSE-FOODS', 'habitat' => '' ] ];
+$p = $N::pick( 'foods', '', [ 10, 34, 35 ], $tree3, $rows3, '', $ROOT );
+check( 'two "Dwarf" categories: the one used and the other are named with their parent', 34 === $p['id'] && 'Angelfish › Dwarf' === $p['name'] && [ 'Wrasses › Dwarf' ] === $p['also'], j( $p ) );
+check( 'a name used once stays as it is', 'Tangs' === $N::pick( 'foods', '', [ 10, 27 ], $tree3, $rows, '', $ROOT )['name'] && 'Bristletooth Tangs' === $N::pick( 'habitat', '', [ 10, 28 ], $tree3, $rows, '', $ROOT )['name'] );
+check( 'and a text held back by a typed line names it the same way', 'Angelfish › Dwarf' === $N::pick( 'foods', '', [ 10, 34 ], $tree3, $rows3, '', $ROOT, true )['held'] );
+
+// The fish's own box: the hint and the page use one rule. A box that holds
+// only spaces, or only "0", is printed by no page, so the category text is
+// shown in its place, and the hint says so.
+check( 'own text that is only "0" or only spaces does not count: the category text is used', 'category' === $N::pick( 'foods', '0', [ 10, 27 ], $tree, $rows, $SITE, $ROOT )['source'] && 'category' === $N::pick( 'foods', "  \n ", [ 10, 27 ], $tree, $rows, $SITE, $ROOT )['source'] );
+check( 'own text "0 fish" or " 0" is text', 'own' === $N::pick( 'foods', '0 fish', [ 10, 27 ], $tree, $rows, $SITE, $ROOT )['source'] && 'own' === $N::pick( 'foods', ' 0', [ 10, 27 ], $tree, $rows, $SITE, $ROOT )['source'] );
+
+// The product page, run for real: the template's care block, with this
+// file's small WordPress.
+$pdp_src = file_get_contents( $root . '/woocommerce/single-product.php' );
+$cb_from = strpos( $pdp_src, "    \$foods_feeding = get_post_meta( \$product_id, '_fh_foods_feeding', true );" );
+$cb_to   = strpos( $pdp_src, '    // Never on a medication page', (int) $cb_from );
+$GLOBALS['care_block'] = ( false !== $cb_from && false !== $cb_to ) ? substr( $pdp_src, $cb_from, $cb_to - $cb_from ) : '';
+check( 'the template\'s care block is found', '' !== $GLOBALS['care_block'] );
+function page_care( $product_id ) {
+	FisHotel_Care_Notes::flush();
+	$is_fish = fishotel_is_quarantined_fish( $product_id );
+	$foods_feeding = null;
+	$habitat       = null;
+	eval( $GLOBALS['care_block'] ); // phpcs:ignore Squiz.PHP.Eval -- the template's own lines, in a test.
+	return [ 'foods' => $foods_feeding, 'habitat' => $habitat ];
+}
+function hint_kind( $pid, $note ) { FisHotel_Care_Notes::flush(); return FisHotel_Care_Notes::hint_for( $pid, $note )['kind']; }
+$GLOBALS['options']['fh_care_by_cat']     = $rows;
+$GLOBALS['options']['fh_default_foods']   = $SITE;
+$GLOBALS['options']['fh_default_habitat'] = '';
+$GLOBALS['meta'][101] = [ '_fh_habitat' => 'OWN-HABITAT my words' ];
+$pg = page_care( 101 );
+check( 'page: an empty own box shows the category text', $rows[27]['foods'] === $pg['foods'], j( $pg ) );
+check( 'page: the fish\'s own text beats its category', 'OWN-HABITAT my words' === $pg['habitat'], j( $pg ) );
+$GLOBALS['meta'][101]['_fh_foods_feeding'] = 'OWN-FOODS mine';
+check( 'page: own text beats the category for the other note too', 'OWN-FOODS mine' === page_care( 101 )['foods'] );
+foreach ( [ '0' => 'only "0"', "  \n " => 'only spaces' ] as $odd => $label ) {
+	$GLOBALS['meta'][101] = [ '_fh_foods_feeding' => $odd, '_fh_habitat' => $odd ];
+	$pg = page_care( 101 );
+	check( "page and hint agree on own boxes that hold $label: the category text, and the hint says so",
+		$rows[27]['foods'] === $pg['foods'] && $rows[27]['habitat'] === $pg['habitat'] && 'category' === hint_kind( 101, 'foods' ) && 'category' === hint_kind( 101, 'habitat' ),
+		j( [ $pg, hint_kind( 101, 'foods' ), hint_kind( 101, 'habitat' ) ] ) );
+}
+$GLOBALS['meta'][101] = [ '_fh_habitat' => 'OWN-HABITAT my words' ];
+$pg = page_care( 104 );
+check( 'page: a fish whose category has no text gets the site default, or nothing', $SITE === $pg['foods'] && '' === $pg['habitat'], j( $pg ) );
+$GLOBALS['meta'][104] = [ '_fh_foods_feeding' => '0', '_fh_habitat' => '   ' ];
+$pg = page_care( 104 );
+check( 'page: with no category text, "0" and spaces are what 1.30.0 made of them (the default, and the spaces left alone)', $SITE === $pg['foods'] && '   ' === $pg['habitat'] && 'default' === hint_kind( 104, 'foods' ), j( $pg ) );
+$GLOBALS['meta'][104] = [];
+$pg = page_care( 107 );
+check( 'page: a typed description line holds the category text back; the site default stays', $SITE === $pg['foods'] && $rows[27]['habitat'] === $pg['habitat'], j( $pg ) );
+$pg = page_care( 105 );
+check( 'page: not a fish gets neither category nor default text', '' === $pg['foods'] && '' === $pg['habitat'], j( $pg ) );
+$pg = page_care( 106 );
+check( 'page: a medication gets neither', '' === $pg['foods'] && '' === $pg['habitat'], j( $pg ) );
+unset( $GLOBALS['options']['fh_care_by_cat'] );
+$pg = page_care( 101 );
+check( 'page: with no table stored, the 1.30.0 ladder (own, else the site default)', $SITE === $pg['foods'] && 'OWN-HABITAT my words' === $pg['habitat'], j( $pg ) );
+$GLOBALS['options']['fh_care_by_cat'] = $rows;
+
+// Escaping: a category name or a stored text never becomes markup.
+$GLOBALS['terms'][27] = [ 'Tangs <i>&</i> "Co"', 10, 'tangs' ];
+$GLOBALS['options']['fh_care_by_cat'] = $rows;
+$GLOBALS['options']['fh_care_by_cat'][27]['foods'] = 'A <b>bold</b> & "quoted" </textarea><script>x()</script>';
+$N::flush();
+$esc_screen = render( [ $N, 'render_table' ], 'fh_care_by_cat' );
+$esc_box    = box( 102 );
+check( 'settings screen: a category name is escaped in the heading and the label', false === strpos( $esc_screen, '<i>' ) && false !== strpos( $esc_screen, 'Tangs &lt;i&gt;&amp;&lt;/i&gt; &quot;Co&quot; <span class="fh-care-cat__count">' ) && false !== strpos( $esc_screen, '<span class="screen-reader-text"> for Tangs &lt;i&gt;' ) );
+check( 'settings screen: a parent\'s name is escaped too', false !== strpos( $esc_screen, '<span class="fh-care-cat__parent">Tangs &lt;i&gt;&amp;&lt;/i&gt; &quot;Co&quot; &rsaquo;</span>' ) );
+check( 'settings screen: a stored text cannot close its box', 16 === substr_count( $esc_screen, '</textarea>' ) && false === strpos( $esc_screen, '<script>x()' ) && false === strpos( $esc_screen, '<b>bold' ) );
+check( 'edit screen: the category name and the quote are escaped', false === strpos( $esc_box, '<i>' ) && false === strpos( $esc_box, '<b>bold' ) && false === strpos( $esc_box, '<script>x()' ) && false !== strpos( $esc_box, 'Empty = this fish shows the Tangs &lt;i&gt;&amp;&lt;/i&gt; &quot;Co&quot; text:' ) );
+$GLOBALS['terms'][27] = [ 'Tangs', 10, 'tangs' ];
+
+// A "<" typed in a box: the box shows "<" again after the save, not "&lt;".
+$GLOBALS['options']['fh_care_by_cat'] = $rows;
+$GLOBALS['options']['fh_care_by_cat'][27]['foods'] = 'keep nitrate &lt; 10 ppm; &quot;weekly&quot;';
+$N::flush();
+$lt_screen = render( [ $N, 'render_table' ], 'fh_care_by_cat' );
+check( 'a saved "<" shows as "<" in its box (not as &lt;)', false !== strpos( $lt_screen, '>keep nitrate &lt; 10 ppm; &quot;weekly&quot;</textarea>' ) && false === strpos( $lt_screen, '&amp;lt;' ) );
+$GLOBALS['options']['fh_care_by_cat'] = $rows;
+$N::flush();
+
+// Typing in the table is not lost by clicking away, and the Save button
+// under the list brings the owner back to the list.
+$screen = render( [ $N, 'render_table' ], 'fh_care_by_cat' );
+check( 'the list has an address of its own', 1 === substr_count( $screen, 'id="fh-care-cats"' ) );
+preg_match( '~<script>(.*?)</script>~s', $screen, $js );
+$js = $js[1] ?? '';
+check( 'leaving the screen with unsaved typing in the list asks first (the browser\'s own question)', false !== strpos( $js, "addEventListener( 'input'" ) && false !== strpos( $js, "'beforeunload'" ) && false !== strpos( $js, 'preventDefault()' ) );
+check( 'saving does not ask', false !== strpos( $js, "addEventListener( 'submit'" ) && (bool) preg_match( "/'submit', function \(\) \{\s*changed = false;/", $js ) );
+check( 'the Save button under the list returns to the list', false !== strpos( $js, '_wp_http_referer' ) && false !== strpos( $js, "'#fh-care-cats'" ) && false !== strpos( $js, '.fh-care-cats__save input' ) );
+check( 'the script is plain and small: no library, no request, nothing sent anywhere', ! preg_match( '/jQuery|\$\(|fetch\(|XMLHttpRequest|ajax|src=/i', $js ) && strlen( $js ) < 1400, (string) strlen( $js ) );
+check( 'no script when there is no list', false === strpos( $none, '<script' ) );
+
+// Max Length: the edit screen says why a size without a unit is not on the card.
+$b = box( 101 );
+check( 'under Max Length: a size needs a unit to show on shop cards', false !== strpos( $b, '<p class="fh-meta-hint">Type a unit, such as 8&quot; or 8 inches, for the size to show on shop cards.</p>' ) );
+check( 'the care hints are still exactly two of today\'s line on a fish with no category text', 2 === substr_count( box( 104 ), 'Empty = the site&#039;s default text' ) );
 
 echo "\n" . ( $failures ? "$failures FAILED" : 'all passed' ) . "\n";
 exit( $failures ? 1 : 0 );

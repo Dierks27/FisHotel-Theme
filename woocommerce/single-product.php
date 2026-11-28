@@ -223,10 +223,13 @@ while ( have_posts() ) :
     $foods_feeding = get_post_meta( $product_id, '_fh_foods_feeding', true );
     $habitat       = get_post_meta( $product_id, '_fh_habitat', true );
     if ( $is_fish && class_exists( 'FisHotel_Admin_Settings' ) ) {
-        if ( class_exists( 'FisHotel_Care_Notes' ) && ( ! $foods_feeding || ! $habitat ) ) {
+        // The category text is '' unless the fish's own box is empty for
+        // the page (FisHotel_Care_Notes::own_counts(), the rule the edit
+        // screen's hint uses too) and a category has text for the note.
+        if ( class_exists( 'FisHotel_Care_Notes' ) && ( ! FisHotel_Care_Notes::own_counts( $foods_feeding ) || ! FisHotel_Care_Notes::own_counts( $habitat ) ) ) {
             $pdp_cat_care = FisHotel_Care_Notes::category_text( $product_id );
-            if ( ! $foods_feeding ) { $foods_feeding = $pdp_cat_care['foods']; }
-            if ( ! $habitat )       { $habitat       = $pdp_cat_care['habitat']; }
+            if ( '' !== $pdp_cat_care['foods'] )   { $foods_feeding = $pdp_cat_care['foods']; }
+            if ( '' !== $pdp_cat_care['habitat'] ) { $habitat       = $pdp_cat_care['habitat']; }
         }
         if ( ! $foods_feeding ) { $foods_feeding = FisHotel_Admin_Settings::get( 'fh_default_foods' ); }
         if ( ! $habitat )       { $habitat       = FisHotel_Admin_Settings::get( 'fh_default_habitat' ); }

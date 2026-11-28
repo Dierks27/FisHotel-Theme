@@ -274,17 +274,27 @@ form as the button at the foot of the page).
   settings screens refuse to save "empty" over "filled", so a broken form cannot wipe the site's
   copy; this table has its own cleaner, `FisHotel_Care_Notes::clean_table()`.) A category with
   both boxes empty stores nothing; a category that was deleted loses its row at the next save; a
-  row that was not on the form at all is left as it is.
+  row that was not on the form at all is left as it is. **When the category list cannot be read
+  during a save** (WooCommerce switched off, a database error), the table is kept exactly as
+  stored: a save of this screen never wipes what was typed.
+- Typing in the list and leaving the screen without saving asks first (the browser's own "Leave
+  site?" question). The Save Settings button under the list comes back to the list after the
+  save instead of the top of the screen. A `<` typed in a box shows as `<` again after the save.
 - **The fish's edit screen says which text the page shows**, under each of the two care boxes:
   "Empty = this fish shows the Tangs text:", the first 150 characters of that text, and "Change
   it for all Tangs (opens in a new tab), or type here for this fish only." With its own text:
   "This fish shows its own text. Clear the box to show the Tangs text instead." With two
-  unrelated categories it also says which one is used and why. A fish whose categories have no
+  unrelated categories it also says which one is used and why ("Also in Bristletooth Tangs,
+  which has text too. Nano Fish is used because it was made first."); two categories with the
+  same name are told apart by their parent ("Angelfish › Dwarf"). The hint and the page use one
+  rule for the fish's own box (`FisHotel_Care_Notes::own_counts()`): a box holding only spaces or
+  only "0" is printed by no page, so the category text is shown in its place. A fish whose categories have no
   text, and every product that is not a fish, keep the line they had ("Empty = the site's
   default text …"). On a phone the "Fish facts" box is now one column.
 - **Not said twice**: when a fish's own box is empty and its description still has a typed
   "Foods & Feeding: …" line, the category's text is not added for that note (the typed line is
-  the fish's own word; the site default behaves as before). The edit screen says so.
+  the fish's own word; the site default behaves as before). The edit screen says so, and says
+  that deleting that line from the description shows the category's text.
 - **Fish only.** A product that is not ticked in Quarantined Fish never gets category or default
   text — also when it is ticked in "Tangs". Medication and food pages keep every v1.29.0 /
   v1.30.0 rule: `FisHotel_Product_Layout::care_notes()` is unchanged and prints no care note on
@@ -310,7 +320,9 @@ the home page row and search gets one quiet line under the Latin name:
   "about", "approx." or "~", and every way of writing inches (inches, inch, in, in., ″, ”)
   becomes `"`. **A size is printed only when the typed text has a unit** (`"`, cm or mm after a
   digit) and is at most 16 characters: a bare "8", "Large" or a sentence prints no size. The
-  product page still shows the text whole.
+  product page still shows the text whole, and the edit screen says under Max Length: "Type a
+  unit, such as 8" or 8 inches, for the size to show on shop cards." A space before a typed `"`
+  is dropped (`8 "` → `8"`), and a script's or a style's text never reaches the card.
 - A fish whose facts are still typed in its description shows no line until "Copy them into
   these fields" is used (product screen → "Fish facts" box).
 - **Fish cards only.** Medication, food, gift card, sticker, invoice and dry-goods cards get no
@@ -329,8 +341,9 @@ the home page row and search gets one quiet line under the Latin name:
 
 Tests: `php tests/care-notes-test.php` (the ladder and which category wins, fish only, the typed
 description line, the save — an emptied box, an empty row, a deleted category, a row that was
-not on the form — through the screen's real settings registration, the list of categories, the
-table, every hint on the edit screen), `php tests/card-facts-test.php` (every way of typing a
+not on the form, a category list that cannot be read — through the screen's real settings
+registration, the list of categories and its order, the table, every hint on the edit screen,
+the template's own care lines run against invented fish, escaping), `php tests/card-facts-test.php` (every way of typing a
 size and what is printed, the reef words, the line, not a fish, where it is printed, no new
 query).
 

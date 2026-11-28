@@ -224,6 +224,7 @@ class FisHotel_Hotel_Data {
 	 */
 	private static function hints( $product_id = 0 ) {
 		$hints = [
+			'max_length'    => 'Type a unit, such as 8" or 8 inches, for the size to show on shop cards.',
 			'region'        => 'A region tag such as Indo-Pacific overrides this.',
 			'foods_feeding' => 'Empty = the site\'s default text (FisHotel Theme settings).',
 			'habitat'       => 'Empty = the site\'s default text (FisHotel Theme settings).',
@@ -254,7 +255,7 @@ class FisHotel_Hotel_Data {
 			return;
 		}
 		if ( 'typed' === $hint['kind'] ) {
-			echo '<p class="fh-meta-hint">' . esc_html( 'Empty = the site\'s default text (FisHotel Theme settings).' ) . ' The ' . esc_html( $name ) . ' text is not added, because this fish&#039;s description already has a ' . esc_html( $hint['label'] ) . ' line.</p>';
+			echo '<p class="fh-meta-hint">' . esc_html( 'Empty = the site\'s default text (FisHotel Theme settings).' ) . ' The ' . esc_html( $name ) . ' text is not added, because this fish&#039;s description already has a ' . esc_html( $hint['label'] ) . ' line. Delete that line from the description to show the ' . esc_html( $name ) . ' text.</p>';
 			return;
 		}
 		echo '<p class="fh-meta-hint">Empty = this fish shows the ' . esc_html( $name ) . ' text:</p>';
@@ -269,7 +270,7 @@ class FisHotel_Hotel_Data {
 		if ( $also ) {
 			$last  = array_pop( $also );
 			$names = $also ? implode( ', ', $also ) . ' and ' . $last : $last;
-			echo ' Also in ' . esc_html( $names ) . ( $also ? ', which have their own text; ' : ', which has its own text; ' ) . esc_html( $name ) . ' is used because it is the older category.';
+			echo ' Also in ' . esc_html( $names ) . ( $also ? ', which have text too. ' : ', which has text too. ' ) . esc_html( $name ) . ' is used because it was made first.';
 		}
 		echo '</p>';
 	}

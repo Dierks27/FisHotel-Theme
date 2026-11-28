@@ -92,6 +92,43 @@ class FisHotel_Care_Notes {
 	}
 
 	/**
+	 * Whether a fish's own box counts as its own text: what the product
+	 * page prints. Spaces only, or only "0", is printed by no page
+	 * (single-product.php has always tested `! $text`), so the category
+	 * text stands in for it, and the edit screen's hint says so.
+	 */
+	public static function own_counts( $text ) {
+		return self::filled( $text ) && (bool) $text;
+	}
+
+	/**
+	 * A category's name as the owner reads it in a hint: its own name, or,
+	 * when another category has the same name, "Angelfish › Dwarf" (its
+	 * parents up to Quarantined Fish, as the settings screen shows them).
+	 */
+	public static function label( $id, array $tree, $fish_root_id ) {
+		$id   = (int) $id;
+		$name = isset( $tree[ $id ] ) ? (string) $tree[ $id ]['name'] : '';
+		$same = 0;
+		foreach ( $tree as $term ) {
+			if ( 0 === strcasecmp( trim( (string) $term['name'] ), trim( $name ) ) ) {
+				$same++;
+			}
+		}
+		if ( $same < 2 ) {
+			return $name;
+		}
+		$path = [];
+		foreach ( self::ancestors( $id, $tree ) as $parent ) {
+			if ( $parent === (int) $fish_root_id || ! isset( $tree[ $parent ] ) ) {
+				break;
+			}
+			array_unshift( $path, (string) $tree[ $parent ]['name'] );
+		}
+		return $path ? implode( ' › ', $path ) . ' › ' . $name : $name;
+	}
+
+	/**
 	 * The parents of a category, nearest first.
 	 *
 	 * @param int   $id
@@ -172,6 +209,12 @@ class FisHotel_Care_Notes {
 	 */
 	public static function clean_table( $posted, $stored, array $existing ) {
 		$stored = self::shape( $stored );
+		// No category known at all: the category list could not be read
+		// (WooCommerce off, a database error). Nothing can be checked, so
+		// nothing is changed: the table is kept exactly as stored.
+		if ( ! $existing ) {
+			return $stored;
+		}
 		$alive  = array_fill_keys( array_map( 'intval', $existing ), true );
 		$out    = [];
 		$seen   = [];
@@ -303,7 +346,7 @@ class FisHotel_Care_Notes {
 	 */
 	public static function pick( $note, $own, array $cat_ids, array $tree, array $rows, $site_default, $fish_root_id, $typed = false ) {
 		$out = [ 'source' => 'none', 'text' => '', 'id' => 0, 'name' => '', 'also' => [], 'held' => '' ];
-		if ( self::filled( $own ) ) {
+		if ( self::own_counts( $own ) ) {
 			$out['source'] = 'own';
 			$out['text']   = (string) $own;
 			return $out;
@@ -314,14 +357,14 @@ class FisHotel_Care_Notes {
 			$out['source'] = 'category';
 			$out['text']   = (string) $rows[ $id ][ $note ];
 			$out['id']     = $id;
-			$out['name']   = (string) $tree[ $id ]['name'];
+			$out['name']   = self::label( $id, $tree, $fish_root_id );
 			foreach ( array_slice( $hits, 1 ) as $other ) {
-				$out['also'][] = (string) $tree[ $other ]['name'];
+				$out['also'][] = self::label( $other, $tree, $fish_root_id );
 			}
 			return $out;
 		}
 		if ( $hits ) {
-			$out['held'] = (string) $tree[ $hits[0] ]['name'];
+			$out['held'] = self::label( $hits[0], $tree, $fish_root_id );
 		}
 		if ( self::filled( $site_default ) ) {
 			$out['source'] = 'site';
@@ -398,7 +441,10 @@ class FisHotel_Care_Notes {
 				'name' => $name,
 				'path' => $path,
 				'fish' => isset( $fish_in[ $id ] ) ? count( $fish_in[ $id ] ) : 0,
-				'sort' => strtolower( implode( "\x01", array_merge( $path, [ $name ] ) ) ) . "\x01" . $id,
+				// "\x01" between names, "\x00" before the id: a parent's key
+				// ends where its sub-categories' keys go on, so it always
+				// sorts first ("Tangs" before "Tangs › 2 Inch And Under").
+				'sort' => strtolower( implode( "\x01", array_merge( $path, [ $name ] ) ) ) . "\x00" . $id,
 			];
 		}
 		usort( $list, function ( $a, $b ) {
@@ -421,7 +467,7 @@ class FisHotel_Care_Notes {
 				break;
 			}
 			if ( isset( $tree[ $parent ] ) && isset( $rows[ $parent ][ $note ] ) && self::filled( $rows[ $parent ][ $note ] ) ) {
-				return (string) $tree[ $parent ]['name'];
+				return self::label( $parent, $tree, $fish_root_id );
 			}
 		}
 		return '';
@@ -475,10 +521,10 @@ class FisHotel_Care_Notes {
 		$out['name'] = (string) $empty['name'];
 		$out['id']   = (int) $empty['id'];
 		if ( $typed ) {
-			$out['kind'] = self::filled( $own ) ? 'default' : 'typed';
+			$out['kind'] = self::own_counts( $own ) ? 'default' : 'typed';
 			return $out;
 		}
-		if ( self::filled( $own ) ) {
+		if ( self::own_counts( $own ) ) {
 			$out['kind'] = 'own';
 			return $out;
 		}
@@ -521,23 +567,36 @@ class FisHotel_Care_Notes {
 		return self::$memo['rows'];
 	}
 
-	/** Every product category: id => [ 'name', 'parent', 'slug' ]. */
+	/**
+	 * Every product category: id => [ 'name', 'parent', 'slug' ]. Empty
+	 * when the list cannot be read; a failed read is not remembered.
+	 */
 	public static function tree() {
 		if ( ! isset( self::$memo['tree'] ) ) {
-			$tree  = [];
-			$terms = get_terms( [ 'taxonomy' => 'product_cat', 'hide_empty' => false ] );
-			if ( is_array( $terms ) ) {
-				foreach ( $terms as $term ) {
-					$tree[ (int) $term->term_id ] = [
-						'name'   => (string) $term->name,
-						'parent' => (int) $term->parent,
-						'slug'   => (string) $term->slug,
-					];
-				}
+			$tree = self::read_tree();
+			if ( null === $tree ) {
+				return [];
 			}
 			self::$memo['tree'] = $tree;
 		}
 		return self::$memo['tree'];
+	}
+
+	/** The category list from WordPress; null when it could not be read. */
+	private static function read_tree() {
+		$terms = get_terms( [ 'taxonomy' => 'product_cat', 'hide_empty' => false ] );
+		if ( ! is_array( $terms ) ) {
+			return null;
+		}
+		$tree = [];
+		foreach ( $terms as $term ) {
+			$tree[ (int) $term->term_id ] = [
+				'name'   => (string) $term->name,
+				'parent' => (int) $term->parent,
+				'slug'   => (string) $term->slug,
+			];
+		}
+		return $tree;
 	}
 
 	/** The id of Quarantined Fish (0 = the category does not exist). */
@@ -688,7 +747,12 @@ class FisHotel_Care_Notes {
 		return $hint;
 	}
 
-	/** The settings screen's cleaner for the table (register_setting). */
+	/**
+	 * The settings screen's cleaner for the table (register_setting). When
+	 * the category list cannot be read (WooCommerce off, a database error)
+	 * clean_table() is given no category and keeps the stored table as it
+	 * is: a save of this screen never wipes what was typed.
+	 */
 	public static function sanitize_table( $posted ) {
 		self::flush();
 		return self::clean_table( $posted, get_option( self::OPTION, [] ), array_keys( self::tree() ) );
@@ -747,7 +811,7 @@ class FisHotel_Care_Notes {
 			return;
 		}
 
-		echo '<div class="fh-care-cats">';
+		echo '<div class="fh-care-cats" id="fh-care-cats">';
 		foreach ( $list as $cat ) {
 			$id  = (int) $cat['id'];
 			$row = isset( $rows[ $id ] ) ? $rows[ $id ] : [];
@@ -775,7 +839,9 @@ class FisHotel_Care_Notes {
 					$id,
 					esc_attr( $note ),
 					(int) self::box_rows( $text ),
-					esc_textarea( $text )
+					// The save stores a typed "<" as "&lt;" (WordPress's
+					// text cleaner): show it as "<" again.
+					esc_textarea( function_exists( 'wp_specialchars_decode' ) ? wp_specialchars_decode( $text, ENT_QUOTES ) : $text )
 				);
 				if ( '' === $text ) {
 					$parent = self::parent_with_text( $note, $id, $tree, $rows, $root );
@@ -790,6 +856,52 @@ class FisHotel_Care_Notes {
 		echo '</div>';
 		echo '<p class="description">A sub-category beats its parent. Each fish&rsquo;s edit screen says which text it shows.</p>';
 		echo '<p class="submit fh-care-cats__save"><input type="submit" name="submit" class="button button-primary" value="Save Settings"></p>';
+		self::print_table_script();
+	}
+
+	/**
+	 * Two small helps for the table, plain script, nothing sent anywhere:
+	 *  - typing in the list and leaving the screen without saving asks
+	 *    first (the browser's own "Leave site?" question);
+	 *  - the Save button under the list brings the owner back to the list
+	 *    after the save, not to the top of the screen. WordPress returns to
+	 *    the address in the form's _wp_http_referer field, "#" part kept.
+	 */
+	private static function print_table_script() {
+		?>
+<script>
+( function () {
+	var list = document.getElementById( 'fh-care-cats' );
+	var form = list && list.closest ? list.closest( 'form' ) : null;
+	if ( ! form ) {
+		return;
+	}
+	var changed = false;
+	var under   = false;
+	list.addEventListener( 'input', function () {
+		changed = true;
+	} );
+	window.addEventListener( 'beforeunload', function ( e ) {
+		if ( changed ) {
+			e.preventDefault();
+			e.returnValue = '';
+		}
+	} );
+	form.addEventListener( 'click', function ( e ) {
+		if ( e.target && 'submit' === e.target.type ) {
+			under = !! e.target.closest( '.fh-care-cats__save input' );
+		}
+	} );
+	form.addEventListener( 'submit', function () {
+		changed = false;
+		var ref = form.querySelector( 'input[name="_wp_http_referer"]' );
+		if ( ref ) {
+			ref.value = ref.value.split( '#' )[0] + ( under ? '#fh-care-cats' : '' );
+		}
+	} );
+} )();
+</script>
+		<?php
 	}
 }
 

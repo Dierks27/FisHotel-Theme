@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FISHOTEL_THEME_VERSION', '1.30.0' );
+define( 'FISHOTEL_THEME_VERSION', '1.30.1' );
 define( 'FISHOTEL_THEME_DIR', get_template_directory() );
 define( 'FISHOTEL_THEME_URI', get_template_directory_uri() );
 
@@ -27,6 +27,27 @@ if ( file_exists( FISHOTEL_THEME_DIR . '/vendor/autoload.php' ) ) {
 function fishotel_asset_version( $relative_path ) {
 	$path = FISHOTEL_THEME_DIR . '/' . ltrim( $relative_path, '/' );
 	return ( file_exists( $path ) ? filemtime( $path ) : 0 ) . '-' . FISHOTEL_THEME_VERSION;
+}
+
+// US dates (1.30.1): the one place the theme writes a date for a person to
+// read as digits — MM-DD-YY. What is stored or sent stays YYYY-MM-DD. Loaded
+// first; the files that use it also require it themselves.
+require_once FISHOTEL_THEME_DIR . '/inc/us-dates.php';
+// In the narrow Order notes column of the order screen a date such as
+// 12-08-26 stays on one line instead of breaking at its hyphen ("12-" /
+// "08-26"). Only what is shown changes; the note as stored is untouched.
+if ( is_admin() ) {
+	add_filter( 'woocommerce_get_order_note', 'fishotel_order_note_dates_together' );
+	add_action( 'admin_head', 'fishotel_order_note_dates_style' );
+}
+function fishotel_order_note_dates_together( $note ) {
+	if ( is_array( $note ) && isset( $note['content'] ) ) {
+		$note['content'] = FisHotel_Theme_US_Dates::keep_together( $note['content'] );
+	}
+	return $note;
+}
+function fishotel_order_note_dates_style() {
+	echo '<style id="fishotel-date-nowrap">.fishotel-date{white-space:nowrap}</style>' . "\n";
 }
 
 // Medication Dosing Calculator

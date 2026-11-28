@@ -624,6 +624,7 @@ JS;
 		.fh-faq-stage textarea { width: 100%; min-height: 90px; }
 		.fh-care-cats { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
 		.fh-care-cat { background: #fff; border: 1px solid #ddd; border-left: 3px solid #c9963a; padding: 12px 16px 14px; border-radius: 3px; }
+		.fh-care-cat { scroll-margin-top: 48px; }
 		.fh-care-cat:target { box-shadow: 0 0 0 2px #c9963a; }
 		.fh-care-cat h4 { margin: 0 0 10px; font-size: 14px; color: #1d2327; }
 		.fh-care-cat__parent { font-weight: 400; color: #646970; }
@@ -633,7 +634,7 @@ JS;
 		.fh-care-cat label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 12px; color: #444; }
 		.fh-care-cat textarea { width: 100%; min-height: 0; }
 		.fh-care-cats__save { margin: 12px 0 0; padding: 0; }
-		.fh-care-cat__use { margin: 4px 0 0; font-size: 12px; color: #646970; }
+		.fh-care-cats .fh-care-cat__use { margin: 4px 0 0; font-size: 12px; color: #646970; }
 		@media (max-width: 782px) { .fh-care-cat .fh-row { grid-template-columns: 1fr; } }
 		.fh-faq-repeater { max-width: 920px; }
 		.fh-faq-list { list-style: none; margin: 0; padding: 0; }

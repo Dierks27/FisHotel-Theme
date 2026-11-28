@@ -716,6 +716,14 @@ takes a typed date, so `parse()` is there for the day one does.
 | Order notes when an order joins a combined box | `Delivery date moved to 2026-12-01 — … (was 2026-12-09).`, `Requested delivery date 2026-12-09 superseded …, which ships on 2026-12-01.` | the same sentences with `12-01-26`, `12-09-26` |
 | Medication terms: the wp-admin "Medication terms" box, the line in the order e-mails, My Account → an order, the PDF invoice / packing slip and the EA packing slip | `Medication terms accepted 2026-10-17 14:03 EDT` | `Medication terms accepted 10-17-26 14:03 EDT` |
 
+In the narrow Order notes column of the order screen, a date such as `12-08-26` stays on one line
+instead of breaking at its hyphen ("12-" / "08-26"), whichever plugin wrote the note: wp-admin
+shows each note through `keep_together()`, which wraps the date in `<span class="fishotel-date">`
+(styled `white-space:nowrap`). Only what is shown changes; the note as stored is untouched.
+
+A year typed with two digits in the QT Scheduler's calendar ("26", which the browser writes as
+the year 0026) is read as 2026. `parse()` refuses years outside 1900–2100.
+
 The medication terms line is the one place customers saw a year-first date. "terms v2026-10" in
 that line is the name of the terms version, not a date, and stays.
 

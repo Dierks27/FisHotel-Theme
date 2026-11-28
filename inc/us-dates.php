@@ -16,6 +16,7 @@
  *   FisHotel_Theme_US_Dates::refusal( '02-30-26' )                  the sentence to show
  *   FisHotel_Theme_US_Dates::field( '0026-11-27' )                  '2026-11-27' (what a calendar field posted)
  *   FisHotel_Theme_US_Dates::in_years( '0026-11-27' )               false (no year the shop cannot mean)
+ *   FisHotel_Theme_US_Dates::keep_together( 'from 12-03-26 to …' )   the date wrapped so it never breaks at a hyphen
  *
  * This is the one place the written form lives (write() below). Dates
  * already written out in words ("Friday, November 27") are not this class's
@@ -177,6 +178,31 @@ final class FisHotel_Theme_US_Dates {
 	 */
 	public static function is_ymd( $value ) {
 		return is_string( $value ) && null !== self::ymd_parts( $value );
+	}
+
+	/**
+	 * HTML with each MM-DD-YY date (as write() makes it) kept on one line:
+	 * wrapped in <span class="fishotel-date">, which the order screen styles
+	 * white-space:nowrap. Only text between tags is touched, never a tag or
+	 * an attribute; a date inside a longer run of digits or hyphens (a SKU,
+	 * a stored 2026-11-27) is left alone. For SHOWING only — never store the
+	 * result. Pure.
+	 *
+	 * @param mixed $html
+	 */
+	public static function keep_together( $html ) {
+		$html = ( is_string( $html ) || is_int( $html ) ) ? (string) $html : '';
+		if ( '' === $html || ! preg_match( '/\d{2}-\d{2}-\d{2}/', $html ) ) {
+			return $html;
+		}
+		$parts = preg_split( '/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+		foreach ( $parts as $i => $part ) {
+			if ( '' === $part || '<' === $part[0] ) {
+				continue;
+			}
+			$parts[ $i ] = preg_replace( '/(?<![\w-])(\d{2}-\d{2}-(?:\d{4}|\d{2}))(?![\w-])/', '<span class="fishotel-date">$1</span>', $part );
+		}
+		return implode( '', $parts );
 	}
 
 	/* ───────────── inside ───────────── */

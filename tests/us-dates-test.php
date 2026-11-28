@@ -218,6 +218,19 @@ foreach ( [ '2000-01-01', '2024-02-29', '2026-11-27', '2099-12-31', '1999-12-31'
 	same( $ymd, $ymd, FisHotel_Theme_US_Dates::parse( FisHotel_Theme_US_Dates::show( $ymd ) ) );
 }
 
+section( 'keep_together(): a date in an order note never breaks at its hyphen' );
+same( 'a delivery-date change note', 'Delivery date changed <span class="fishotel-date">12-03-26</span> → <span class="fishotel-date">12-08-26</span> by the customer.', FisHotel_Theme_US_Dates::keep_together( 'Delivery date changed 12-03-26 → 12-08-26 by the customer.' ) );
+same( 'a year outside 2000-2099 keeps four digits, and is kept together too', 'on <span class="fishotel-date">12-31-1999</span>', FisHotel_Theme_US_Dates::keep_together( 'on 12-31-1999' ) );
+same( 'the date-time of the medication terms line: the date part kept together', 'accepted <span class="fishotel-date">10-17-26</span> 14:03 CDT', FisHotel_Theme_US_Dates::keep_together( 'accepted 10-17-26 14:03 CDT' ) );
+same( 'a stored year-first date is not touched (it is not a date this helper wrote)', 'stored 2026-11-27', FisHotel_Theme_US_Dates::keep_together( 'stored 2026-11-27' ) );
+same( 'a SKU or longer run of digits and hyphens is not touched', 'SKU AB-12-03-26 and 112-03-26 and 12-03-261', FisHotel_Theme_US_Dates::keep_together( 'SKU AB-12-03-26 and 112-03-26 and 12-03-261' ) );
+same( 'a date inside a tag or attribute is never touched; the link text is', '<a href="https://example.test/?d=12-03-26" title="12-03-26"><span class="fishotel-date">12-03-26</span></a>', FisHotel_Theme_US_Dates::keep_together( '<a href="https://example.test/?d=12-03-26" title="12-03-26">12-03-26</a>' ) );
+same( 'a note without a date comes back exactly as it was', 'Order status changed from Pending payment to Processing.', FisHotel_Theme_US_Dates::keep_together( 'Order status changed from Pending payment to Processing.' ) );
+same( 'empty and non-text', [ '', '', '' ], [ FisHotel_Theme_US_Dates::keep_together( '' ), FisHotel_Theme_US_Dates::keep_together( null ), FisHotel_Theme_US_Dates::keep_together( [ 'x' ] ) ] );
+$fn = (string) file_get_contents( dirname( __DIR__ ) . '/functions.php' );
+check( 'the order screen shows notes through keep_together(), wp-admin only, and the style keeps the date on one line', false !== strpos( $fn, "add_filter( 'woocommerce_get_order_note', 'fishotel_order_note_dates_together' );" ) && false !== strpos( $fn, "\$note['content'] = FisHotel_Theme_US_Dates::keep_together( \$note['content'] );" ) && false !== strpos( $fn, '.fishotel-date{white-space:nowrap}' ) && preg_match( "/if \( is_admin\(\) \) \{\s*add_filter\( 'woocommerce_get_order_note'/", $fn ) );
+check( 'nothing stores a kept-together note: the filter is only on reading a note', false === strpos( $fn, 'keep_together( $note )' ) && 1 === substr_count( $fn, 'keep_together(' ) );
+
 section( 'The helper is pure: no clock, no time zone, no WordPress' );
 $src = (string) file_get_contents( dirname( __DIR__ ) . '/inc/us-dates.php' );
 // Comments and strings out, so only code is scanned.

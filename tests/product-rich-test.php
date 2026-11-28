@@ -600,7 +600,7 @@ check( 'the rich text is printed through wp_kses() with the short list',
 // A fish page (v1.30.2): the rich text is wrapped in .fh-story__flow (its
 // two even columns) inside the story; the medication's plain text is not.
 $story_div = strpos( $pdp, '<div class="fh-story">' );
-$flow_open = "<?php if ( \$pdp_body['flow'] ) : ?><div class=\"<?php echo esc_attr( \$pdp_flow_class ); ?>\"><?php endif; ?>";
+$flow_open = "<?php if ( \$pdp_body['flow'] ) : ?><div class=\"fh-story__flow\"><?php endif; ?>";
 $flow_shut = "<?php if ( \$pdp_body['flow'] ) : ?></div><?php endif; ?>";
 $plain_p   = strpos( $pdp, '<p><?php echo wp_kses_post( nl2br( esc_html( $pdp_desc_plain ) ) ); ?></p>' );
 $rich_p    = strpos( $pdp, 'wp_kses( $pdp_desc_html, $pdp_rich_tags )' );

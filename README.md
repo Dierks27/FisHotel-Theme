@@ -146,7 +146,8 @@ the message).
 
 ### The fish page band evens itself out (v1.30.2 — inc/product-layout.php)
 Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`body()`, `beside()`,
-`split_prose()`), `assets/css/main.css` ("PRODUCT PAGE BODY", section 4 "A fish page").
+`mark_runs()`, `runs()`, `lone_runs()`), `assets/css/main.css` ("PRODUCT PAGE BODY", section 4
+"A fish page").
 
 On a fish whose description is short, 1.30.0 put the description in a wide left column beside a
 tall Fish Dossier, and the left side looked empty. Now the band under the photo looks balanced
@@ -155,13 +156,19 @@ whatever the fish has, with nothing new to type and nothing added to the page:
 - **Stacked pieces, each in two even columns** (the default on a fish page): About This Fish (the
   description in two text columns), then the Fun Facts card across the band (facts side by side,
   three to a line; four go two and two), then the Fish Dossier under a thin line, its entries in
-  two columns. The browser evens each piece out. A paragraph, a list item, a quote or an entry is
-  never cut across the two columns; only a description that is ONE paragraph of 400 characters
-  or more may run on into the second column, three lines at least on each side.
+  two columns. The browser evens each piece out. A list item and a quote are never cut across the
+  two columns. A paragraph is cut only when it is six lines or more at the widest column (lines
+  typed with Enter count; `mark_runs()`; 420 characters, or 360 at 1024px and narrower), three
+  lines at least on each side: a shorter one cut in two would leave a line or two alone at the top
+  of a column (Chromium does that). A list may go on between its items. An entry is kept whole,
+  except one of six lines or more that is at least twice as tall as all the others together, or
+  is the only one (`runs()`; `lone_runs()` for a lone entry), so one long care note no longer
+  stands beside an empty column.
 - **The Dossier beside a short description** (`--beside`, from 960px wide): with no Fun Facts card,
   two or more entries, and the description, the Dossier's first column and its second column
   coming out within 75% of each other's height (`beside()` estimates them from the number of
-  characters, with the line heights and gaps copied from the CSS), the description takes the first
+  characters and the lines typed with Enter, with the line heights and gaps copied from the CSS),
+  the description takes the first
   third and the Dossier the other two thirds, in two columns, behind the 1.30.0 dividing line. This
   is the "short description + both care notes" page that will soon be the most common. A
   description with a picture, table, frame, quote or heading is never put beside.
@@ -178,8 +185,9 @@ whatever the fish has, with nothing new to type and nothing added to the page:
 
 Tests: `php tests/product-layout-test.php` (body() on a fish and off it — every other product
 answers exactly as v1.30.0 did — the lone entry, `beside()` on the mock-up texts and its limits,
-`split_prose()` at 399 / 400 characters, the Plan section gone from the page, the layout code and
-the CSS, the new CSS hung on the fish classes only), `php tests/product-rich-test.php` (the
+`mark_runs()` at 359 / 360 / 420 characters and six typed lines, `runs()` / `lone_runs()` (the
+long note, the only entry, five lines kept whole), the Plan section gone from the page, the layout
+code and the CSS, the labels and care notes escaped, the new CSS hung on the fish classes only), `php tests/product-rich-test.php` (the
 description wrapped for its columns on a fish page, never the medication's plain text).
 
 ### The product page: facts at a glance, the story, the Fish Dossier (v1.30.0)

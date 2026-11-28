@@ -331,15 +331,70 @@ check( 'a typed line break adds a line: ten short lines are ten lines, not one',
 );
 check( 'a list in the description counts its items', false === $L::beside( '<p>Short.</p><ul><li>One</li><li>Two</li></ul>', [ $long_f, $long_h ] ) );
 
-// ── split_prose(): may one long paragraph run on into the second column ─
-echo "split_prose()\n";
-$p400 = '<p>' . str_repeat( 'abcd ', 79 ) . 'abcde</p>';
-check( 'one paragraph of 400 characters: may run on', 400 === $L::length( $L::plain( $p400 ) ) && true === $L::split_prose( $p400 ) );
-check( 'one paragraph of 399 characters: kept whole', false === $L::split_prose( '<p>' . str_repeat( 'abcd ', 79 ) . 'abcd</p>' ) );
-check( 'two paragraphs, a list, a paragraph and a list: kept whole',
-	false === $L::split_prose( $p400 . $p400 ) && false === $L::split_prose( '<ul><li>' . str_repeat( 'abcd ', 90 ) . '</li></ul>' ) && false === $L::split_prose( $p400 . '<ul><li>x</li></ul>' )
+// A typed line break in the description (<br>, as wpautop leaves a line
+// typed with Enter) starts a new line, as it does in a care note.
+$p1    = explode( '</p>', $desc_a )[0] . '</p>';
+$lines = "<p>Origin: Fiji<br>\nDiet: Herbivore<br />\nCare: Moderate<br>\nColour: Bronze<br>\nGroup: Single<br>\nSize: Small</p>";
+check( 'a line typed in the description is a line: six "Label: value" lines are six lines, not two',
+	false === $L::beside( $p1 . $lines, [ $foods_a, $hab_a, $aka_a ] )
+	&& true === $L::beside( $p1 . preg_replace( '~<br\s*/?>\n~', ' ', $lines ), [ $foods_a, $hab_a, $aka_a ] )
 );
-check( 'bold and a link inside the one paragraph do not count as characters', false === $L::split_prose( '<p><strong>' . str_repeat( 'abcd ', 70 ) . '</strong><a href="https://example.com/a-very-long-address-that-is-not-text">x</a></p>' ) );
+
+// ── runs(): one entry far taller than the rest may go on into the next column
+echo "runs()\n";
+check( 'a long note beside a note of a few words: the long one may run on (S1)', 0 === $L::runs( [ $long_f, $e( 'Sand and rubble. Needs a lid.' ) ] ) );
+check( 'the long note second: that one runs on', 1 === $L::runs( [ $e( 'Sand and rubble. Needs a lid.' ), $long_h ] ) );
+check( 'one long entry alone in the Dossier: it runs on (no half-empty band)', 0 === $L::runs( [ $long_f ] ) );
+check( 'an entry of five lines or fewer is kept whole, alone or not: cut, it would leave a line or two alone at the top of a column',
+	-1 === $L::runs( [ $foods_a ] ) && -1 === $L::runs( [ $foods_a, $e( 'Rock.' ) ] )
+	&& -1 === $L::runs( [ $e( str_repeat( 'abcd ', 83 ) . 'abcd' ) ] ) && 0 === $L::runs( [ $e( str_repeat( 'abcd ', 83 ) . 'abcde' ) ] )
+);
+check( 'two long notes (D), case A\'s three entries, case F\'s two: every entry kept whole',
+	-1 === $L::runs( [ $long_f, $long_h ] ) && -1 === $L::runs( [ $foods_a, $hab_a, $aka_a ] ) && -1 === $L::runs( [ $e( 'Clip seaweed in daily, and a herbivore pellet twice a day.' ), $aka_a ] )
+);
+check( 'no entries: nothing runs', -1 === $L::runs( [] ) );
+check( 'a long note beside a medium one: kept whole; beside a short one: it runs on',
+	-1 === $L::runs( [ $long_f, $foods_a ] ) && 0 === $L::runs( [ $long_f, $aka_a ] )
+);
+$typed = $e( "Mysis.\nBrine.\nPellet.\nClam.\nKrill.\nNori.\nFlake.\nRoe.\nSquid.\nAlgae." );
+check( 'typed lines count as lines here too', 0 === $L::runs( [ $typed, $aka_a ] ) && -1 === $L::runs( [ str_replace( "\n", ' ', $typed ), $aka_a ] ) );
+check( 'the lone entry after a Fun Facts card runs on in two columns of its own when it is six lines or more; a shorter one is kept whole',
+	true === $L::lone_runs( $desc_b, $long_f, true ) && true === $L::lone_runs( '', $long_f, true )
+	&& false === $L::lone_runs( $desc_b, $aka_a, true ) && false === $L::lone_runs( $desc_b, $foods_a, true )
+);
+check( 'the lone entry under a short description runs on only when it is at least twice as tall as the description (S2: yes; B: no)',
+	true === $L::lone_runs( $desc_d, $long_f, false ) && false === $L::lone_runs( $desc_b, $e( 'Cardinals feed at dusk. Offer frozen mysis and a fine pellet as the lights go down, a little at a time, until the group stops taking it.' ), false )
+	&& false === $L::lone_runs( $desc_a, $long_f, false )
+);
+check( 'a description whose height cannot be guessed (a table, a quote): the lone entry is kept whole',
+	false === $L::lone_runs( '<table><tr><td>x</td></tr></table>', $long_f, false ) && false === $L::lone_runs( '', $long_f, false )
+);
+
+// ── mark_runs(): the paragraphs long enough to go on into the next column
+echo "mark_runs()\n";
+$p420 = '<p>' . str_repeat( 'abcd ', 83 ) . 'abcde</p>';
+$p419 = '<p>' . str_repeat( 'abcd ', 83 ) . 'abcd</p>';
+$p360 = '<p>' . str_repeat( 'abcd ', 71 ) . 'abcde</p>';
+$p359 = '<p>' . str_repeat( 'abcd ', 71 ) . 'abcd</p>';
+check( 'a paragraph of six lines or more at the widest column (420 characters) may go on at every width',
+	420 === $L::length( $L::plain( $p420 ) ) && '<p class="fh-story__run">' . substr( $p420, 3 ) === $L::mark_runs( $p420 )
+);
+check( 'one of six lines at 1024px but not at the widest (360 to 419 characters) may go on at 1024px and narrower only; 359 is kept whole',
+	360 === $L::length( $L::plain( $p360 ) ) && '<p class="fh-story__run--tablet">' . substr( $p419, 3 ) === $L::mark_runs( $p419 )
+	&& '<p class="fh-story__run--tablet">' . substr( $p360, 3 ) === $L::mark_runs( $p360 ) && $p359 === $L::mark_runs( $p359 )
+);
+check( 'each paragraph on its own: a long one and a short one after it',
+	'<p class="fh-story__run">' . substr( $p420, 3 ) . "\n<p>Ships eating frozen food.</p>" === $L::mark_runs( $p420 . "\n<p>Ships eating frozen food.</p>" )
+);
+check( 'lines typed with Enter count as lines: six short lines are marked, five are not (at any width)',
+	"<p class=\"fh-story__run\">a<br />\nb<br />\nc<br />\nd<br />\ne<br />\nf</p>" === $L::mark_runs( "<p>a<br />\nb<br />\nc<br />\nd<br />\ne<br />\nf</p>" )
+	&& "<p>a<br>b<br>c<br>d<br>e</p>" === $L::mark_runs( "<p>a<br>b<br>c<br>d<br>e</p>" )
+);
+check( 'bold and a link do not count as characters; lists and quotes are left as they are',
+	'<p><strong>' . str_repeat( 'abcd ', 70 ) . '</strong><a href="https://example.com/a-very-long-address-that-is-not-text">x</a></p>' === $L::mark_runs( '<p><strong>' . str_repeat( 'abcd ', 70 ) . '</strong><a href="https://example.com/a-very-long-address-that-is-not-text">x</a></p>' )
+	&& '<ul><li>' . str_repeat( 'abcd ', 90 ) . '</li></ul>' === $L::mark_runs( '<ul><li>' . str_repeat( 'abcd ', 90 ) . '</li></ul>' )
+	&& '' === $L::mark_runs( '' )
+);
 
 // ── crumb_order(): every category is one link in the breadcrumb ─────────
 echo "crumb_order()\n";
@@ -427,18 +482,35 @@ check( 'beside(): asked on a fish page with a description, the Dossier and no ca
 	&& strpos( $pdp, 'FisHotel_Product_Layout::beside(' ) < strpos( $pdp, "<div class=\"<?php echo esc_attr( \$pdp_body['band_class'] ); ?>\">" )
 );
 $story_at = strpos( $pdp, '<div class="fh-story">' );
-$flow_at  = strpos( $pdp, '<div class="<?php echo esc_attr( $pdp_flow_class ); ?>">' );
+$flow_at  = strpos( $pdp, '<div class="fh-story__flow">' );
 $rich_at  = strpos( $pdp, 'wp_kses( $pdp_desc_html, $pdp_rich_tags )' );
 $plain_at = strpos( $pdp, '<p><?php echo wp_kses_post( nl2br( esc_html( $pdp_desc_plain ) ) ); ?></p>' );
 check( 'the rich description is wrapped in .fh-story__flow inside the story; the medication\'s plain text is not',
 	false !== $flow_at && $story_at < $flow_at && $flow_at < $rich_at && $plain_at < $flow_at
-	&& false !== strpos( $pdp, "\$pdp_flow_class = 'fh-story__flow' . ( FisHotel_Product_Layout::split_prose( \$pdp_desc_html ) ? ' fh-story__flow--split' : '' );" )
+	&& false === strpos( $pdp, 'split_prose' ) && false === strpos( $pdp, 'fh-story__flow--split' )
+);
+check( 'on a fish page the long paragraphs are marked after wp_kses(); every other page prints wp_kses() as before',
+	false !== strpos( $pdp, "<?php \$pdp_desc_out = wp_kses( \$pdp_desc_html, \$pdp_rich_tags ); echo \$pdp_body['flow'] ? FisHotel_Product_Layout::mark_runs( \$pdp_desc_out ) : \$pdp_desc_out; ?>" )
+);
+check( 'the Dossier entry that runs on is the one runs() names, on a fish page only',
+	false !== strpos( $pdp, "\$pdp_runs = \$pdp_body['flow'] ? FisHotel_Product_Layout::runs( array_column( \$pdp_entries, 1 ) ) : -1;" )
+	&& false !== strpos( $pdp, "<div class=\"fh-dossier__item<?php echo \$pdp_i === \$pdp_runs ? ' fh-dossier__item--runs' : ''; ?>\">" )
+);
+check( 'the lone entry runs on when lone_runs() says so',
+	false !== strpos( $pdp, "FisHotel_Product_Layout::lone_runs( \$pdp_desc_html, \$pdp_entries[0][1], \$pdp_body['card'] )" )
+	&& false !== strpos( $pdp, "<div class=\"fh-dossier__item fh-story__note<?php echo \$pdp_lone_runs ? ' fh-dossier__item--runs' : ''; ?>\">" )
+);
+check( 'every entry\'s label is escaped, the lone one too; a care note\'s text is escaped where the entries are built',
+	1 === substr_count( $pdp, '<?php echo esc_html( $pdp_entries[0][0] ); ?>' )
+	&& 2 === substr_count( $pdp, '<?php echo esc_html( $pdp_entry[0] ); ?>' )
+	&& 1 === substr_count( $pdp, "foreach ( \$pdp_care as \$pdp_entry ) { \$pdp_entries[] = [ \$pdp_entry[0], esc_html( \$pdp_entry[1] ) ]; }" )
+	&& 2 === substr_count( $pdp, "\$pdp_entries[] = [ \$pdp_entry[0], wp_kses_post( \$pdp_entry[1] ) ];" )
 );
 check( 'the lone entry is printed in the story: after the text when there is no card, after the card when there is one',
 	2 === substr_count( $pdp, "if ( \$pdp_body['lone'] && ! \$pdp_body['card'] ) { echo \$pdp_lone_html; }" )
 	&& 1 === substr_count( $pdp, "if ( \$pdp_body['lone'] && \$pdp_body['card'] ) { echo \$pdp_lone_html; }" )
 	&& strpos( $pdp, "if ( \$pdp_body['lone'] && \$pdp_body['card'] ) { echo \$pdp_lone_html; }" ) > strpos( $pdp, '</section>' )
-	&& false !== strpos( $pdp, '<div class="fh-dossier__item fh-story__note">' )
+	&& false !== strpos( $pdp, '<div class="fh-dossier__item fh-story__note<?php' )
 );
 check( 'Region is no longer passed to the certificate, and no Category row', false === strpos( $pdp, "'region' => \$region" ) && false === strpos( $pdp, 'wc_get_product_category_list' ) );
 check( 'the SKU strip is printed only when it has something in it', false !== strpos( $pdp, "if ( trim( \$pdp_meta ) !== '' ) : ?>" ) );
@@ -512,11 +584,24 @@ foreach ( $rules[1] as $selectors ) {
 	}
 }
 check( 'the fish band\'s CSS is there, and every one of its rules hangs on --flow or --beside (no medication, food or other page touched)', '' !== $fish_css && count( $rules[1] ) > 20 && [] === $loose, implode( ' | ', $loose ) );
-check( 'no paragraph, list item, quote or lone entry is cut across columns',
+check( 'a list item, a quote and an entry are never cut across columns',
 	(bool) preg_match( '/\.fh-pdp-body--flow \.fh-story__prose > \*,\s*\.fh-pdp-body--flow \.fh-story__prose li,\s*\.fh-pdp-body--flow \.fh-story__note \{ break-inside: avoid; \}/', $fish_flat )
 	&& (bool) preg_match( '/\.fh-pdp-body--flow \.fh-dossier__item,[^{]*\{[^}]*break-inside: avoid;/', $fish_flat )
 );
-check( 'only one long paragraph may run on, three lines at least on each side', (bool) preg_match( '/\.fh-pdp-body--flow \.fh-story__flow--split \.fh-story__prose > p \{ break-inside: auto; orphans: 3; widows: 3; \}/', $fish_flat ) );
+check( 'a long paragraph (mark_runs()) or a list may go on in the next column, three lines at least on each side; every other paragraph is kept whole',
+	(bool) preg_match( '/@media \(min-width: 769px\) \{\s*\.fh-pdp-body--flow \.fh-story__flow \{ columns: 2; column-gap: 64px; \}(?:\s*[^{}]+\{[^{}]*\})*?\s*\.fh-pdp-body--flow \.fh-story__prose > p\.fh-story__run,\s*\.fh-pdp-body--flow \.fh-story__prose > ul,\s*\.fh-pdp-body--flow \.fh-story__prose > ol \{ break-inside: auto; orphans: 3; widows: 3; \}/', $fish_flat )
+	&& false === strpos( $fish_flat, '--split' )
+);
+check( 'a paragraph marked for 1024px and narrower goes on only there',
+	(bool) preg_match( '/@media \(min-width: 769px\) and \(max-width: 1024px\) \{\s*\.fh-pdp-body--flow \.fh-story__prose > p\.fh-story__run--tablet \{ break-inside: auto; orphans: 3; widows: 3; \}\s*\}/', $fish_flat )
+);
+check( 'an entry that runs on (runs(), lone_runs()) may go on in the next column, three lines at least on each side; its label never ends a column',
+	(bool) preg_match( '/\.fh-pdp-body--flow \.fh-dossier__items > \.fh-dossier__item\.fh-dossier__item--runs,\s*\.fh-pdp-body--flow \.fh-story__flow > \.fh-story__note\.fh-dossier__item--runs,\s*\.fh-pdp-body--flow \.fh-story > \.fh-story__note\.fh-dossier__item--runs \{ break-inside: auto; orphans: 3; widows: 3; \}/', $fish_flat )
+	&& (bool) preg_match( '/\.fh-pdp-body--flow \.fh-dossier__label \{ break-after: avoid; \}/', $fish_flat )
+);
+check( 'the lone entry after the card runs on in two columns of its own, from 769px only',
+	(bool) preg_match( '/@media \(min-width: 769px\) \{(?:\s*[^{}]+\{[^{}]*\})*?\s*\.fh-pdp-body--flow \.fh-story > \.fh-story__note\.fh-dossier__item--runs \{ columns: 2; column-gap: 64px; \}/', $fish_flat )
+);
 $grid_at = strpos( $fish_flat, 'grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);' );
 $wide_at = strpos( $fish_flat, '@media (min-width: 960px) {' );
 $wide_end = false !== $wide_at ? strpos( $fish_flat, "\n}\n", $wide_at ) : false;

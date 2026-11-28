@@ -870,16 +870,17 @@ while ( have_posts() ) :
         && FisHotel_Product_Layout::beside( $pdp_desc_html, array_column( $pdp_entries, 1 ) ) ) {
         $pdp_body['band_class'] .= ' fh-pdp-body--beside';
     }
-    // Its description in two even columns; only one long paragraph may run
-    // on from the first into the second.
-    $pdp_flow_class = 'fh-story__flow' . ( FisHotel_Product_Layout::split_prose( $pdp_desc_html ) ? ' fh-story__flow--split' : '' );
+    // A fish page: the one entry far taller than the others (or the only
+    // one) may go on into the next column (v1.30.2).
+    $pdp_runs = $pdp_body['flow'] ? FisHotel_Product_Layout::runs( array_column( $pdp_entries, 1 ) ) : -1;
 
     // A fish page with a description and exactly ONE entry: no "Fish
     // Dossier" of its own; the entry is the last block of the story.
     $pdp_lone_html = '';
     if ( $pdp_body['lone'] && $pdp_entries ) :
+        $pdp_lone_runs = FisHotel_Product_Layout::lone_runs( $pdp_desc_html, $pdp_entries[0][1], $pdp_body['card'] );
         ob_start(); ?>
-            <div class="fh-dossier__item fh-story__note">
+            <div class="fh-dossier__item fh-story__note<?php echo $pdp_lone_runs ? ' fh-dossier__item--runs' : ''; ?>">
                 <<?php echo $pdp_entry_tag; ?> class="fh-dossier__label"><?php echo esc_html( $pdp_entries[0][0] ); ?></<?php echo $pdp_entry_tag; ?>>
                 <p class="fh-dossier__text"><?php echo $pdp_entries[0][1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where $pdp_entries is built ?></p>
             </div>
@@ -898,8 +899,8 @@ while ( have_posts() ) :
 
             <?php if ( $pdp_entries ) : ?>
             <div class="fh-dossier__items">
-                <?php foreach ( $pdp_entries as $pdp_entry ) : ?>
-                <div class="fh-dossier__item">
+                <?php foreach ( $pdp_entries as $pdp_i => $pdp_entry ) : ?>
+                <div class="fh-dossier__item<?php echo $pdp_i === $pdp_runs ? ' fh-dossier__item--runs' : ''; ?>">
                     <<?php echo $pdp_entry_tag; ?> class="fh-dossier__label"><?php echo esc_html( $pdp_entry[0] ); ?></<?php echo $pdp_entry_tag; ?>>
                     <p class="fh-dossier__text"><?php echo $pdp_entry[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where $pdp_entries is built ?></p>
                 </div>
@@ -944,9 +945,9 @@ while ( have_posts() ) :
             </div>
             <?php if ( $pdp_body['lone'] && ! $pdp_body['card'] ) { echo $pdp_lone_html; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above, escaped there ?>
             <?php elseif ( $pdp_desc_html !== '' ) : ?>
-            <?php if ( $pdp_body['flow'] ) : ?><div class="<?php echo esc_attr( $pdp_flow_class ); ?>"><?php endif; ?>
+            <?php if ( $pdp_body['flow'] ) : ?><div class="fh-story__flow"><?php endif; ?>
             <div class="fh-story__prose">
-                <?php echo wp_kses( $pdp_desc_html, $pdp_rich_tags ); ?>
+                <?php $pdp_desc_out = wp_kses( $pdp_desc_html, $pdp_rich_tags ); echo $pdp_body['flow'] ? FisHotel_Product_Layout::mark_runs( $pdp_desc_out ) : $pdp_desc_out; ?>
             </div>
             <?php if ( $pdp_body['lone'] && ! $pdp_body['card'] ) { echo $pdp_lone_html; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above, escaped there ?>
             <?php if ( $pdp_body['flow'] ) : ?></div><?php endif; ?>

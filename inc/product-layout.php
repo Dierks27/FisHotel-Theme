@@ -22,7 +22,10 @@
  *                 or beside the photo when there is no buy form)
  *   body()        which columns and headings the band below prints
  *   beside()      on a fish page, the Dossier beside a short description?
- *   split_prose() may a one-paragraph description run on into a 2nd column
+ *   runs()        on a fish page, the one long entry far taller than the
+ *                 others, which may go on into the next column (lone_runs():
+ *                 the same for a lone entry; mark_runs(): the paragraphs
+ *                 long enough to go on)
  *   crumb_order() the order of the category links above the name (every
  *                 category of the product is one link, the widest first)
  *
@@ -89,8 +92,34 @@ class FisHotel_Product_Layout {
 	/** The shortest of the three columns is at least this share of the tallest. */
 	const BESIDE_MIN = 0.75;
 
-	/** A description that is one paragraph this long (characters) may go on into the second column. */
-	const SPLIT_MIN = 400;
+	/*
+	 * ── Going on into the next column (v1.30.2) ──────────────────────────
+	 * In the stacked layout a block is kept whole across the two columns
+	 * unless it is long enough to leave three lines on each side. Chromium
+	 * keeps the three lines at the start of a block but not always at its
+	 * end: a block of four or five lines that may break ends up with one or
+	 * two lines alone at the top of a column (measured on every width from
+	 * 769 to 1440px). So only a block of RUN_LINES lines or more, counted at
+	 * the WIDEST column, may go on: a paragraph (mark_runs()), or an entry
+	 * (runs(), lone_runs()). A list may always go on between its items.
+	 */
+
+	/** Characters per line in one stacked column at its widest (1280px and up: about 570px of 15px or 14px text, measured 56 to 60; counted at 70 so a guess of six lines is never five). */
+	const WIDE_CPL = 70;
+
+	/** The same at 1024px and narrower (about 470px: measured 50 to 54; counted at 60). A paragraph this long goes on only there (.fh-story__run--tablet). */
+	const TABLET_CPL = 60;
+
+	/** Lines a block needs before it may go on into the next column: three on each side. */
+	const RUN_LINES = 6;
+
+	/**
+	 * An entry at least this many times as tall as all the other entries
+	 * together (or a lone entry this many times as tall as the description)
+	 * may go on into the next column (.fh-dossier__item--runs). Kept whole,
+	 * it would stand beside a tall empty column.
+	 */
+	const RUN_SHARE = 2;
 
 	/** Tags stripped, entities decoded, spaces tidied, trimmed. */
 	public static function plain( $html ) {
@@ -404,7 +433,10 @@ class FisHotel_Product_Layout {
 		$prev = '';
 		foreach ( $m as $i => $block ) {
 			$tag = strtolower( $block[1] );
-			$h  += self::lines( self::length( self::plain( $block[2] ) ) ) * self::PROSE_LINE;
+			// A line typed with Enter (wpautop's <br>) starts a new line.
+			foreach ( preg_split( '~<br\s*/?>~i', $block[2] ) as $segment ) {
+				$h += self::lines( self::length( self::plain( $segment ) ) ) * self::PROSE_LINE;
+			}
 			if ( $i > 0 ) {
 				$h += ( 'li' === $tag && 'li' === $prev ) ? self::LI_GAP : self::BLOCK_GAP;
 			}
@@ -453,22 +485,89 @@ class FisHotel_Product_Layout {
 		return min( $cols ) / max( $cols ) >= self::BESIDE_MIN;
 	}
 
+	/** Lines of $segments (the lines typed in a block) in one stacked column, at $cpl characters a line; a typed line is at least one. */
+	private static function wide_lines( array $segments, $cpl = self::WIDE_CPL ) {
+		$lines = 0;
+		foreach ( $segments as $segment ) {
+			$lines += max( 1, self::length( self::plain( $segment ) ) / $cpl );
+		}
+		return $lines;
+	}
+
+	/** Is this entry (escaped text, lines typed with Enter kept) long enough to go on into the next column? */
+	private static function entry_may_run( $text ) {
+		return self::wide_lines( explode( "\n", (string) $text ) ) >= self::RUN_LINES;
+	}
+
 	/**
-	 * May the description go on from one column into the next mid-paragraph?
-	 * Only when it is ONE paragraph of SPLIT_MIN characters or more: every
-	 * other paragraph, list item and quote is kept whole (a short paragraph
-	 * cut in two leaves a line alone at the top of a column).
+	 * The description as printed on a fish page, each paragraph long enough
+	 * to go on into the next column marked: class="fh-story__run" at every
+	 * width, class="fh-story__run--tablet" at 1024px and narrower only
+	 * (where the columns are narrower, so the same text has more lines).
+	 * Every other paragraph is kept whole. Run on wp_kses() output, where a
+	 * <p> has no attribute left.
+	 *
+	 * @param string $html The description after wp_kses().
 	 */
-	public static function split_prose( $desc_html ) {
-		$html = trim( (string) $desc_html );
-		if ( ! preg_match( '~^<p\b[^>]*>(.*)</p>$~is', $html, $m ) ) {
+	public static function mark_runs( $html ) {
+		return (string) preg_replace_callback(
+			'~<p>(.*?)</p>~s',
+			function ( $m ) {
+				$lines = preg_split( '~<br\s*/?>~i', $m[1] );
+				if ( self::wide_lines( $lines ) >= self::RUN_LINES ) {
+					return '<p class="fh-story__run">' . $m[1] . '</p>';
+				}
+				if ( self::wide_lines( $lines, self::TABLET_CPL ) >= self::RUN_LINES ) {
+					return '<p class="fh-story__run--tablet">' . $m[1] . '</p>';
+				}
+				return $m[0];
+			},
+			(string) $html
+		);
+	}
+
+	/**
+	 * Which entry of the Fish Dossier may go on from one column into the
+	 * next: the one at least RUN_SHARE times as tall as all the others
+	 * together, or the only one, and only when it is RUN_LINES lines or
+	 * more. Every other entry is kept whole.
+	 *
+	 * @param string[] $entry_texts Each entry's text as printed (escaped), in print order.
+	 * @return int Its index, or -1 for none.
+	 */
+	public static function runs( array $entry_texts ) {
+		$entry_texts = array_values( $entry_texts );
+		$heights     = array_map( [ __CLASS__, 'entry_height' ], $entry_texts );
+		$n           = count( $heights );
+		foreach ( $heights as $i => $h ) {
+			$others = 1 === $n ? 0 : array_sum( $heights ) - $h + self::ENTRY_GAP * ( $n - 2 );
+			if ( $h >= self::RUN_SHARE * $others && self::entry_may_run( $entry_texts[ $i ] ) ) {
+				return $i;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * May the lone entry (a description and exactly one entry) go on from
+	 * one column into the next? Only when it is RUN_LINES lines or more,
+	 * and then: after a Fun Facts card, where it stands alone across the
+	 * band (in two columns of its own), always; under the description only
+	 * when it is at least RUN_SHARE times as tall as the description.
+	 *
+	 * @param string $desc_html  The description as the page prints it (rich() html).
+	 * @param string $entry_text The entry's text as printed (escaped).
+	 * @param bool   $after_card A Fun Facts card is printed before it.
+	 */
+	public static function lone_runs( $desc_html, $entry_text, $after_card ) {
+		if ( ! self::entry_may_run( $entry_text ) ) {
 			return false;
 		}
-		// One paragraph: no other block opens inside or after the first.
-		if ( preg_match( '~</p>|<(?:p|ul|ol|li|blockquote|div|h[1-6]|pre|table|figure|hr)\b~i', $m[1] ) ) {
-			return false;
+		if ( $after_card ) {
+			return true;
 		}
-		return self::length( self::plain( $m[1] ) ) >= self::SPLIT_MIN;
+		$prose = self::prose_height( $desc_html );
+		return null !== $prose && self::entry_height( $entry_text ) >= self::RUN_SHARE * $prose;
 	}
 
 	/**

@@ -1870,17 +1870,24 @@ h1, h2, h3, h4, h5 {
 .fh-pdp-body--flow .fh-pdp-body__inner { display: block; }
 
 /* 4.2 ── About This Fish: two even columns of text
-   Every paragraph, list item and quote stays whole (a short paragraph cut in
-   two leaves one line alone at the top of a column), and so does a lone
-   entry (see 4.4). One exception, set in PHP: a description that is ONE long
-   paragraph (.fh-story__flow--split) may go on in the second column, three lines at least
-   on each side. */
+   A list item, a quote, a lone entry (see 4.4) and a paragraph stay whole,
+   except a paragraph of six lines or more (lines typed with Enter count),
+   which PHP marks .fh-story__run (FisHotel_Product_Layout::mark_runs()):
+   it may go on in the second column, three lines at least on each side.
+   .fh-story__run--tablet: six lines or more only in the narrower columns,
+   up to 1024px. A shorter one cut in two would leave a line or two alone
+   at the top of a column. A list may go on between its items. */
 @media (min-width: 769px) {
   .fh-pdp-body--flow .fh-story__flow { columns: 2; column-gap: 64px; }
   .fh-pdp-body--flow .fh-story__prose > *,
   .fh-pdp-body--flow .fh-story__prose li,
   .fh-pdp-body--flow .fh-story__note { break-inside: avoid; }
-  .fh-pdp-body--flow .fh-story__flow--split .fh-story__prose > p { break-inside: auto; orphans: 3; widows: 3; }
+  .fh-pdp-body--flow .fh-story__prose > p.fh-story__run,
+  .fh-pdp-body--flow .fh-story__prose > ul,
+  .fh-pdp-body--flow .fh-story__prose > ol { break-inside: auto; orphans: 3; widows: 3; }
+}
+@media (min-width: 769px) and (max-width: 1024px) {
+  .fh-pdp-body--flow .fh-story__prose > p.fh-story__run--tablet { break-inside: auto; orphans: 3; widows: 3; }
 }
 
 /* 4.3 ── Fun Facts: one card across the band, facts side by side
@@ -1919,8 +1926,20 @@ h1, h2, h3, h4, h5 {
    card when there is one), in the same lettering as a Dossier entry. */
 .fh-pdp-body--flow .fh-dossier__item.fh-story__note { margin: 28px 0 0; }
 .fh-pdp-body--flow .fh-funfacts + .fh-story__note { margin-top: 32px; }
+.fh-pdp-body--flow .fh-dossier__label { break-after: avoid; }
 @media (min-width: 769px) {
   .fh-pdp-body--flow .fh-dossier__items { columns: 2; column-gap: 64px; }
+}
+/* An entry of six lines or more that is far taller than the others, or
+   the only one (runs() and lone_runs() in PHP add --runs), may go on in the
+   next column, three lines at least on each side: kept whole it would stand
+   beside a tall empty column. A lone entry after the card has the band to
+   itself, so it gets two columns of its own. */
+@media (min-width: 769px) {
+  .fh-pdp-body--flow .fh-dossier__items > .fh-dossier__item.fh-dossier__item--runs,
+  .fh-pdp-body--flow .fh-story__flow > .fh-story__note.fh-dossier__item--runs,
+  .fh-pdp-body--flow .fh-story > .fh-story__note.fh-dossier__item--runs { break-inside: auto; orphans: 3; widows: 3; }
+  .fh-pdp-body--flow .fh-story > .fh-story__note.fh-dossier__item--runs { columns: 2; column-gap: 64px; }
 }
 
 /* 4.5 ── Beside: a short description in the first third, the Dossier in the
@@ -1947,7 +1966,8 @@ h1, h2, h3, h4, h5 {
 /* 4.6 ── Tablet: tighter gutters, as 1.30.0 */
 @media (max-width: 1024px) {
   .fh-pdp-body--flow .fh-story__flow,
-  .fh-pdp-body--flow .fh-dossier__items { column-gap: 36px; }
+  .fh-pdp-body--flow .fh-dossier__items,
+  .fh-pdp-body--flow .fh-story > .fh-story__note.fh-dossier__item--runs { column-gap: 36px; }
   .fh-pdp-body--flow .fh-funfacts__item { padding-right: 28px; }
 }
 @media (min-width: 960px) and (max-width: 1024px) {

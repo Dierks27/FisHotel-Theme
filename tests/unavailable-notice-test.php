@@ -7,8 +7,10 @@
  * The right side of such a page reads as one block: no empty price slots
  * above the notice, no line floating between two rules. The notice is a
  * small status pill like the stock badge ("Not available right now") and
- * one link to the contact page ("Ask us about the next one"). Every other
- * product page is printed exactly as before. No WordPress, no database.
+ * one link to the contact page: "Ask us about the next one" on a fish,
+ * "Ask us when it's back" on anything else (a medication, a food). Every
+ * other product page is printed exactly as before. No WordPress, no
+ * database.
  *
  *   php tests/unavailable-notice-test.php
  *
@@ -41,24 +43,43 @@ $end   = false !== $start ? strpos( $pdp, '<?php elseif (', $start + strlen( $op
 check( 'the page has one branch for a product that cannot be bought', false !== $start && false !== $end && 1 === substr_count( $pdp, $open ) );
 $fragment = false !== $end ? substr( $pdp, $start + strlen( $open ), $end - $start - strlen( $open ) ) : '';
 
-// Just enough of WordPress to print the branch.
-function esc_html_e( $t, $d = '' ) { echo htmlspecialchars( $t, ENT_QUOTES ); }
-function esc_html__( $t, $d = '' ) { return htmlspecialchars( $t, ENT_QUOTES ); }
-function esc_url( $u ) { return htmlspecialchars( $u, ENT_QUOTES ); }
+// Just enough of WordPress to print the branch. The escaping stand-ins
+// mark what they print ([h] text, [u] address), so a word or a link
+// printed without going through them shows up as a missing mark.
+function esc_html_e( $t, $d = '' ) { echo '[h]' . htmlspecialchars( $t, ENT_QUOTES ); }
+function esc_html__( $t, $d = '' ) { return '[h]' . htmlspecialchars( $t, ENT_QUOTES ); }
+function esc_url( $u ) { return '[u]' . htmlspecialchars( $u, ENT_QUOTES ); }
 function home_url( $p = '' ) { return 'https://shop.example' . $p; }
-ob_start();
-eval( '?>' . $fragment );
-$html = ob_get_clean();
+function render_notice( $fragment, $is_fish ) {
+	ob_start();
+	eval( '?>' . $fragment );
+	return ob_get_clean();
+}
+$html     = render_notice( $fragment, true );    // a fish
+$html_med = render_notice( $fragment, false );   // a medication, a food, anything else
 
 check( 'one block, in the place of the old line', 1 === preg_match_all( '~^\s*<div class="fh-purchase__unavailable">~m', $html ) && 1 === substr_count( $html, '</div>' ), $html );
 check( 'a status pill that says "Not available right now", its dot hidden from screen readers',
-	false !== strpos( $html, '<p class="fh-purchase__unavailable-badge"><span class="fh-purchase__unavailable-dot" aria-hidden="true"></span>Not available right now</p>' ), $html );
-check( 'one next step: "Ask us about the next one", a link to the contact page',
-	false !== strpos( $html, '<p class="fh-purchase__unavailable-next"><a href="https://shop.example/contacts/">Ask us about the next one</a></p>' )
-	&& 1 === substr_count( $html, '<a ' ), $html );
+	false !== strpos( $html, '<p class="fh-purchase__unavailable-badge"><span class="fh-purchase__unavailable-dot" aria-hidden="true"></span>[h]Not available right now</p>' ), $html );
+check( 'on a fish, one next step: "Ask us about the next one", a link to the contact page',
+	false !== strpos( $html, '<p class="fh-purchase__unavailable-next"><a href="[u]https://shop.example/contacts/">[h]Ask us about the next one</a></p>' )
+	&& 1 === substr_count( $html, '<a ' ) && false === strpos( $html, 'back' ), $html );
+check( 'on anything else (a medication, a food), the same pill and link with a neutral line: "Ask us when it\'s back"',
+	false !== strpos( $html_med, '<p class="fh-purchase__unavailable-badge"><span class="fh-purchase__unavailable-dot" aria-hidden="true"></span>[h]Not available right now</p>' )
+	&& false !== strpos( $html_med, '<p class="fh-purchase__unavailable-next"><a href="[u]https://shop.example/contacts/">[h]Ask us when it&#039;s back</a></p>' )
+	&& 1 === substr_count( $html_med, '<a ' ) && false === strpos( $html_med, 'next one' ), $html_med );
+check( 'the two pages differ only in that one line', str_replace( '[h]Ask us when it&#039;s back', '[h]Ask us about the next one', $html_med ) === $html );
+check( 'every word and the address go through the escaping (nothing printed bare)',
+	'' === trim( preg_replace( '~\[h\][^<]*|<[^>]*>~', '', preg_replace( '~href="\[u\][^"]*"~', '', $html ) ) )
+	&& '' === trim( preg_replace( '~\[h\][^<]*|<[^>]*>~', '', preg_replace( '~href="\[u\][^"]*"~', '', $html_med ) ) )
+	&& 1 === substr_count( $html, 'href="[u]' ) && 1 === substr_count( $html_med, 'href="[u]' )
+	&& false !== strpos( $fragment, 'esc_url( home_url( \'/contacts/\' ) )' ), $html );
 check( 'the old line is gone', false === stripos( $pdp, 'Currently unavailable' ) && false === strpos( $html, 'contact us' ) );
 check( 'no form, field, button, sign-up or notify-me in it', ! preg_match( '~<(form|input|button|select|textarea)\b~i', $html ) && false === stripos( $html, 'notify' ) && false === stripos( $html, 'newsletter' ) && false === stripos( $html, 'sign' ) );
-check( 'nothing new is read for it (no price, stock, date or field)', ! preg_match( '~get_post_meta|get_option|get_price|get_stock|\$product~', $fragment ), trim( $fragment ) );
+preg_match_all( '~\$[a-zA-Z_]\w*~', $fragment, $m_vars );
+check( 'nothing new is read for it (no price, stock, date or field); the only thing it asks is the page\'s own "is this a fish"',
+	! preg_match( '~get_post_meta|get_option|get_price|get_stock|get_meta|\$product~', $fragment ) && array( '$is_fish' ) === array_values( array_unique( $m_vars[0] ) ), trim( $fragment ) );
+check( '$is_fish is worked out by the page before the buy box, as before', false !== strpos( $pdp, "\$is_fish = function_exists( 'fishotel_is_quarantined_fish' )" ) && strpos( $pdp, "\$is_fish = function_exists(" ) < $start );
 
 // ── The price slots ─────────────────────────────────────────────────────
 echo "the price slots\n";
@@ -90,6 +111,10 @@ check( 'the pill is drawn like the stock badge: dark ground, thin frame, left ba
 	&& false !== strpos( $m_badge[1], 'color: var(--fh-text-1);' ),
 	isset( $m_badge[1] ) ? trim( $m_badge[1] ) : 'no rule' );
 check( 'the link is gold and underlined', ! empty( $m_link ) && false !== strpos( $m_link[1], 'color: var(--fh-gold-lt);' ) && false !== strpos( $m_link[1], 'text-decoration: underline;' ) );
+check( 'the link is easier to tap: 3px more above and below it, without moving the line (it stays inline)',
+	! empty( $m_link ) && false !== strpos( $m_link[1], 'padding: 3px 0;' ) && false === strpos( $m_link[1], 'display' ) );
+check( 'with nothing under it in the buy box, the notice adds no space of its own at the bottom',
+	(bool) preg_match( '~\.fh-purchase__unavailable:last-child \{\s*margin-bottom: 0;\s*\}~', $flat ) );
 check( 'the link shows the gold focus ring the page uses', (bool) preg_match( '~\.fh-purchase__unavailable a:focus-visible \{\s*outline: 2px solid var\(--fh-gold\);\s*outline-offset: 3px;\s*\}~', $flat ) );
 check( 'beside the photo the space under the notice is the gap to the facts', false !== strpos( $flat, '.fh-product-layout--facts-beside .fh-purchase__unavailable { margin-bottom: 0; }' ) );
 check( 'the dot is grey, as on a sold-out badge', (bool) preg_match( '~\.fh-purchase__unavailable-dot \{[^}]*background: var\(--fh-text-3\);~', $flat ) );

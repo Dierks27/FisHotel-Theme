@@ -407,19 +407,22 @@ one block:
 - The price slots ("Starting from" and the price) are not printed on such a page, so nothing
   empty sits between the quarantine box and the notice.
 - The notice is a small grey status pill drawn like the stock badge ("NOT AVAILABLE RIGHT NOW",
-  grey dot as on a sold-out badge) and one line under it, **Ask us about the next one**, a link
-  to the contact page (`/contacts/`). No lines above and below it. No sign-up or notify-me form:
-  nothing new is stored or read.
+  grey dot as on a sold-out badge) and one line under it, a link to the contact page
+  (`/contacts/`): **Ask us about the next one** on a fish, **Ask us when it's back** on anything
+  else (a medication, a food), using the page's own "is this a fish" check. No lines above and
+  below it. No sign-up or notify-me form: nothing new is stored or read.
 - The facts beside the photo still end on the photo's bottom edge (1.30.0's design); on a phone
   the block sits under the photo with the facts under it.
 - The same branch prints the notice on a fish, a medication and a food that cannot be bought:
-  all three get it. A gift card and an Amazon medication print their own buttons and are not
+  all three get it (only the line under the pill differs, as above). A gift card and an Amazon medication print their own buttons and are not
   touched; so are sold-out, in-stock and Coming Soon pages, which are printed byte for byte as
   before.
-- Words 13.4:1 on the pill, link 8.2:1 on the page; the link shows the gold focus ring.
+- Words 13.4:1 on the pill, link 8.2:1 on the page; the link shows the gold focus ring and
+  has 3px more tap area above and below it (24px tall on a phone) without moving the line.
 
-Tests: `php tests/unavailable-notice-test.php` (the notice printed from the template itself, the
-link, no form, the price slots left out only there, the CSS, the contrast).
+Tests: `php tests/unavailable-notice-test.php` (the notice printed from the template itself for a
+fish and for anything else, every word and the link escaped, no form, the price slots left out
+only there, the CSS, the contrast).
 
 ### Product and order screens — the theme's boxes only where they matter (v1.28.0)
 - **"Medication & food" tab** (was "FisHotel Medication"; inc/medication-store/product-meta.php)

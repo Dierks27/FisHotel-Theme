@@ -587,10 +587,12 @@ while ( have_posts() ) :
         <?php do_action( 'woocommerce_' . $product->get_type() . '_add_to_cart' ); ?>
         <?php elseif ( $is_unavailable ) : ?>
         <?php /* Cannot be bought (v1.31.2): a status pill like the stock
-                badge and one next step, a link to the contact page. */ ?>
+                badge and one next step, a link to the contact page. "The
+                next one" fits a fish; a medication or a food gets a
+                neutral line ($is_fish is the page's own check, above). */ ?>
         <div class="fh-purchase__unavailable">
             <p class="fh-purchase__unavailable-badge"><span class="fh-purchase__unavailable-dot" aria-hidden="true"></span><?php esc_html_e( 'Not available right now', 'fishotel' ); ?></p>
-            <p class="fh-purchase__unavailable-next"><a href="<?php echo esc_url( home_url( '/contacts/' ) ); ?>"><?php esc_html_e( 'Ask us about the next one', 'fishotel' ); ?></a></p>
+            <p class="fh-purchase__unavailable-next"><a href="<?php echo esc_url( home_url( '/contacts/' ) ); ?>"><?php if ( $is_fish ) { esc_html_e( 'Ask us about the next one', 'fishotel' ); } else { esc_html_e( "Ask us when it's back", 'fishotel' ); } ?></a></p>
         </div>
         <?php elseif ( in_array( $product->get_type(), array( 'simple', 'variable' ), true ) ) : ?>
         <?php do_action('woocommerce_before_add_to_cart_form'); ?>

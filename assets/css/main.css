@@ -1226,6 +1226,7 @@ h1, h2, h3, h4, h5 {
   color: var(--fh-gold-lt);
   text-decoration: underline;
   text-underline-offset: 3px;
+  padding: 3px 0;   /* a taller tap area on a phone (24px); inline, so the line does not move */
 }
 .fh-purchase__unavailable-next a:hover { color: var(--fh-gold-pale); }
 .fh-purchase__unavailable a:focus-visible {

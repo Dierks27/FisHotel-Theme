@@ -96,6 +96,16 @@ $sizes = [
 	'<b>8 in</b><script>x</script>'           => 'Grows to 8"',
 	'<script>var a = 1;</script>6 in'         => 'Grows to 6"',
 	'<style>b { color: red }</style>5 cm'     => 'Grows to 5 cm',
+	// v1.31.0 review: a half (or a quarter) is part of the number, and two
+	// curly apostrophes or two primes (what a word processor makes of '')
+	// are an inch mark too.
+	"5\u{00BD} in"                            => "Grows to 5\u{00BD}\"",
+	"5 \u{00BD} inches"                       => "Grows to 5 \u{00BD}\"",
+	"3\u{00BC}\""                             => "Grows to 3\u{00BC}\"",
+	"8\u{2019}\u{2019}"                       => 'Grows to 8"',
+	"8\u{2032}\u{2032}"                       => 'Grows to 8"',
+	"\u{00BD} in"                             => "Grows to \u{00BD}\"",
+	"8\u{2019}"                               => '',
 	// No unit, no digit, or too long: nothing at all.
 	'8'                                       => '',
 	'12.5'                                    => '',
@@ -117,7 +127,7 @@ check( 'null and a number are read like text', '' === $C::size( null ) && '' ===
 $all_marks = true;
 foreach ( $sizes as $typed => $printed ) {
 	$got = $C::size( $typed );
-	if ( '' !== $got && preg_match( '/inch|\bin\b|[\x{2033}\x{201D}\']/u', $got ) ) {
+	if ( '' !== $got && preg_match( '/inch|\bin\b|[\x{2033}\x{201D}\x{2019}\x{2032}\']/u', $got ) ) {
 		$all_marks = false;
 	}
 }

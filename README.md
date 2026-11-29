@@ -222,8 +222,8 @@ the home page row and search gets one quiet line under the Latin name:
   all — no dash, no "unknown", no empty row.
 - **Max Length is free text**, so the card reads it carefully (`FisHotel_Card_Facts::size()`):
   the part before a bracket ("8 inches (20 cm)" → `8"`), without a leading "up to", "max",
-  "about", "approx." or "~", and every way of writing inches (inches, inch, in, in., ″, ”)
-  becomes `"`. **A size is printed only when the typed text has a unit** (`"`, cm or mm after a
+  "about", "approx." or "~", and every way of writing inches (inches, inch, in, in., ″, ”, '',
+  ’’) becomes `"`; a ½, ¼ or ¾ is part of the number (`5½"`). **A size is printed only when the typed text has a unit** (`"`, cm or mm after a
   digit) and is at most 16 characters: a bare "8", "Large" or a sentence prints no size. The
   product page still shows the text whole, and the edit screen says under Max Length: "Type a
   unit, such as 8" or 8 inches, for the size to show on shop cards." A space before a typed `"`

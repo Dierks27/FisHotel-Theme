@@ -52,7 +52,8 @@ class FisHotel_Card_Facts {
 	 *
 	 *  1. The part before a bracket:      "8 inches (20 cm)" → "8 inches"
 	 *  2. No leading "up to", "max", "about", "approx.", "around", "~"
-	 *  3. Every inch mark the same:       inches, inch, in, in., ″, ”, '' → "
+	 *  3. Every inch mark the same:       inches, inch, in, in., ″, ”, '',
+	 *     ’’, ′′ → "   (a ½, ¼ or ¾ counts as part of the number)
 	 *  4. No unit (", cm or mm after a digit), or longer than 16
 	 *     characters: nothing.
 	 *
@@ -67,8 +68,8 @@ class FisHotel_Card_Facts {
 		$t = trim( (string) preg_replace( '/\s*[(\[].*$/u', '', $t ) );
 		$t = trim( (string) preg_replace( '/^(?:up to|max(?:imum)?\.?(?: (?:length|size))?:?|about|approx(?:imately|\.)?|around|~)\s*/iu', '', $t ) );
 		$t = trim( (string) preg_replace( '/[.,;:]+$/', '', $t ) );
-		$t = (string) preg_replace( '/(\d)\s*(?:inches|inch|in\.?|"|\x{2033}|\x{201D}|\'\')(?![a-z])/iu', '$1"', $t );
-		if ( ! preg_match( '/\d\s*(?:"|cm|mm)(?![a-z])/i', $t ) ) {
+		$t = (string) preg_replace( '/([\d\x{00BC}-\x{00BE}])\s*(?:inches|inch|in\.?|"|\x{2033}|\x{201D}|\'\'|\x{2019}\x{2019}|\x{2032}\x{2032})(?![a-z])/iu', '$1"', $t );
+		if ( ! preg_match( '/[\d\x{00BC}-\x{00BE}]\s*(?:"|cm|mm)(?![a-z])/iu', $t ) ) {
 			return '';
 		}
 		$length = function_exists( 'mb_strlen' ) ? mb_strlen( $t, 'UTF-8' ) : strlen( $t );

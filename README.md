@@ -395,6 +395,32 @@ markup, the size limit, the plain fallback, the medication branch of the page),
 name, pills and cells, every combination of filled and empty pieces, the order of the
 breadcrumb's categories, the fields the page reads).
 
+### A product that cannot be bought: one calm notice (v1.31.2)
+Files: `woocommerce/single-product.php` (the "cannot be bought" branch of the buy box),
+`assets/css/main.css` (`.fh-purchase__unavailable`).
+
+A product WooCommerce will not sell (no price, so not purchasable; this is not "sold out")
+showed, to the right of the photo, the quarantine box, then a tall empty gap, then
+"Currently unavailable — contact us" alone between two thin lines. Now the right side reads as
+one block:
+
+- The price slots ("Starting from" and the price) are not printed on such a page, so nothing
+  empty sits between the quarantine box and the notice.
+- The notice is a small grey status pill drawn like the stock badge ("NOT AVAILABLE RIGHT NOW",
+  grey dot as on a sold-out badge) and one line under it, **Ask us about the next one**, a link
+  to the contact page (`/contacts/`). No lines above and below it. No sign-up or notify-me form:
+  nothing new is stored or read.
+- The facts beside the photo still end on the photo's bottom edge (1.30.0's design); on a phone
+  the block sits under the photo with the facts under it.
+- The same branch prints the notice on a fish, a medication and a food that cannot be bought:
+  all three get it. A gift card and an Amazon medication print their own buttons and are not
+  touched; so are sold-out, in-stock and Coming Soon pages, which are printed byte for byte as
+  before.
+- Words 13.4:1 on the pill, link 8.2:1 on the page; the link shows the gold focus ring.
+
+Tests: `php tests/unavailable-notice-test.php` (the notice printed from the template itself, the
+link, no form, the price slots left out only there, the CSS, the contrast).
+
 ### Product and order screens — the theme's boxes only where they matter (v1.28.0)
 - **"Medication & food" tab** (was "FisHotel Medication"; inc/medication-store/product-meta.php)
   sits right after General. It and the **EA Wholesale / EA Retail** boxes on each variation are

@@ -766,8 +766,8 @@ JS;
 				'page'   => 'fishotel-product',
 				'title'  => 'QT Certificate',
 				'fields' => [
-					'fh_qt_line_1' => [ 'label' => 'Protocol line 1', 'type' => 'text', 'placeholder' => '14 days observation' ],
-					'fh_qt_line_2' => [ 'label' => 'Protocol line 2', 'type' => 'text', 'placeholder' => '+ 14 days treatment', 'description' => 'Used when the Clean Room has no released dates for the fish.' ],
+					'fh_qt_line_1' => [ 'label' => 'Protocol line 1', 'type' => 'text', 'placeholder' => '14 days observation', 'description' => 'These two lines show when the Clean Room has no released dates for the fish.' ],
+					'fh_qt_line_2' => [ 'label' => 'Protocol line 2', 'type' => 'text', 'placeholder' => '+ 14 days treatment' ],
 				],
 			],
 			'trust' => [

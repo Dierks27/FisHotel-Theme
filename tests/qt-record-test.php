@@ -558,7 +558,7 @@ foreach ( [ 'woocommerce/cart/cart.php', 'woocommerce/checkout/review-order.php'
 $js = $files['assets/js/main.js'];
 $early = strpos( $js, "if (typeof window === 'undefined' || typeof document === 'undefined') return;" );
 check( 'main.js: the follow script sits after the early return (node never reaches it)', false !== $early && strpos( $js, 'function fhQtSync(' ) > $early && false === strpos( $js, 'fetch(' ) );
-check( 'main.js: the countdown no longer reloads at zero; once, 6 minutes after, guarded by sessionStorage', false !== strpos( $js, 'var ARRIVAL_RELOAD_AFTER = 360;' ) && 1 === substr_count( $js, 'window.location.reload()' ) && false !== strpos( $js, "'fhCsReloaded:'" ) );
+check( 'main.js: the countdown no longer reloads at zero; at most twice — 20 s and 6 minutes after — guarded by sessionStorage', false !== strpos( $js, 'var ARRIVAL_RELOAD_EARLY = 20;' ) && false !== strpos( $js, 'var ARRIVAL_RELOAD_AFTER = 360;' ) && 1 === substr_count( $js, 'window.location.reload()' ) && false !== strpos( $js, "'fhCsReloaded:'" ) );
 
 // ── without the Misc plugin, in a second php ─────────────────────────────
 echo "without the Misc plugin\n";

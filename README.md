@@ -190,9 +190,14 @@ the variations data, REST or any attribute. Medication, food, gift card and othe
 touched.
 
 **The countdown** (every Coming Soon panel): at the release moment it shows 0 / 0 / 0 and waits; it
-reloads the page once, six minutes after the moment (Misc clears the page at the moment + 1 s), and
-never again in that tab — a cached panel no longer reloads in a loop. A browser that blocks site
-storage does not reload at all.
+reloads the page at most twice in that tab — 20 seconds after the moment (a page the cache does not
+hold, or has already cleared, comes back as the buy page) and six minutes after it (Misc clears the
+page at the moment + 1 s, and a cron hit comes within five minutes) — and never again: a cached panel
+no longer reloads in a loop. A page first opened more than six minutes after the moment reloads once.
+A browser that blocks site storage does not reload at all.
+
+**Theme settings → QT Certificate**: the hint now sits under Protocol line 1 and covers both lines
+("These two lines show when the Clean Room has no released dates for the fish.").
 
 - **Installing 1.32.0: clear the page cache (Breeze / Varnish) once after replacing the theme.**
 - Leave the switch off until the cache check in the Misc README has been done on the real host

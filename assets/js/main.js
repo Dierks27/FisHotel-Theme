@@ -927,12 +927,15 @@
     // release passes the panel reloads to fall through to the live
     // purchase UI on next render.
     // At the release moment the panel shows 0 / 0 / 0 and WAITS (v1.32.0).
-    // It reloads once, six minutes after the moment: the shop clears the
-    // page at the moment + 1 s, and a cron hit comes within 5 minutes, so
-    // the reloaded page is the buy page. At most once per moment per browser
-    // tab: a page that comes back still showing the panel (an old cached
-    // copy) stays at 0 and never reloads in a loop. Storage that cannot be
-    // used: no reload at all.
+    // It reloads at most twice per moment per browser tab: 20 seconds after
+    // the moment (a page the cache does not hold, or one already cleared,
+    // comes back as the buy page), and six minutes after it (the shop clears
+    // the page at the moment + 1 s, and a cron hit comes within 5 minutes).
+    // A page opened later than six minutes after the moment reloads once. A
+    // page that comes back still showing the panel (an old cached copy)
+    // stays at 0 and never reloads in a loop. Storage that cannot be used:
+    // no reload at all.
+    var ARRIVAL_RELOAD_EARLY = 20;  // seconds after the moment
     var ARRIVAL_RELOAD_AFTER = 360; // seconds after the moment
     function arrivalExpired(el, diff) {
         if (!el.dataset.expired) {
@@ -942,11 +945,15 @@
                 if (s) s.textContent = '0';
             });
         }
-        if (-diff < ARRIVAL_RELOAD_AFTER || el.dataset.reloading) return;
+        var past = -diff;
+        if (past < ARRIVAL_RELOAD_EARLY || el.dataset.reloading) return;
         var key = 'fhCsReloaded:' + el.getAttribute('data-fh-countdown');
         try {
-            if (window.sessionStorage.getItem(key)) return;
-            window.sessionStorage.setItem(key, '1');
+            var early = window.sessionStorage.getItem(key + ':early');
+            var late = window.sessionStorage.getItem(key);
+            if (late || (early && past < ARRIVAL_RELOAD_AFTER)) return;
+            window.sessionStorage.setItem(key + ':early', '1');
+            if (past >= ARRIVAL_RELOAD_AFTER) window.sessionStorage.setItem(key, '1');
         } catch (e) {
             return;
         }

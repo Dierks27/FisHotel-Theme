@@ -110,6 +110,41 @@
     }
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
+    // The quarantine box follows the picked size (v1.32.0). PHP prints one
+    // box per size with dates, plus a first box for "no size picked"; this
+    // only moves `is-current` to the box of the size in the <select>. It
+    // fetches nothing and writes no text. A size with no box of its own
+    // shows the first box. Bound at load, like the handlers below, so the
+    // first found_variation is caught too.
+    function fhQtSync(form) {
+        var box = document.querySelector('[data-fh-qt-follow]');
+        if (!box || !form || !form.elements) return;
+        var field = form.elements[box.getAttribute('data-fh-qt-attr')];
+        var value = field && typeof field.value === 'string' ? field.value : '';
+        var faces = box.children;
+        var all = null;
+        var hit = null;
+        var i, key;
+        for (i = 0; i < faces.length; i++) {
+            key = faces[i].getAttribute('data-fh-qt-face');
+            if (key === null) continue;
+            if (key === '') all = faces[i];
+            // plain string compare: no selector is built from the value
+            if (value !== '' && key === value) hit = faces[i];
+        }
+        var show = hit || all;
+        if (!show) return;
+        for (i = 0; i < faces.length; i++) {
+            faces[i].classList.toggle('is-current', faces[i] === show);
+        }
+    }
+    $(document).on('found_variation.wc-variation-form reset_data.wc-variation-form', '.fh-purchase__form', function () {
+        fhQtSync(this);
+    });
+    $(document).on('change', '.fh-purchase__form .fh-var-select-hidden', function () {
+        fhQtSync(this.form);
+    });
+
     // Variation button selectors — sync visual buttons with WooCommerce
     // hidden selects. The visible "— X selected" label uses the button's
     // text content (term display name) rather than data-value (slug) so
@@ -891,6 +926,34 @@
     // and updates child spans tagged data-d / data-h / data-m. Once the
     // release passes the panel reloads to fall through to the live
     // purchase UI on next render.
+    // At the release moment the panel shows 0 / 0 / 0 and WAITS (v1.32.0).
+    // It reloads once, six minutes after the moment: the shop clears the
+    // page at the moment + 1 s, and a cron hit comes within 5 minutes, so
+    // the reloaded page is the buy page. At most once per moment per browser
+    // tab: a page that comes back still showing the panel (an old cached
+    // copy) stays at 0 and never reloads in a loop. Storage that cannot be
+    // used: no reload at all.
+    var ARRIVAL_RELOAD_AFTER = 360; // seconds after the moment
+    function arrivalExpired(el, diff) {
+        if (!el.dataset.expired) {
+            el.dataset.expired = '1';
+            ['[data-d]', '[data-h]', '[data-m]'].forEach(function (sel) {
+                var s = el.querySelector(sel);
+                if (s) s.textContent = '0';
+            });
+        }
+        if (-diff < ARRIVAL_RELOAD_AFTER || el.dataset.reloading) return;
+        var key = 'fhCsReloaded:' + el.getAttribute('data-fh-countdown');
+        try {
+            if (window.sessionStorage.getItem(key)) return;
+            window.sessionStorage.setItem(key, '1');
+        } catch (e) {
+            return;
+        }
+        el.dataset.reloading = '1';
+        window.location.reload();
+    }
+
     function initArrivalCountdown() {
         var els = document.querySelectorAll('.fh-arrival-panel[data-fh-countdown]');
         if (!els.length) return;
@@ -900,12 +963,7 @@
                 var ts = parseInt(el.getAttribute('data-fh-countdown'), 10) || 0;
                 var diff = ts - now;
                 if (diff <= 0) {
-                    // Reload once when the release moment passes so the
-                    // server-rendered panel switches to the purchase UI.
-                    if (!el.dataset.expired) {
-                        el.dataset.expired = '1';
-                        window.location.reload();
-                    }
+                    arrivalExpired(el, diff);
                     return;
                 }
                 var d = Math.floor(diff / 86400);

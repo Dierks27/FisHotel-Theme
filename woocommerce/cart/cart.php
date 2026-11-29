@@ -113,6 +113,10 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 
 					$is_fish_item = function_exists( 'fishotel_is_quarantined_fish' )
 						&& fishotel_is_quarantined_fish( $product_id );
+					// "QT Complete" is left off a line the Clean Room's stored
+					// answer says is not released yet (v1.32.0, inc/qt-record.php).
+					$qt_pill = $is_fish_item && ! ( class_exists( 'FisHotel_QT_Record' )
+						&& FisHotel_QT_Record::line_not_released( $product_id, isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0 ) );
 
 					$unit_price = apply_filters(
 						'woocommerce_cart_item_price',
@@ -179,12 +183,12 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 								</dl>
 							</div>
 						<?php endif; ?>
-						<?php if ( $variation_pills || $is_fish_item ) : ?>
+						<?php if ( $variation_pills || $qt_pill ) : ?>
 						<div class="fh-cart-item__pills">
 							<?php foreach ( $variation_pills as $pill_val ) : ?>
 								<span class="fh-cart-pill fh-cart-pill--size"><?php echo esc_html( $pill_val ); ?></span>
 							<?php endforeach; ?>
-							<?php if ( $is_fish_item ) : ?>
+							<?php if ( $qt_pill ) : ?>
 								<span class="fh-cart-pill fh-cart-pill--qt"><?php esc_html_e( 'QT Complete', 'fishotel' ); ?></span>
 							<?php endif; ?>
 						</div>

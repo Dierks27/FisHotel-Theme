@@ -678,6 +678,89 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   background: rgba(74, 157, 184, 0.08);
 }
 
+/* ── Real quarantine dates (v1.32.0, inc/qt-record.php) ──
+   Printed only when the Clean Room's stored answer vouches for a fish;
+   a page that prints none of these classes looks exactly as 1.31.0.
+   No class here may contain "coming-soon", "ComingSoon", "release-date",
+   "ribbon", "cs-countdown", "cs-notify" or "cs-panel": the overrides
+   below hide any such element inside .fh-purchase.
+   On #1c1c1c: #a09890 6.0:1, #e8e4dc 13.4:1, #deb96a 9.1:1. */
+
+/* The record lines of the green box: grey label, light date. */
+.fh-qt-cert__k { color: #a09890; }
+.fh-qt-cert__protocol time {
+  color: #e8e4dc;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Which size the box is about, beside the title (drops under it when short of room). */
+.fh-qt-cert__header--sized { align-items: baseline; }
+.fh-qt-cert__titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+}
+.fh-qt-cert__for {
+  min-width: 0;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #deb96a;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .fh-qt-cert__for { font-size: 12px; }
+}
+
+/* The box follows the picked size: every box in one grid cell, as tall as
+   the tallest, so a pick never moves the price or the buttons. */
+.fh-qt-follow {
+  display: grid;
+  margin-bottom: 24px;
+}
+.fh-qt-follow > .fh-qt-cert {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.fh-qt-follow > .fh-qt-cert:not(.is-current) {
+  visibility: hidden;
+}
+
+/* The Coming Soon panel of a fish in observation: "Checked in …" above
+   the date, a small "Release date" label over the panel's own date line. */
+.fh-arrival-panel__k {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #a09890;
+  margin-right: 8px;
+}
+.fh-arrival-panel__date .fh-arrival-panel__k {
+  display: block;
+  margin: 0 0 2px;
+  line-height: 1.5;
+}
+.fh-arrival-panel__date time,
+.fh-arrival-panel__record time { white-space: nowrap; }
+.fh-arrival-panel__record {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #e8e4dc;
+}
+.fh-arrival-panel__record time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Defensive overrides for plugin-rendered CS UI ──
    Hides any leftover red ribbon / red countdown / red Notify Me markup
    the FisHotel Misc plugin may emit inside our wrappers, in case the

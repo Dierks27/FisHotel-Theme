@@ -597,6 +597,19 @@ check( 'plain text is printed escaped, in one paragraph, as v1.29.0 did',
 check( 'the rich text is printed through wp_kses() with the short list',
 	false !== strpos( $pdp, 'wp_kses( $pdp_desc_html, $pdp_rich_tags )' ) && false !== strpos( $pdp, 'FisHotel_Product_Facts::rich_allowed_html()' )
 );
+// A fish page (v1.30.2): the rich text is wrapped in .fh-story__flow (its
+// two even columns) inside the story; the medication's plain text is not.
+$story_div = strpos( $pdp, '<div class="fh-story">' );
+$flow_open = "<?php if ( \$pdp_body['flow'] ) : ?><div class=\"fh-story__flow\"><?php endif; ?>";
+$flow_shut = "<?php if ( \$pdp_body['flow'] ) : ?></div><?php endif; ?>";
+$plain_p   = strpos( $pdp, '<p><?php echo wp_kses_post( nl2br( esc_html( $pdp_desc_plain ) ) ); ?></p>' );
+$rich_p    = strpos( $pdp, 'wp_kses( $pdp_desc_html, $pdp_rich_tags )' );
+check( 'the rich text is wrapped in .fh-story__flow inside .fh-story, on a fish page only',
+	false !== $story_div && 1 === substr_count( $pdp, $flow_open ) && 1 === substr_count( $pdp, $flow_shut )
+	&& $story_div < strpos( $pdp, $flow_open ) && strpos( $pdp, $flow_open ) < $rich_p && $rich_p < strpos( $pdp, $flow_shut )
+);
+$plain_branch = substr( $pdp, $plain_p, strpos( $pdp, "<?php elseif ( \$pdp_desc_html !== '' ) : ?>" ) - $plain_p );
+check( 'the medication\'s plain-text branch is not wrapped', $plain_p < strpos( $pdp, $flow_open ) && false === strpos( $plain_branch, 'fh-story__flow' ) && false === strpos( $plain_branch, 'pdp_flow_class' ) );
 check( 'a fact is printed through wp_kses() and its lead-in through esc_html()',
 	false !== strpos( $pdp, 'wp_kses( $pdp_fact[\'html\'], $pdp_fact_tags )' ) && false !== strpos( $pdp, 'esc_html( $pdp_fact[\'lead\'] )' )
 );

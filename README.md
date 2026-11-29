@@ -29,7 +29,7 @@ fishotel-theme/
 │   ├── admin-settings.php     ★ FisHotel Theme admin pages (all editable copy + images)
 │   ├── hotel-data.php         ★ Fish facts box + Staff notes box (product screen)
 │   ├── product-facts.php      ★ Facts typed in the description: product-page text (plain, and with formatting + Fun Facts card), copy, old-style test
-│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0)
+│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2)
 │   ├── care-notes.php         ★ Care notes by fish category: own text → category → site default, the settings table (v1.31.0)
 │   ├── card-facts.php         ★ Shop card: "Grows to 8"" and "Reef safe" on a fish's card (v1.31.0)
 │   ├── fish-notes.php         One-time list of fish whose Notes the product page showed (v1.28.0)
@@ -146,102 +146,6 @@ box saving only its own fields, no empty rows from the facts box or the Medicati
 `node tests/admin-product.test.js` (what the Copy button fills, which handed-on facts were taken,
 the message).
 
-### The product page: facts at a glance, the story, the Fish Dossier (v1.30.0)
-Files: `woocommerce/single-product.php`, `inc/product-layout.php`, `FisHotel_Product_Facts::rich()`
-in `inc/product-facts.php`, `assets/css/main.css` ("PRODUCT PAGE BODY").
-
-Until v1.30.0 the page stacked five bands under the photo: a facts table and the description
-(both using only the left half of the page), a "Fish Dossier" with one or two boxes, a "Plan this
-fish's quarantine" strip, then "More Available Now". The description was flattened to plain text,
-so a blockquote of fun facts came out as loose lines. Now there are three bands, and every piece
-is optional — nothing new to type, no field added, nothing stored:
-
-- **At a glance** — the short facts (28 characters or fewer; the Reef Safe badge always counts)
-  in one row under the photo and the buy box. On a page with no buy form (a fish that cannot be
-  bought, Coming Soon) the same row sits beside the photo instead, one fact to a line, right
-  under the "Currently unavailable" notice. Its rows stretch so the list ends on the photo's
-  bottom edge (two facts = two tall rows; five = five ordinary ones); when the right side is
-  taller than the photo anyway (Coming Soon) the list simply follows the panel. Up to 1024px
-  wide the photo is small, so there the row goes across the page under the photo as on every
-  other product. It needs at least two short facts; a single one becomes a Dossier entry.
-- **The story** (left) — "About This Fish" (or "… Food", "… Product", or "Description") and the
-  description with its paragraphs, bullet and numbered lists, bold, italics, links and quotes.
-  Nothing else gets through: no pictures, scripts, styles, classes or `target`; a link keeps only
-  a safe `href`. The page prints it through `wp_kses()` with that same short list as a second
-  lock. **Shortcodes are not run** — `[gallery]` shows as the typed words, as it always has.
-- **Fun Facts card** — a blockquote that starts with "Fun Facts:" becomes a card: one row per
-  fact, the words before the first colon in bold as the lead-in ("Night Owl: It naps all day").
-  The same card for "Fun Facts:" typed with no blockquote (a list under it, lines in the same
-  paragraph, "Lead-in: sentence" paragraphs, or the blockquote right under the label). A fact
-  with no colon is a plain row; "10:30" does not split a fact; a lead-in is at most 40
-  characters and 6 words; only a colon makes a lead-in (a dash does not).
-  - **The label** is "Fun Facts" or "Fun Fact" in any capitals, at the start of a line, ending
-    in ":", "!", a dash, or nothing at all when it is alone on its line. A symbol may be typed
-    in front ("★ Fun Facts:") and a few words may follow — up to six before a ":" or "!"
-    ("Fun Facts about this fish:"), up to four when the label is the whole line; those words
-    become part of the card's heading. A sentence that merely begins "Fun facts are …" is left
-    alone. "Did you know?" is not a label (`FUN_REGEX` in `inc/product-facts.php`).
-  - **Inside a blockquote** every line after the label is a fact, even one that begins
-    "Habitat:" or "Region:" while that field is filled: the owner grouped them.
-  - **With no blockquote** the card ends at a line that is a fact label of its own
-    ("Temperament: …", "Scientific Name: …", a second "Fun Facts"). That line is an old-style
-    fact: it is hidden when its field is filled and stays readable in the text when it is not,
-    exactly as before v1.30.0 — it is never printed as a fun fact. When the label's own line
-    already holds a fact ("Fun fact: it hums."), a plain line after it in the same paragraph
-    stays text; only "Lead-in: sentence" lines go on into the card.
-  - "Fun Facts:" with nothing left under it (the last line, or only hidden facts below) prints
-    no card and no heading. A blockquote that is not fun facts is styled as a quote. No text is
-    ever dropped by these rules.
-- **Fish Dossier** (right) — a plain list of labelled entries, no boxes: a Scientific Name that
-  differs from the line under the name, any fact too long for the row, Foods & Feeding, Habitat
-  & Behavior, "Also Known As" (Common Names) — and "Plan this fish's quarantine" with its two
-  buttons at the foot. With no entries the buttons are the whole column; with nothing at all
-  there is no column, and with no story either there is no band. The two care notes come from
-  the product's own boxes (product screen → "Fish facts" box → "Care Guide (Fish Dossier)" →
-  "Foods & Feeding" and "Habitat & Behavior"). The site-wide defaults (FisHotel Theme → Product
-  Page → Care Guide Defaults → "Default Foods & Feeding text" / "Default Habitat & Behavior
-  text") fill an empty box **on a fish only**: before v1.30.0 they also put a "Fish Dossier" on
-  gift card, sticker and invoice pages.
-- **A food's or a medication's rows** ("Contains", "Food Source", "Nutrition Value" …) have no
-  heading of their own. One or two of them are a short list above the description (one row
-  alone in a column of its own looked lost). Three or more are the right-hand column on a wide
-  screen and are printed **before** the description in the HTML, so a phone shows "Contains"
-  above the text instead of last on the page. No word is added on a medication page.
-- **Nothing twice** — a fact that only repeats the line under the name (the scientific name) is
-  not printed again; Region is no longer on the green certificate; the Category row under the
-  buy box is gone — **every** category of the product is a link in the breadcrumb above the
-  name instead ("Home / Quarantined Fish / Wrasses / …": a parent before its child, otherwise
-  the category holding the most products first; `FisHotel_Product_Layout::crumb_order()`), so
-  no link to a category was lost; the SKU strip prints only when there is a SKU. On a
-  fish with the row, a tag pill that says the same as a cell (Peaceful, Reef Safe, Red Sea) is
-  not printed and the cell links to that tag's page instead.
-- **Medication pages keep every v1.29.0 rule.** Their description is still plain text in one
-  paragraph — `rich()` is never called there, so no link, bold, list, quote or Fun Facts card
-  can come from a medication's description. No care notes, no quarantine buttons, no tag pills.
-  "Contains" and Reef Safe are the same words in the new row instead of a table.
-- **When the markup is beyond the rules** (a broken character, a comment that never closes, a
-  "<" glued to a word) the description is printed as the plain text it was before v1.30.0.
-  The same when the result would be many times longer than what was typed: a bold or a link
-  that was never closed is opened once (not once more on every line), an unclosed link ends
-  with its paragraph, and past 8× the typed length (+4 KB) the plain text is printed.
-- The photo no longer follows the scroll on a page that has the facts row under it (it would
-  slide over the row); it still does on pages without one.
-- "Currently unavailable — contact us" and the SKU line are in the body grey (5.5:1 on the page
-  background); the muted grey they had was 2.5:1.
-- Private things are still read nowhere on this page: Staff notes, costs, supplier and batch
-  figures, tank numbers, counts, customer names, the Misc plugin's Clean Room dates.
-- **Installing 1.30.0: clear the page cache (Breeze / Varnish) straight after replacing the
-  theme.** A product page still held by the cache has the old bands' markup, and their CSS is
-  gone from the new stylesheet: until the cache is cleared such a page shows its facts table,
-  Dossier boxes and quarantine strip unstyled. Pages built after the install are right.
-
-Tests: `php tests/product-rich-test.php` (every way of typing fun facts and their label,
-old-style lines under a "Fun Facts" heading in each of the three shapes, lead-ins, hostile
-markup, the size limit, the plain fallback, the medication branch of the page),
-`php tests/product-layout-test.php` (28 / 29 characters, one short fact, the line under the
-name, pills and cells, every combination of filled and empty pieces, the order of the
-breadcrumb's categories, the fields the page reads).
-
 ### Care notes by fish category, and two facts on the shop cards (v1.31.0)
 Files: `inc/care-notes.php`, `inc/card-facts.php`, `inc/admin-settings.php` (the table),
 `inc/hotel-data.php` (the line under the two care boxes), `woocommerce/single-product.php` (one
@@ -302,7 +206,8 @@ form as the button at the foot of the page).
 - **Stored** in one new option, `fh_care_by_cat` (`[ category id => [ 'foods' => '…', 'habitat'
   => '…' ] ]`, plain text, keyed by id so a renamed category keeps its text). Nothing that was
   typed before is moved, copied or changed, and until a category box is filled the option does
-  not exist and every page is what it was in v1.30.0.
+  not exist and every page is what it was before v1.31.0. A category's text is Dossier text
+  like a fish's own, so it counts when the fish page band evens itself out (v1.30.2).
 - Saving the table clears the page cache once (Breeze, when it is there), and only when what is
   stored really changed. Other plugins can ask `FisHotel_Care_Notes::for_product( $product_id )`
   for both notes and where each comes from (`own`, `category`, `site`, `none`).
@@ -346,6 +251,149 @@ registration, the list of categories and its order, the table, every hint on the
 the template's own care lines run against invented fish, escaping), `php tests/card-facts-test.php` (every way of typing a
 size and what is printed, the reef words, the line, not a fish, where it is printed, no new
 query).
+
+### The fish page band evens itself out (v1.30.2 — inc/product-layout.php)
+Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`body()`, `beside()`,
+`mark_runs()`, `runs()`, `lone_runs()`), `assets/css/main.css` ("PRODUCT PAGE BODY", section 4
+"A fish page").
+
+On a fish whose description is short, 1.30.0 put the description in a wide left column beside a
+tall Fish Dossier, and the left side looked empty. Now the band under the photo looks balanced
+whatever the fish has, with nothing new to type and nothing added to the page:
+
+- **Stacked pieces, each in two even columns** (the default on a fish page): About This Fish (the
+  description in two text columns), then the Fun Facts card across the band (facts side by side,
+  three to a line; four go two and two), then the Fish Dossier under a thin line, its entries in
+  two columns. The browser evens each piece out. A list item and a quote are never cut across the
+  two columns. A paragraph is cut only when it is six lines or more at the widest column (lines
+  typed with Enter count; `mark_runs()`; 420 characters, or 360 at 1024px and narrower), three
+  lines at least on each side: a shorter one cut in two would leave a line or two alone at the top
+  of a column (Chromium does that). A list may go on between its items. An entry is kept whole,
+  except one of six lines or more that is at least twice as tall as all the others together, or
+  is the only one (`runs()`; `lone_runs()` for a lone entry), so one long care note no longer
+  stands beside an empty column.
+- **The Dossier beside a short description** (`--beside`, from 960px wide): with no Fun Facts card,
+  two or more entries, and the description, the Dossier's first column and its second column
+  coming out within 75% of each other's height (`beside()` estimates them from the number of
+  characters and the lines typed with Enter, with the line heights and gaps copied from the CSS),
+  the description takes the first
+  third and the Dossier the other two thirds, in two columns, behind the 1.30.0 dividing line. This
+  is the "short description + both care notes" page that will soon be the most common. A
+  description with a picture, table, frame, quote or heading is never put beside.
+- **One entry alone** (a single care note, or only "Also Known As") gets no "Fish Dossier" heading
+  of its own: it is the last block of About This Fish, after the card when there is one.
+- **"Plan this fish's quarantine" is gone**: its heading, the Build a QT Schedule and Check Tank
+  Compatibility buttons and their CSS. The tool pages, and their links in the menu and footer,
+  are unchanged.
+- The HTML order is the same at every width and with styles off: description, Fun Facts, care
+  notes, Also Known As. Up to 768px everything is one column, as before. Lines are at most about
+  82 characters at 1440. No script, font or image is added; every new rule hangs on
+  `.fh-pdp-body--flow` / `.fh-pdp-body--beside`, which only a fish page prints.
+- **Medication, food and every other product: unchanged** (the v1.30.0 band, the v1.29.0 rules).
+
+Tests: `php tests/product-layout-test.php` (body() on a fish and off it — every other product
+answers exactly as v1.30.0 did — the lone entry, `beside()` on the mock-up texts and its limits,
+`mark_runs()` at 359 / 360 / 420 characters and six typed lines, `runs()` / `lone_runs()` (the
+long note, the only entry, five lines kept whole), the Plan section gone from the page, the layout
+code and the CSS, the labels and care notes escaped, the new CSS hung on the fish classes only), `php tests/product-rich-test.php` (the
+description wrapped for its columns on a fish page, never the medication's plain text).
+
+### The product page: facts at a glance, the story, the Fish Dossier (v1.30.0)
+Files: `woocommerce/single-product.php`, `inc/product-layout.php`, `FisHotel_Product_Facts::rich()`
+in `inc/product-facts.php`, `assets/css/main.css` ("PRODUCT PAGE BODY").
+
+Until v1.30.0 the page stacked five bands under the photo: a facts table and the description
+(both using only the left half of the page), a "Fish Dossier" with one or two boxes, a "Plan this
+fish's quarantine" strip, then "More Available Now". The description was flattened to plain text,
+so a blockquote of fun facts came out as loose lines. Now there are three bands, and every piece
+is optional — nothing new to type, no field added, nothing stored:
+
+- **At a glance** — the short facts (28 characters or fewer; the Reef Safe badge always counts)
+  in one row under the photo and the buy box. On a page with no buy form (a fish that cannot be
+  bought, Coming Soon) the same row sits beside the photo instead, one fact to a line, right
+  under the "Currently unavailable" notice. Its rows stretch so the list ends on the photo's
+  bottom edge (two facts = two tall rows; five = five ordinary ones); when the right side is
+  taller than the photo anyway (Coming Soon) the list simply follows the panel. Up to 1024px
+  wide the photo is small, so there the row goes across the page under the photo as on every
+  other product. It needs at least two short facts; a single one becomes a Dossier entry.
+- **The story** (left) — "About This Fish" (or "… Food", "… Product", or "Description") and the
+  description with its paragraphs, bullet and numbered lists, bold, italics, links and quotes.
+  Nothing else gets through: no pictures, scripts, styles, classes or `target`; a link keeps only
+  a safe `href`. The page prints it through `wp_kses()` with that same short list as a second
+  lock. **Shortcodes are not run** — `[gallery]` shows as the typed words, as it always has.
+- **Fun Facts card** — a blockquote that starts with "Fun Facts:" becomes a card: one row per
+  fact, the words before the first colon in bold as the lead-in ("Night Owl: It naps all day").
+  The same card for "Fun Facts:" typed with no blockquote (a list under it, lines in the same
+  paragraph, "Lead-in: sentence" paragraphs, or the blockquote right under the label). A fact
+  with no colon is a plain row; "10:30" does not split a fact; a lead-in is at most 40
+  characters and 6 words; only a colon makes a lead-in (a dash does not).
+  - **The label** is "Fun Facts" or "Fun Fact" in any capitals, at the start of a line, ending
+    in ":", "!", a dash, or nothing at all when it is alone on its line. A symbol may be typed
+    in front ("★ Fun Facts:") and a few words may follow — up to six before a ":" or "!"
+    ("Fun Facts about this fish:"), up to four when the label is the whole line; those words
+    become part of the card's heading. A sentence that merely begins "Fun facts are …" is left
+    alone. "Did you know?" is not a label (`FUN_REGEX` in `inc/product-facts.php`).
+  - **Inside a blockquote** every line after the label is a fact, even one that begins
+    "Habitat:" or "Region:" while that field is filled: the owner grouped them.
+  - **With no blockquote** the card ends at a line that is a fact label of its own
+    ("Temperament: …", "Scientific Name: …", a second "Fun Facts"). That line is an old-style
+    fact: it is hidden when its field is filled and stays readable in the text when it is not,
+    exactly as before v1.30.0 — it is never printed as a fun fact. When the label's own line
+    already holds a fact ("Fun fact: it hums."), a plain line after it in the same paragraph
+    stays text; only "Lead-in: sentence" lines go on into the card.
+  - "Fun Facts:" with nothing left under it (the last line, or only hidden facts below) prints
+    no card and no heading. A blockquote that is not fun facts is styled as a quote. No text is
+    ever dropped by these rules.
+- **Fish Dossier** (right) — a plain list of labelled entries, no boxes: a Scientific Name that
+  differs from the line under the name, any fact too long for the row, Foods & Feeding, Habitat
+  & Behavior, "Also Known As" (Common Names). With no entries there is no column, and with no
+  story either there is no band. (Until v1.30.2 "Plan this fish's quarantine" and its two
+  buttons sat at the foot; on a fish page the band is now laid out as the v1.30.2 section
+  above describes.) The two care notes come from
+  the product's own boxes (product screen → "Fish facts" box → "Care Guide (Fish Dossier)" →
+  "Foods & Feeding" and "Habitat & Behavior"). The site-wide defaults (FisHotel Theme → Product
+  Page → Care Guide Defaults → "Default Foods & Feeding text" / "Default Habitat & Behavior
+  text") fill an empty box **on a fish only**: before v1.30.0 they also put a "Fish Dossier" on
+  gift card, sticker and invoice pages.
+- **A food's or a medication's rows** ("Contains", "Food Source", "Nutrition Value" …) have no
+  heading of their own. One or two of them are a short list above the description (one row
+  alone in a column of its own looked lost). Three or more are the right-hand column on a wide
+  screen and are printed **before** the description in the HTML, so a phone shows "Contains"
+  above the text instead of last on the page. No word is added on a medication page.
+- **Nothing twice** — a fact that only repeats the line under the name (the scientific name) is
+  not printed again; Region is no longer on the green certificate; the Category row under the
+  buy box is gone — **every** category of the product is a link in the breadcrumb above the
+  name instead ("Home / Quarantined Fish / Wrasses / …": a parent before its child, otherwise
+  the category holding the most products first; `FisHotel_Product_Layout::crumb_order()`), so
+  no link to a category was lost; the SKU strip prints only when there is a SKU. On a
+  fish with the row, a tag pill that says the same as a cell (Peaceful, Reef Safe, Red Sea) is
+  not printed and the cell links to that tag's page instead.
+- **Medication pages keep every v1.29.0 rule.** Their description is still plain text in one
+  paragraph — `rich()` is never called there, so no link, bold, list, quote or Fun Facts card
+  can come from a medication's description. No care notes, no quarantine buttons, no tag pills.
+  "Contains" and Reef Safe are the same words in the new row instead of a table.
+- **When the markup is beyond the rules** (a broken character, a comment that never closes, a
+  "<" glued to a word) the description is printed as the plain text it was before v1.30.0.
+  The same when the result would be many times longer than what was typed: a bold or a link
+  that was never closed is opened once (not once more on every line), an unclosed link ends
+  with its paragraph, and past 8× the typed length (+4 KB) the plain text is printed.
+- The photo no longer follows the scroll on a page that has the facts row under it (it would
+  slide over the row); it still does on pages without one.
+- "Currently unavailable — contact us" and the SKU line are in the body grey (5.5:1 on the page
+  background); the muted grey they had was 2.5:1.
+- Private things are still read nowhere on this page: Staff notes, costs, supplier and batch
+  figures, tank numbers, counts, customer names, the Misc plugin's Clean Room dates.
+- **Installing 1.30.0: clear the page cache (Breeze / Varnish) straight after replacing the
+  theme.** A product page still held by the cache has the old bands' markup, and their CSS is
+  gone from the new stylesheet: until the cache is cleared such a page shows its facts table,
+  Dossier boxes and quarantine strip unstyled. Pages built after the install are right.
+
+Tests: `php tests/product-rich-test.php` (every way of typing fun facts and their label,
+old-style lines under a "Fun Facts" heading in each of the three shapes, lead-ins, hostile
+markup, the size limit, the plain fallback, the medication branch of the page),
+`php tests/product-layout-test.php` (28 / 29 characters, one short fact, the line under the
+name, pills and cells, every combination of filled and empty pieces, the order of the
+breadcrumb's categories, the fields the page reads).
 
 ### Product and order screens — the theme's boxes only where they matter (v1.28.0)
 - **"Medication & food" tab** (was "FisHotel Medication"; inc/medication-store/product-meta.php)

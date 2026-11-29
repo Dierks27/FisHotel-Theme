@@ -842,6 +842,11 @@ while ( have_posts() ) :
         Dossier. When the Dossier and a short description come out about as
         tall as each other (beside() in inc/product-layout.php, no card) the
         Dossier sits beside the description instead (--beside, from 960px).
+        A description whose two text columns would come out very uneven
+        (v1.31.1): the Fun Facts card beside it (facts_beside(),
+        --facts-beside), or with no card the Dossier in the other half
+        (beside_half(), --beside-half); --from-1025 when that holds only on
+        the wider screens. The HTML order never changes.
         Every other product (v1.30.0): the story on the left — the
         description with its paragraphs, lists, bold, italics and links, then
         the Fun Facts card — and the details on the right, a plain list of
@@ -878,6 +883,19 @@ while ( have_posts() ) :
         && $pdp_desc_html !== ''
         && FisHotel_Product_Layout::beside( $pdp_desc_html, array_column( $pdp_entries, 1 ) ) ) {
         $pdp_body['band_class'] .= ' fh-pdp-body--beside';
+    }
+    // A fish page whose description's two text columns would come out very
+    // uneven (v1.31.1): the Fun Facts card beside it, arranged the way that
+    // comes out most even; with no card, the Dossier beside it in the other
+    // half. Each gives the band's extra classes (a fixed set).
+    if ( $pdp_body['flow'] && $pdp_body['prose'] && $pdp_desc_html !== '' && false === strpos( $pdp_body['band_class'], '--beside' ) ) {
+        $pdp_more = [];
+        if ( $pdp_body['card'] ) {
+            $pdp_more = FisHotel_Product_Layout::facts_beside( $pdp_desc_html, $pdp_fun_facts );
+        } elseif ( $pdp_body['details'] ) {
+            $pdp_more = FisHotel_Product_Layout::beside_half( $pdp_desc_html, array_column( $pdp_entries, 1 ) );
+        }
+        foreach ( $pdp_more as $pdp_m ) { $pdp_body['band_class'] .= ' fh-pdp-body--' . $pdp_m; }
     }
     // A fish page: the one entry far taller than the others (or the only
     // one) may go on into the next column (v1.30.2).

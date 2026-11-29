@@ -228,28 +228,6 @@ while ( have_posts() ) :
     // Never on a medication page (v1.29.0): care_notes() gives none there.
     $pdp_care = FisHotel_Product_Layout::care_notes( $foods_feeding ? $foods_feeding : '', $habitat ? $habitat : '', $is_med_or_aff );
 
-    // "Plan this fish's quarantine" — fish only. Links resolve by page
-    // template (same helper as the footer Tools column) so renamed slugs
-    // keep working; nothing is printed when both pages are missing. The
-    // scheduler link pre-fills its tank slider (?tank=<gal>) from the
-    // numeric part of _fh_min_tank_size when the field has one.
-    $plan_sched_url  = '';
-    $plan_compat_url = '';
-    if ( $is_fish && function_exists( 'fishotel_tool_page_url' ) ) {
-        $plan_sched_url  = fishotel_tool_page_url( 'page-qt-scheduler.php', 'qt-scheduler' );
-        $plan_compat_url = fishotel_tool_page_url( 'page-compatibility-guide.php', 'compatibility-guide' );
-        if ( $plan_sched_url !== '' ) {
-            $plan_tank_raw = (string) get_post_meta( $product_id, '_fh_min_tank_size', true );
-            if ( preg_match( '/(\d+(?:\.\d+)?)/', $plan_tank_raw, $plan_m ) ) {
-                $plan_tank_gal = (int) round( (float) $plan_m[1] );
-                if ( $plan_tank_gal > 0 ) {
-                    $plan_sched_url = add_query_arg( 'tank', $plan_tank_gal, $plan_sched_url );
-                }
-            }
-        }
-    }
-    $pdp_has_tools = ( $plan_sched_url !== '' || $plan_compat_url !== '' );
-
     // The description. The facts typed in it ("old style"): a labelled
     // line is hidden only when its field is filled — the facts above show
     // it. Empty fields leave their line readable (v1.28.0;
@@ -306,8 +284,8 @@ while ( have_posts() ) :
         'before'    => count( $pdp_split['before'] ),
         'care'      => count( $pdp_care ),
         'after'     => count( $pdp_split['after'] ),
-        'has_tools' => $pdp_has_tools,
         'is_fish'   => (bool) $is_fish,
+        'is_med'    => $pdp_is_med_page,
     ] );
 
     // Where the glance row sits: beside the photo when the page prints no
@@ -848,13 +826,19 @@ while ( have_posts() ) :
 
 <?php do_action( 'woocommerce_after_single_product_summary' ); ?>
 
-<?php /* ── THE BODY — one band, two columns (v1.30.0).
-        Left, the story: the description with its paragraphs, lists, bold,
-        italics and links, then the Fun Facts card. Right, the details: a
-        plain list of labelled entries (the Fish Dossier) with "Plan this
-        fish's quarantine" at its foot. Every piece is optional: a column
-        with nothing in it is not printed, and with neither there is no
-        band (inc/product-layout.php decides).
+<?php /* ── THE BODY — one band under the top area.
+        A FISH page (v1.30.2): pieces stacked in HTML order, each evening
+        itself out in two columns — About This Fish (the description, then a
+        lone entry when there is exactly one), the Fun Facts card, the Fish
+        Dossier. When the Dossier and a short description come out about as
+        tall as each other (beside() in inc/product-layout.php, no card) the
+        Dossier sits beside the description instead (--beside, from 960px).
+        Every other product (v1.30.0): the story on the left — the
+        description with its paragraphs, lists, bold, italics and links, then
+        the Fun Facts card — and the details on the right, a plain list of
+        labelled entries. Every piece is optional: a column with nothing in
+        it is not printed, and with neither there is no band
+        (inc/product-layout.php decides).
         A food's or a medication's rows have no heading of their own: one
         or two of them are a short list above the description; more are
         the details column, printed BEFORE the story in the HTML so that a
@@ -862,7 +846,6 @@ while ( have_posts() ) :
         has it on the right). ── */ ?>
 <?php if ( ! empty( $pdp_body['band'] ) ) :
     $pdp_entry_tag = $pdp_body['entry_tag'];
-    $pdp_plan_tag  = $pdp_body['plan_tag'];
     $pdp_rich_tags = class_exists( 'FisHotel_Product_Facts' ) ? FisHotel_Product_Facts::rich_allowed_html() : [];
     $pdp_fact_tags = array_intersect_key( $pdp_rich_tags, [ 'strong' => 1, 'b' => 1, 'em' => 1, 'i' => 1, 'a' => 1 ] );
 
@@ -880,6 +863,31 @@ while ( have_posts() ) :
     endif;
     foreach ( $pdp_split['after'] as $pdp_entry )  { $pdp_entries[] = [ $pdp_entry[0], wp_kses_post( $pdp_entry[1] ) ]; }
 
+    // A fish page: the Dossier beside a short description when the three
+    // columns come out about as tall as each other (v1.30.2).
+    if ( $pdp_body['flow'] && $pdp_body['details'] && $pdp_body['prose'] && ! $pdp_body['card']
+        && $pdp_desc_html !== ''
+        && FisHotel_Product_Layout::beside( $pdp_desc_html, array_column( $pdp_entries, 1 ) ) ) {
+        $pdp_body['band_class'] .= ' fh-pdp-body--beside';
+    }
+    // A fish page: the one entry far taller than the others (or the only
+    // one) may go on into the next column (v1.30.2).
+    $pdp_runs = $pdp_body['flow'] ? FisHotel_Product_Layout::runs( array_column( $pdp_entries, 1 ) ) : -1;
+
+    // A fish page with a description and exactly ONE entry: no "Fish
+    // Dossier" of its own; the entry is the last block of the story.
+    $pdp_lone_html = '';
+    if ( $pdp_body['lone'] && $pdp_entries ) :
+        $pdp_lone_runs = FisHotel_Product_Layout::lone_runs( $pdp_desc_html, $pdp_entries[0][1], $pdp_body['card'] );
+        ob_start(); ?>
+            <div class="fh-dossier__item fh-story__note<?php echo $pdp_lone_runs ? ' fh-dossier__item--runs' : ''; ?>">
+                <<?php echo $pdp_entry_tag; ?> class="fh-dossier__label"><?php echo esc_html( $pdp_entries[0][0] ); ?></<?php echo $pdp_entry_tag; ?>>
+                <p class="fh-dossier__text"><?php echo $pdp_entries[0][1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where $pdp_entries is built ?></p>
+            </div>
+        <?php
+        $pdp_lone_html = ob_get_clean();
+    endif;
+
     // The details column, built once and printed in one of two places.
     $pdp_details_html = '';
     if ( $pdp_body['details'] ) :
@@ -891,8 +899,8 @@ while ( have_posts() ) :
 
             <?php if ( $pdp_entries ) : ?>
             <div class="fh-dossier__items">
-                <?php foreach ( $pdp_entries as $pdp_entry ) : ?>
-                <div class="fh-dossier__item">
+                <?php foreach ( $pdp_entries as $pdp_i => $pdp_entry ) : ?>
+                <div class="fh-dossier__item<?php echo $pdp_i === $pdp_runs ? ' fh-dossier__item--runs' : ''; ?>">
                     <<?php echo $pdp_entry_tag; ?> class="fh-dossier__label"><?php echo esc_html( $pdp_entry[0] ); ?></<?php echo $pdp_entry_tag; ?>>
                     <p class="fh-dossier__text"><?php echo $pdp_entry[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where $pdp_entries is built ?></p>
                 </div>
@@ -900,19 +908,6 @@ while ( have_posts() ) :
             </div>
             <?php endif; ?>
 
-            <?php if ( $pdp_has_tools ) : ?>
-            <div class="fh-dossier__plan">
-                <<?php echo $pdp_plan_tag; ?> class="fh-dossier__label"><?php esc_html_e( "Plan this fish's quarantine", 'fishotel' ); ?></<?php echo $pdp_plan_tag; ?>>
-                <div class="fh-dossier__links">
-                    <?php if ( $plan_sched_url !== '' ) : ?>
-                    <a href="<?php echo esc_url( $plan_sched_url ); ?>" class="fh-btn fh-btn--ghost fh-plan-qt__btn"><?php esc_html_e( 'Build a QT Schedule', 'fishotel' ); ?></a>
-                    <?php endif; ?>
-                    <?php if ( $plan_compat_url !== '' ) : ?>
-                    <a href="<?php echo esc_url( $plan_compat_url ); ?>" class="fh-btn fh-btn--ghost fh-plan-qt__btn"><?php esc_html_e( 'Check Tank Compatibility', 'fishotel' ); ?></a>
-                    <?php endif; ?>
-                </div>
-            </div>
-            <?php endif; ?>
         </div>
         <?php
         $pdp_details_html = ob_get_clean();
@@ -948,10 +943,14 @@ while ( have_posts() ) :
             <div class="fh-story__prose">
                 <p><?php echo wp_kses_post( nl2br( esc_html( $pdp_desc_plain ) ) ); ?></p>
             </div>
+            <?php if ( $pdp_body['lone'] && ! $pdp_body['card'] ) { echo $pdp_lone_html; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above, escaped there ?>
             <?php elseif ( $pdp_desc_html !== '' ) : ?>
+            <?php if ( $pdp_body['flow'] ) : ?><div class="fh-story__flow"><?php endif; ?>
             <div class="fh-story__prose">
-                <?php echo wp_kses( $pdp_desc_html, $pdp_rich_tags ); ?>
+                <?php $pdp_desc_out = wp_kses( $pdp_desc_html, $pdp_rich_tags ); echo $pdp_body['flow'] ? FisHotel_Product_Layout::mark_runs( $pdp_desc_out ) : $pdp_desc_out; ?>
             </div>
+            <?php if ( $pdp_body['lone'] && ! $pdp_body['card'] ) { echo $pdp_lone_html; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above, escaped there ?>
+            <?php if ( $pdp_body['flow'] ) : ?></div><?php endif; ?>
             <?php endif; ?>
 
             <?php if ( $pdp_fun_facts ) :
@@ -982,6 +981,7 @@ while ( have_posts() ) :
                 </ul>
             </section>
             <?php endif; ?>
+            <?php if ( $pdp_body['lone'] && $pdp_body['card'] ) { echo $pdp_lone_html; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above, escaped there ?>
         </div>
         <?php endif; ?>
 

@@ -41,7 +41,7 @@ $stock_badge = function_exists( 'fishotel_stock_badge_label' )
     ? fishotel_stock_badge_label( $card_in_stock, $card_max )
     : [ 'state' => '', 'text' => '' ];
 // Not purchasable (no price, or an Amazon-mode med — amazon_is_not_purchasable
-// filters it false) → no badge. The PDP shows "Currently unavailable" or the
+// filters it false) → no badge. The PDP shows "Not available right now" or the
 // Amazon panel for these, so a green "Ready to Ship" pill would contradict it.
 if ( ! $product->is_purchasable() ) {
     $stock_badge = [ 'state' => '', 'text' => '' ];

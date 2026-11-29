@@ -1184,21 +1184,54 @@ h1, h2, h3, h4, h5 {
 
 .fh-purchase__hint[hidden] { display: none; }
 
-/* Not-purchasable PDP (no price etc.) — replaces badge + qty + button.
-   Body-text grey (v1.30.0): on a fish that cannot be bought this line is the
-   message of the whole right side; the muted grey was 2.5:1 on this
-   background. */
+/* Not-purchasable PDP (no price etc.) — replaces the price, badge, qty and
+   button (v1.31.2). A status pill drawn like the stock badge, with the grey
+   dot of a sold-out one, and one line under it: a link to the contact page.
+   No rules above and below, no empty price slots over it: on a fish that
+   cannot be bought it sits right under the quarantine box. */
 .fh-purchase__unavailable {
-  font-size: 13px;
-  color: var(--fh-text-2);
-  padding: 14px 0;
-  border-top: 1px solid var(--fh-border);
-  border-bottom: 1px solid var(--fh-border);
   margin: 0 0 16px;
 }
-.fh-purchase__unavailable a {
+.fh-purchase__unavailable:last-child { margin-bottom: 0; }   /* nothing under it in the buy box: the gap to what follows is the page's own */
+.fh-purchase__unavailable-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fh-bg-dk);
+  border: 1px solid var(--fh-border);
+  border-left: 3px solid var(--fh-text-3);
+  padding: 7px 14px;
+  margin: 0 0 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fh-text-1);
+  white-space: nowrap;
+}
+.fh-purchase__unavailable-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fh-text-3);
+  flex: 0 0 auto;
+}
+.fh-purchase__unavailable-next {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fh-text-2);
+}
+.fh-purchase__unavailable-next a {
   color: var(--fh-gold-lt);
   text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 3px 0;   /* a taller tap area on a phone (24px); inline, so the line does not move */
+}
+.fh-purchase__unavailable-next a:hover { color: var(--fh-gold-pale); }
+.fh-purchase__unavailable a:focus-visible {
+  outline: 2px solid var(--fh-gold);
+  outline-offset: 3px;
 }
 
 /* ─────────────────────────────────────────
@@ -1928,6 +1961,10 @@ h1, h2, h3, h4, h5 {
                        third, the Dossier in the other two thirds, its entries
                        in two even columns. From 960px wide.
 
+    --facts-beside, --beside-half  (v1.31.1, 4.8) a description whose text
+                       columns would come out very uneven, with the Fun Facts
+                       card, or the Dossier, beside it.
+
    beside() copies some sizes from here and from section 3 (line heights,
    gaps, the column widths): change one, re-check its tests. Theme tokens
    only: no script, no font, no image. */
@@ -2047,6 +2084,65 @@ h1, h2, h3, h4, h5 {
   .fh-pdp-body--flow .fh-funfacts__item { flex-basis: 100%; padding-right: 0; }
   .fh-pdp-body--flow .fh-funfacts__text,
   .fh-pdp-body--flow .fh-dossier__text { max-width: none; }   /* one column: as wide as the text above, as 1.30.0 */
+}
+
+/* 4.8 ── A short description with something beside it (v1.31.1)
+   When the description's two text columns would come out very uneven (a
+   paragraph of up to about five lines kept whole, two or three short
+   paragraphs: one column empty or nearly), from 960px:
+    --facts-beside   (FisHotel_Product_Layout::facts_beside()) the Fun Facts
+                     card beside the description, the heading over the
+                     description and the card's top level with it. The split
+                     is description : card, --facts-1-2, --facts-2-3 or
+                     --facts-1-1; facts three to a line, two with
+                     --facts-two. PHP takes the one it guesses comes out most
+                     even. A lone entry after the card runs across the band
+                     under both.
+    --beside-half    (beside_half(), no card) the Dossier beside the
+                     description in the other half, its entries in one column.
+    --from-1025      either one only from 1025px: up to 1024px the page keeps
+                     the stacked layout of 4.1 to 4.4, exactly as without
+                     these classes (the last block below).
+   Below 960px both are the stacked layout (4.1 to 4.7). The HTML order is
+   unchanged. facts_beside() and beside_half() copy sizes from here. */
+@media (min-width: 960px) {
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 56px;
+    align-items: start;
+  }
+  .fh-pdp-body--flow.fh-pdp-body--facts-2-3 .fh-story { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .fh-pdp-body--flow.fh-pdp-body--facts-1-1 .fh-story { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story > .fh-pdp-h2 { grid-column: 1; grid-row: 1; }
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story__flow { grid-column: 1; grid-row: 2; columns: auto; }
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-funfacts { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story > .fh-story__note { grid-column: 1 / -1; }
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-funfacts__item { flex-basis: 26%; }
+  .fh-pdp-body--flow.fh-pdp-body--facts-two .fh-funfacts__item { flex-basis: 40%; }
+
+  .fh-pdp-body--beside.fh-pdp-body--beside-half .fh-pdp-body__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fh-pdp-body--beside.fh-pdp-body--beside-half .fh-dossier__items { columns: auto; }
+}
+@media (min-width: 960px) and (max-width: 1024px) {
+  .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story { column-gap: 36px; }
+
+  /* --from-1025: the stacked layout (4.1 to 4.4, gaps as 4.6) */
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-pdp-body__inner,
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-story { display: block; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-story__flow { columns: 2; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-funfacts { margin-top: 30px; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-funfacts__item { flex-basis: 320px; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-dossier {
+    align-self: auto;
+    border-left: 0;
+    padding-left: 0;
+    margin-top: 44px;
+    padding-top: 40px;
+    border-top: 1px solid var(--fh-border-md);
+  }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-dossier__items { columns: 2; column-gap: 36px; }
 }
 /* ── end of the fish page band ── */
 

@@ -29,7 +29,7 @@ fishotel-theme/
 │   ├── admin-settings.php     ★ FisHotel Theme admin pages (all editable copy + images)
 │   ├── hotel-data.php         ★ Fish facts box + Staff notes box (product screen)
 │   ├── product-facts.php      ★ Facts typed in the description: product-page text (plain, and with formatting + Fun Facts card), copy, old-style test
-│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2)
+│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2, v1.31.1)
 │   ├── care-notes.php         ★ Care notes by fish category: own text → category → site default, the settings table (v1.31.0)
 │   ├── card-facts.php         ★ Shop card: "Grows to 8"" and "Reef safe" on a fish's card (v1.31.0)
 │   ├── qt-record.php          ★ Fish page: real quarantine dates from the Clean Room's stored answer (v1.32.0)
@@ -208,6 +208,55 @@ Tests: `php tests/qt-record-test.php` (the allow-list and every date rule, every
 shape, the words, the sizes, the cart pill, the 1.31.0 panel byte for byte, the source: one call to
 Misc in one file, no new class outside the list, nothing new in the variations data or REST, and a
 second run with no Misc at all).
+
+### A short description no longer stands beside an empty half (v1.31.1 — inc/product-layout.php)
+Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`facts_beside()`,
+`beside_half()`), `assets/css/main.css` (section 4.8 "A short description with something beside
+it").
+
+A fish whose description is one paragraph of up to about five lines kept that paragraph whole in
+the left text column, and the whole right half beside it stayed empty (the 1.30.2 "still weak"
+case, seen on a live fish with Fun Facts and a short Dossier). The same happens, a little less,
+with two or three short paragraphs. Now, when the two text columns would come out very uneven,
+from 960px wide:
+
+- **The Fun Facts card sits beside the description** (`--facts-beside`): the description on the
+  left under About This Fish, the card on the right with its top level with the heading. The Fish
+  Dossier stays under them across the band, and a single care note runs across under both.
+  `facts_beside()` tries four arrangements (description : card = 1:2 or 2:3 with three facts to a
+  line, 2:3 or 1:1 with two facts to a line), guesses both heights from the number of characters
+  with sizes copied from the CSS, and takes the one that comes out most even, but only when that
+  leaves clearly less empty space than the stacked layout would. Two facts to a line keep the
+  fact lines wider (the live case: about 41 characters a line at 1440 instead of 24).
+- **With no card, the Dossier beside it in the other half** (`--beside-half`): when `beside()`
+  (the 1.30.2 thirds layout) says no and the same test says yes, the description takes one half
+  and the Dossier the other, its entries in one column, behind the 1.30.0 dividing line.
+- **The guess is made twice**, at the widest band and at 960px. Where the layout would come out
+  worse than the stacked one at 960px, it starts at 1025px instead (`--from-1025`) and the page
+  keeps exactly the stacked layout up to 1024px. That is the case for one paragraph of about 360
+  to 420 characters: up to 1024px it already fills both text columns.
+- A description that already fills both text columns (a paragraph of six lines or more, a list),
+  or that holds a picture, table, frame, quote or heading, stays stacked; so do two short
+  paragraphs that already sit one in each column.
+- Measured on the test site (tallest empty area beside text, px, at 1440 / 1280 / 1024, before →
+  after): the live case 180 / 180 / 236 → 72 / 72 / 72; five facts and no notes 180 / 180 / 208
+  → 16 / 16 / 8; a four-line paragraph 156 / 156 / 180 → 24 / 24 / 20; a two-line description
+  100 → 80 at all three. A six-line paragraph with three facts 208 / 208 / 76 → 48 / 48 / 76, and
+  the 1.30.2 page with a 399-character paragraph and two notes 184 / 184 / 28 → 52 / 52 / 28: both
+  unchanged up to 1024px. The 1.30.2 page with a medium description and three facts goes from 24 /
+  72 / 72 to 24 / 24 / 24. Every other 1.30.2 page measures as before, and no page measures worse
+  at any width from 360 to 1440.
+- The HTML order is unchanged (description, Fun Facts, care notes, Also Known As), and so is the
+  page below 960px: phones and tablets see exactly what they saw. No script, font or image; there
+  is nothing new to type. **Medication, food and every other product: unchanged.**
+- After installing, clear the page cache once so cached fish pages pick up the new stylesheet.
+
+Tests: `php tests/product-layout-test.php` (`facts_beside()` on the test site's fish — the five,
+four and six line paragraphs with three facts, five and seven facts, one and two facts, a
+two-line description, two short paragraphs, a description that fills both columns, lines typed
+with Enter, a long fact, the 360/361/421-character edges of `--from-1025` — `beside_half()`,
+inputs that fail when one rule is left out, the template asking at the right moment, every 4.8
+rule only from 960px, `--from-1025` putting back the stacked values, the sizes the guesses copy).
 
 ### Care notes by fish category, and two facts on the shop cards (v1.31.0)
 Files: `inc/care-notes.php`, `inc/card-facts.php`, `inc/admin-settings.php` (the table),
@@ -457,6 +506,35 @@ markup, the size limit, the plain fallback, the medication branch of the page),
 `php tests/product-layout-test.php` (28 / 29 characters, one short fact, the line under the
 name, pills and cells, every combination of filled and empty pieces, the order of the
 breadcrumb's categories, the fields the page reads).
+
+### A product that cannot be bought: one calm notice (v1.31.2)
+Files: `woocommerce/single-product.php` (the "cannot be bought" branch of the buy box),
+`assets/css/main.css` (`.fh-purchase__unavailable`).
+
+A product WooCommerce will not sell (no price, so not purchasable; this is not "sold out")
+showed, to the right of the photo, the quarantine box, then a tall empty gap, then
+"Currently unavailable — contact us" alone between two thin lines. Now the right side reads as
+one block:
+
+- The price slots ("Starting from" and the price) are not printed on such a page, so nothing
+  empty sits between the quarantine box and the notice.
+- The notice is a small grey status pill drawn like the stock badge ("NOT AVAILABLE RIGHT NOW",
+  grey dot as on a sold-out badge) and one line under it, a link to the contact page
+  (`/contacts/`): **Ask us about the next one** on a fish, **Ask us when it's back** on anything
+  else (a medication, a food), using the page's own "is this a fish" check. No lines above and
+  below it. No sign-up or notify-me form: nothing new is stored or read.
+- The facts beside the photo still end on the photo's bottom edge (1.30.0's design); on a phone
+  the block sits under the photo with the facts under it.
+- The same branch prints the notice on a fish, a medication and a food that cannot be bought:
+  all three get it (only the line under the pill differs, as above). A gift card and an Amazon medication print their own buttons and are not
+  touched; so are sold-out, in-stock and Coming Soon pages, which are printed byte for byte as
+  before.
+- Words 13.4:1 on the pill, link 8.2:1 on the page; the link shows the gold focus ring and
+  has 3px more tap area above and below it (24px tall on a phone) without moving the line.
+
+Tests: `php tests/unavailable-notice-test.php` (the notice printed from the template itself for a
+fish and for anything else, every word and the link escaped, no form, the price slots left out
+only there, the CSS, the contrast).
 
 ### Product and order screens — the theme's boxes only where they matter (v1.28.0)
 - **"Medication & food" tab** (was "FisHotel Medication"; inc/medication-store/product-meta.php)

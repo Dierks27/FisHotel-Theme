@@ -571,8 +571,10 @@ while ( have_posts() ) :
                 shift between simple/single-variation (empty) and multi-
                 variation (STARTING FROM / SELECTED) cases. CSS reserves the
                 min-height; the &nbsp; here keeps initial render exact. */ ?>
+<?php if ( ! $is_unavailable || $is_gift_card ) : /* A product that cannot be bought has no price to show: no empty slots above its notice (v1.31.2). Tags at the margin: every other page is printed byte for byte as before. */ ?>
         <div class="fh-purchase__from"><?php echo $eyebrow_initial !== '' ? esc_html( $eyebrow_initial ) : '&nbsp;'; ?></div>
         <div class="fh-purchase__price"><?php echo wp_kses_post( $price_initial ); ?></div>
+<?php endif; ?>
 
         <?php /* Variation selectors + Add to Cart form. Gift cards (any
                 product type, flagged by `_gift_card` meta) defer to the WC
@@ -584,10 +586,14 @@ while ( have_posts() ) :
         <?php if ( $is_gift_card ) : ?>
         <?php do_action( 'woocommerce_' . $product->get_type() . '_add_to_cart' ); ?>
         <?php elseif ( $is_unavailable ) : ?>
-        <p class="fh-purchase__unavailable">
-            <?php esc_html_e( 'Currently unavailable —', 'fishotel' ); ?>
-            <a href="<?php echo esc_url( home_url( '/contacts/' ) ); ?>"><?php esc_html_e( 'contact us', 'fishotel' ); ?></a>
-        </p>
+        <?php /* Cannot be bought (v1.31.2): a status pill like the stock
+                badge and one next step, a link to the contact page. "The
+                next one" fits a fish; a medication or a food gets a
+                neutral line ($is_fish is the page's own check, above). */ ?>
+        <div class="fh-purchase__unavailable">
+            <p class="fh-purchase__unavailable-badge"><span class="fh-purchase__unavailable-dot" aria-hidden="true"></span><?php esc_html_e( 'Not available right now', 'fishotel' ); ?></p>
+            <p class="fh-purchase__unavailable-next"><a href="<?php echo esc_url( home_url( '/contacts/' ) ); ?>"><?php if ( $is_fish ) { esc_html_e( 'Ask us about the next one', 'fishotel' ); } else { esc_html_e( "Ask us when it's back", 'fishotel' ); } ?></a></p>
+        </div>
         <?php elseif ( in_array( $product->get_type(), array( 'simple', 'variable' ), true ) ) : ?>
         <?php do_action('woocommerce_before_add_to_cart_form'); ?>
         <form class="fh-purchase__form variations_form cart"

@@ -1184,21 +1184,54 @@ h1, h2, h3, h4, h5 {
 
 .fh-purchase__hint[hidden] { display: none; }
 
-/* Not-purchasable PDP (no price etc.) — replaces badge + qty + button.
-   Body-text grey (v1.30.0): on a fish that cannot be bought this line is the
-   message of the whole right side; the muted grey was 2.5:1 on this
-   background. */
+/* Not-purchasable PDP (no price etc.) — replaces the price, badge, qty and
+   button (v1.31.2). A status pill drawn like the stock badge, with the grey
+   dot of a sold-out one, and one line under it: a link to the contact page.
+   No rules above and below, no empty price slots over it: on a fish that
+   cannot be bought it sits right under the quarantine box. */
 .fh-purchase__unavailable {
-  font-size: 13px;
-  color: var(--fh-text-2);
-  padding: 14px 0;
-  border-top: 1px solid var(--fh-border);
-  border-bottom: 1px solid var(--fh-border);
   margin: 0 0 16px;
 }
-.fh-purchase__unavailable a {
+.fh-purchase__unavailable:last-child { margin-bottom: 0; }   /* nothing under it in the buy box: the gap to what follows is the page's own */
+.fh-purchase__unavailable-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fh-bg-dk);
+  border: 1px solid var(--fh-border);
+  border-left: 3px solid var(--fh-text-3);
+  padding: 7px 14px;
+  margin: 0 0 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fh-text-1);
+  white-space: nowrap;
+}
+.fh-purchase__unavailable-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fh-text-3);
+  flex: 0 0 auto;
+}
+.fh-purchase__unavailable-next {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fh-text-2);
+}
+.fh-purchase__unavailable-next a {
   color: var(--fh-gold-lt);
   text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 3px 0;   /* a taller tap area on a phone (24px); inline, so the line does not move */
+}
+.fh-purchase__unavailable-next a:hover { color: var(--fh-gold-pale); }
+.fh-purchase__unavailable a:focus-visible {
+  outline: 2px solid var(--fh-gold);
+  outline-offset: 3px;
 }
 
 /* ─────────────────────────────────────────

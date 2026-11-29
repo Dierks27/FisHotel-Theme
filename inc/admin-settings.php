@@ -163,6 +163,9 @@ class FisHotel_Admin_Settings {
 			'fh_pantry_badge_subtitle'    => 'Sourced direct · Premium grade',
 			// Branding
 			'fh_tagline'                  => 'We quarantine. You reef.',
+			// Care notes by fish category (v1.31.0, inc/care-notes.php):
+			// [ category id => [ 'foods' => '…', 'habitat' => '…' ] ].
+			'fh_care_by_cat'              => [],
 			// Care Guide Defaults
 			'fh_default_foods'            => '',
 			'fh_default_habitat'          => '',
@@ -619,6 +622,20 @@ JS;
 		.fh-faq-stage label { display: block; font-weight: 600; font-size: 12px; color: #444; margin-bottom: 4px; }
 		.fh-faq-stage input[type=text] { width: 100%; }
 		.fh-faq-stage textarea { width: 100%; min-height: 90px; }
+		.fh-care-cats { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
+		.fh-care-cat { background: #fff; border: 1px solid #ddd; border-left: 3px solid #c9963a; padding: 12px 16px 14px; border-radius: 3px; }
+		.fh-care-cat { scroll-margin-top: 48px; }
+		.fh-care-cat:target { box-shadow: 0 0 0 2px #c9963a; }
+		.fh-care-cat h4 { margin: 0 0 10px; font-size: 14px; color: #1d2327; }
+		.fh-care-cat__parent { font-weight: 400; color: #646970; }
+		.fh-care-cat__count { margin-left: 6px; font-weight: 400; font-size: 12px; color: #646970; }
+		.fh-care-cat .fh-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+		.fh-care-cat .fh-row > div { min-width: 0; }
+		.fh-care-cat label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 12px; color: #444; }
+		.fh-care-cat textarea { width: 100%; min-height: 0; }
+		.fh-care-cats__save { margin: 12px 0 0; padding: 0; }
+		.fh-care-cats .fh-care-cat__use { margin: 4px 0 0; font-size: 12px; color: #646970; }
+		@media (max-width: 782px) { .fh-care-cat .fh-row { grid-template-columns: 1fr; } }
 		.fh-faq-repeater { max-width: 920px; }
 		.fh-faq-list { list-style: none; margin: 0; padding: 0; }
 		.fh-faq-row { background: #fff; border: 1px solid #ddd; border-left: 3px solid #c9963a; border-radius: 3px; padding: 12px 14px 14px; margin: 0 0 14px; }
@@ -797,12 +814,24 @@ JS;
 					'fh_pantry_badge_subtitle'   => [ 'label' => 'Pantry badge subtitle',   'type' => 'text', 'placeholder' => 'Sourced direct · Premium grade',     'description' => 'Shown beneath "FROM THE PANTRY" on food product pages.' ],
 				],
 			],
+			// Care notes by fish category (v1.31.0): one card per fish
+			// category, two boxes each. Drawn and cleaned by
+			// inc/care-notes.php — an emptied box must really clear, which
+			// the text / textarea cleaner below refuses to do.
+			'care_by_cat' => [
+				'page'        => 'fishotel-product',
+				'title'       => 'Care notes by fish category',
+				'description' => 'Type each note once per category. A fish whose own box is empty shows its category’s text; a fish with its own text always shows its own. Empty a box to remove that category’s text. Fish pages only.',
+				'fields'      => [
+					'fh_care_by_cat' => [ 'label' => 'Fish categories', 'type' => 'care_by_cat' ],
+				],
+			],
 			'care' => [
 				'page'   => 'fishotel-product',
 				'title'  => 'Care Guide Defaults',
 				'fields' => [
-					'fh_default_foods'   => [ 'label' => 'Default Foods & Feeding text',    'type' => 'textarea', 'description' => 'Shown on a fish whose own Foods & Feeding box is empty. Fish pages only.' ],
-					'fh_default_habitat' => [ 'label' => 'Default Habitat & Behavior text', 'type' => 'textarea', 'description' => 'Shown on a fish whose own Habitat & Behavior box is empty. Fish pages only.' ],
+					'fh_default_foods'   => [ 'label' => 'Default Foods & Feeding text',    'type' => 'textarea', 'description' => 'Shown on a fish that has no Foods & Feeding text of its own and none from its category. Fish pages only.' ],
+					'fh_default_habitat' => [ 'label' => 'Default Habitat & Behavior text', 'type' => 'textarea', 'description' => 'Shown on a fish that has no Habitat & Behavior text of its own and none from its category. Fish pages only.' ],
 				],
 			],
 			// Tool Links — which product the Medication Dosing Calculator and
@@ -1052,6 +1081,11 @@ JS;
 			];
 		}
 
+		// The table needs its own file to be drawn and cleaned.
+		if ( ! class_exists( 'FisHotel_Care_Notes' ) ) {
+			unset( $sections['care_by_cat'] );
+		}
+
 		return $sections;
 	}
 
@@ -1086,6 +1120,14 @@ JS;
 						'type'              => 'array',
 						'sanitize_callback' => [ __CLASS__, 'sanitize_stages' ],
 						'default'           => self::default_quarantine_stages(),
+					] );
+				} elseif ( $field['type'] === 'care_by_cat' ) {
+					// Its own cleaner: an emptied box clears that text, a
+					// row that was not on the form is left alone.
+					register_setting( $group, $key, [
+						'type'              => 'array',
+						'sanitize_callback' => [ 'FisHotel_Care_Notes', 'sanitize_table' ],
+						'default'           => [],
 					] );
 				} elseif ( $field['type'] === 'repeater_wysiwyg' ) {
 					register_setting( $group, $key, [
@@ -1414,6 +1456,8 @@ JS;
 				echo '</div>';
 			}
 			echo '</div>';
+		} elseif ( $type === 'care_by_cat' ) {
+			FisHotel_Care_Notes::render_table( $key );
 		} elseif ( $type === 'image' ) {
 			$attachment_id = (int) $value;
 			$preview_url   = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'medium' ) : '';
@@ -1638,7 +1682,7 @@ JS;
 		$cards = [
 			'fishotel-homepage'     => [ 'title' => 'Homepage',      'desc' => 'Available Now count and homepage testimonials.' ],
 			'fishotel-shop'         => [ 'title' => 'Shop Page',     'desc' => 'Display mode and which categories to hide.' ],
-			'fishotel-product'      => [ 'title' => 'Product Page',  'desc' => 'QT certificate, trust strip, care guide defaults, calculator/scheduler tool links.' ],
+			'fishotel-product'      => [ 'title' => 'Product Page',  'desc' => 'QT certificate, trust strip, care notes by fish category, care guide defaults, calculator/scheduler tool links.' ],
 			'fishotel-account'      => [ 'title' => 'My Account',    'desc' => 'Page subtitles, greeting, empty states, login/register copy.' ],
 			'fishotel-faq'          => [ 'title' => 'FAQ Page',      'desc' => 'Concierge intro, quarantine stages, FAQ items.' ],
 			'fishotel-about'        => [ 'title' => 'About Page',    'desc' => "Founder's Edition masthead, headline, byline, body." ],

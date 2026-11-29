@@ -30,6 +30,8 @@ fishotel-theme/
 │   ├── hotel-data.php         ★ Fish facts box + Staff notes box (product screen)
 │   ├── product-facts.php      ★ Facts typed in the description: product-page text (plain, and with formatting + Fun Facts card), copy, old-style test
 │   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2)
+│   ├── care-notes.php         ★ Care notes by fish category: own text → category → site default, the settings table (v1.31.0)
+│   ├── card-facts.php         ★ Shop card: "Grows to 8"" and "Reef safe" on a fish's card (v1.31.0)
 │   ├── fish-notes.php         One-time list of fish whose Notes the product page showed (v1.28.0)
 │   ├── admin-product-screen.php  Medication & food tab only on meds / foods
 │   ├── hotel-journal.php      ★ Quarantine journal entries (repeatable)
@@ -143,6 +145,112 @@ box saving only its own fields, no empty rows from the facts box or the Medicati
 `php tests/fish-notes-test.php` (the list, the wording, the certificate without a note),
 `node tests/admin-product.test.js` (what the Copy button fills, which handed-on facts were taken,
 the message).
+
+### Care notes by fish category, and two facts on the shop cards (v1.31.0)
+Files: `inc/care-notes.php`, `inc/card-facts.php`, `inc/admin-settings.php` (the table),
+`inc/hotel-data.php` (the line under the two care boxes), `woocommerce/single-product.php` (one
+rung in the care ladder), `template-parts/product/fish-card.php` (one call), `assets/css/main.css`
+(section 9, "FISH CARD").
+
+**Care notes by category.** The two care notes of the Fish Dossier — Foods & Feeding and Habitat
+& Behavior — can be typed once per fish category instead of once per fish: FisHotel Theme →
+Product Page → **Care notes by fish category** (directly above "Care Guide Defaults"). One card
+per category, two boxes each, and a Save Settings button of its own under the list (the same
+form as the button at the foot of the page).
+
+- **The ladder**, for each note separately: the fish's own text (product screen → "Fish facts"
+  box) → its category's text → the site-wide default → nothing. A fish with its own text always
+  shows its own. The page prints a category's text exactly as it prints a fish's own: nothing
+  says where it came from.
+- **Which category**, when a fish is in several: for each category the fish is ticked in, start
+  there and climb towards Quarantined Fish, stopping at the first category that has text for the
+  note — so a fish ticked only in "Bristletooth Tangs" still gets the "Tangs" text when
+  Bristletooth Tangs has none. A sub-category beats its parent. Between two unrelated categories
+  that both have text, **the older category wins** (the lower category id): that never changes
+  when fish are added or moved, so one fish's care text cannot change because of a different
+  fish. Quarantined Fish itself has no card: text for "every fish" is what the defaults are for.
+- **Which categories are listed**: every category under Quarantined Fish at any depth, and any
+  other category at least one fish is ticked in. Never Quarantined Fish itself, Uncategorized,
+  the Medications tree or the food categories. A to Z; a sub-category sits under its parent and
+  reads "Tangs › Bristletooth Tangs". The count beside the name is the fish ticked in the
+  category or in one under it (a product that is not in Quarantined Fish is not a fish).
+- **Emptying a box and saving removes that text.** (The other text fields of the theme's
+  settings screens refuse to save "empty" over "filled", so a broken form cannot wipe the site's
+  copy; this table has its own cleaner, `FisHotel_Care_Notes::clean_table()`.) A category with
+  both boxes empty stores nothing; a category that was deleted loses its row at the next save; a
+  row that was not on the form at all is left as it is. **When the category list cannot be read
+  during a save** (WooCommerce switched off, a database error), the table is kept exactly as
+  stored: a save of this screen never wipes what was typed.
+- Typing in the list and leaving the screen without saving asks first (the browser's own "Leave
+  site?" question). The Save Settings button under the list comes back to the list after the
+  save instead of the top of the screen. A `<` typed in a box shows as `<` again after the save.
+- **The fish's edit screen says which text the page shows**, under each of the two care boxes:
+  "Empty = this fish shows the Tangs text:", the first 150 characters of that text, and "Change
+  it for all Tangs (opens in a new tab), or type here for this fish only." With its own text:
+  "This fish shows its own text. Clear the box to show the Tangs text instead." With two
+  unrelated categories it also says which one is used and why ("Also in Bristletooth Tangs,
+  which has text too. Nano Fish is used because it was made first."); two categories with the
+  same name are told apart by their parent ("Angelfish › Dwarf"). The hint and the page use one
+  rule for the fish's own box (`FisHotel_Care_Notes::own_counts()`): a box holding only spaces or
+  only "0" is printed by no page, so the category text is shown in its place. A fish whose categories have no
+  text, and every product that is not a fish, keep the line they had ("Empty = the site's
+  default text …"). On a phone the "Fish facts" box is now one column.
+- **Not said twice**: when a fish's own box is empty and its description still has a typed
+  "Foods & Feeding: …" line, the category's text is not added for that note (the typed line is
+  the fish's own word; the site default behaves as before). The edit screen says so, and says
+  that deleting that line from the description shows the category's text.
+- **Fish only.** A product that is not ticked in Quarantined Fish never gets category or default
+  text — also when it is ticked in "Tangs". Medication and food pages keep every v1.29.0 /
+  v1.30.0 rule: `FisHotel_Product_Layout::care_notes()` is unchanged and prints no care note on
+  a medication page.
+- **Stored** in one new option, `fh_care_by_cat` (`[ category id => [ 'foods' => '…', 'habitat'
+  => '…' ] ]`, plain text, keyed by id so a renamed category keeps its text). Nothing that was
+  typed before is moved, copied or changed, and until a category box is filled the option does
+  not exist and every page is what it was before v1.31.0. A category's text is Dossier text
+  like a fish's own, so it counts when the fish page band evens itself out (v1.30.2).
+- Saving the table clears the page cache once (Breeze, when it is there), and only when what is
+  stored really changed. Other plugins can ask `FisHotel_Care_Notes::for_product( $product_id )`
+  for both notes and where each comes from (`own`, `category`, `site`, `none`).
+
+**Two facts on the shop cards.** A fish's card on the shop, category and tag grids, Load More,
+the home page row and search gets one quiet line under the Latin name:
+`Grows to 8"  ● Reef safe`.
+
+- Read from the fish's own **Max Length** and **Reef Safe** fields; nothing new to type and
+  nothing stored. `● Reef safe` (green dot), `● Reef safe with caution` (amber dot),
+  `○ Not reef safe` (amber ring). Only one of the two filled: only that one. Neither: no line at
+  all — no dash, no "unknown", no empty row.
+- **Max Length is free text**, so the card reads it carefully (`FisHotel_Card_Facts::size()`):
+  the part before a bracket ("8 inches (20 cm)" → `8"`), without a leading "up to", "max",
+  "about", "approx." or "~", and every way of writing inches (inches, inch, in, in., ″, ”, '',
+  ’’) becomes `"`; a ½, ¼ or ¾ is part of the number (`5½"`). **A size is printed only when the typed text has a unit** (`"`, cm or mm after a
+  digit) and is at most 16 characters: a bare "8", "Large" or a sentence prints no size. The
+  product page still shows the text whole, and the edit screen says under Max Length: "Type a
+  unit, such as 8" or 8 inches, for the size to show on shop cards." A space before a typed `"`
+  is dropped (`8 "` → `8"`), and a script's or a style's text never reaches the card.
+- A fish whose facts are still typed in its description shows no line until "Copy them into
+  these fields" is used (product screen → "Fish facts" box).
+- **Fish cards only.** Medication, food, gift card, sticker, invoice and dry-goods cards get no
+  new markup — whatever their fields hold. Coming Soon and sold-out fish get the line (it is
+  about the species). Not on the "More Available Now" row of a product page, and not on the
+  Build-a-Tank tool's own cards.
+- **Rows stay level**: the price line is now pinned to the bottom edge of the tile, so every
+  card in a row has its price rule on the same line whatever is above it. This makes every shop
+  card a little taller on a row that holds a facts line, non-fish cards and the "More Available
+  Now" row included (nothing is printed on them; only the price sits lower). On a narrow card
+  the second fact drops to a second line; it is never cut off.
+- No new database query per card: the two fields come from the post-meta cache WordPress has
+  already filled for every product of the query. The whole card is still one link.
+- **Installing 1.31.0: clear the page cache (Breeze / Varnish) once after replacing the
+  theme**, so no cached shop page mixes old card markup with the new stylesheet.
+
+Tests: `php tests/care-notes-test.php` (the ladder and which category wins, fish only, the typed
+description line, the save — an emptied box, an empty row, a deleted category, a row that was
+not on the form, a category list that cannot be read — through the screen's real settings
+registration, the list of categories and its order, the table, every hint on the edit screen,
+the template's own care lines run against invented fish, escaping), `php tests/card-facts-test.php` (every way of typing a
+size and what is printed, the reef words, the line, not a fish, where it is printed, no new
+query).
 
 ### The fish page band evens itself out (v1.30.2 — inc/product-layout.php)
 Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`body()`, `beside()`,

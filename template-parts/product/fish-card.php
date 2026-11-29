@@ -73,7 +73,16 @@ $cs_release_ts = function_exists( 'fishotel_cs_release_ts' ) ? fishotel_cs_relea
         <div class="fh-fish-card__body">
             <div class="fh-fish-card__name"><?php the_title(); ?></div>
             <?php do_action( 'woocommerce_after_shop_loop_item_title' ); ?>
-            <div class="fh-fish-card__latin"><?php echo wp_kses_post( $product->get_short_description() ); ?></div>
+            <div class="fh-fish-card__latin"><?php echo wp_kses_post( $product->get_short_description() ); ?></div><?php
+            // "Grows to 8"  ● Reef safe" on a fish that has those facts (v1.31.0,
+            // inc/card-facts.php). No new query. The tag opens on the line
+            // above and a blank line follows it so that a card with no facts
+            // (every product that is not a fish) is byte for byte the 1.30.0 card.
+            if ( function_exists( 'fishotel_card_facts' ) ) {
+                echo fishotel_card_facts( $pid ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in FisHotel_Card_Facts::html().
+            }
+            ?>
+
             <div class="fh-fish-card__footer">
                 <?php if ( $cs_release_ts ) : ?>
                     <?php fishotel_cs_render_card_line( $pid ); ?>

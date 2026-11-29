@@ -874,6 +874,71 @@ h1, h2, h3, h4, h5 {
   color: var(--fh-text-3);
 }
 
+/* The facts line (v1.31.0): "Grows to 8"  ● Reef safe" under the Latin
+   name of a fish that has those facts (inc/card-facts.php). A card that
+   prints no line is the card it was before. */
+
+/* The price line sits on the bottom edge of the tile, so every card in a
+   row ends on the same line whatever is above it. Scoped to the shop
+   card: the Build-a-Tank tool has its own .fh-fish-card. */
+.fh-fish-card-wrap > .fh-fish-card {
+  display: flex;
+  flex-direction: column;
+}
+.fh-fish-card-wrap > .fh-fish-card > .fh-fish-card__image {
+  flex: 0 0 auto;
+}
+.fh-fish-card-wrap > .fh-fish-card > .fh-fish-card__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+.fh-fish-card-wrap > .fh-fish-card .fh-fish-card__footer {
+  margin-top: auto;
+}
+/* A Coming Soon card has "Arrives in ..." (11px) where the others have the
+   price (18px): same line height, so its rule is level too. */
+.fh-fish-card-wrap > .fh-fish-card .fh-fish-card__footer .fh-cs-arrival-line {
+  line-height: 2.7;
+}
+
+/* Under the Latin name, above the price rule. --fh-text-2 on the tile is
+   5.0:1, on the hovered tile 4.5:1. */
+.fh-fish-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: -4px 0 12px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.2px;
+  color: var(--fh-text-2);
+}
+.fh-fish-card__fact {
+  white-space: nowrap;
+}
+
+/* Reef safe: the words say it; the dot lets an eye run down the grid.
+   Green = yes, amber = with caution, amber ring = no. */
+.fh-fish-card__fact--reef::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--fh-green);
+  vertical-align: 1px;
+}
+.fh-fish-card__fact--reef-caution::before {
+  background: var(--fh-amber);
+}
+.fh-fish-card__fact--reef-no::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fh-amber);
+}
+
 /* ─────────────────────────────────────────
    10. SINGLE PRODUCT
 ───────────────────────────────────────── */

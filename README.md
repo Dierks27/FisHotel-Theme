@@ -32,6 +32,7 @@ fishotel-theme/
 │   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2, v1.31.1)
 │   ├── care-notes.php         ★ Care notes by fish category: own text → category → site default, the settings table (v1.31.0)
 │   ├── card-facts.php         ★ Shop card: "Grows to 8"" and "Reef safe" on a fish's card (v1.31.0)
+│   ├── qt-record.php          ★ Fish page: real quarantine dates from the Clean Room's stored answer (v1.32.0)
 │   ├── fish-notes.php         One-time list of fish whose Notes the product page showed (v1.28.0)
 │   ├── admin-product-screen.php  Medication & food tab only on meds / foods
 │   ├── hotel-journal.php      ★ Quarantine journal entries (repeatable)
@@ -145,6 +146,68 @@ box saving only its own fields, no empty rows from the facts box or the Medicati
 `php tests/fish-notes-test.php` (the list, the wording, the certificate without a note),
 `node tests/admin-product.test.js` (what the Copy button fills, which handed-on facts were taken,
 the message).
+
+### Real quarantine dates on fish pages (v1.32.0 — inc/qt-record.php)
+Files: `inc/qt-record.php` (new), `woocommerce/single-product.php` (the green box and the Coming
+Soon panel ask it), `inc/coming-soon.php` (the panel's observation words), `woocommerce/cart/cart.php`
+and `woocommerce/checkout/review-order.php` (the "QT Complete" pill), `assets/css/woocommerce.css`
+("Real quarantine dates"), `assets/js/main.js` (the box follows the picked size; the countdown's
+one reload), `inc/admin-settings.php` (one sentence under Protocol line 2).
+
+**Needs FisHotel Misc 0.46.24 or later, with "Show real quarantine dates on fish pages" ticked**
+(Clean Room → Settings; off after the update). Misc works out, in wp-admin and cron, a small stored
+answer per fish: a state word and at most four stored days. The theme reads it with one call,
+`fishotel_cleanroom_public_facts()`, and copies only those keys (`FisHotel_QT_Record::clean()`).
+With Misc missing, older or switched off, every page is exactly what 1.31.0 printed.
+
+What a fish page prints:
+
+- **Released** (every group the shop could send moved into observation after its check-in day,
+  stayed in clean water, and its sale date has passed, at least 28 days after check-in): the green
+  box reads `Quarantine Complete` / `Checked in 10-30-26` / `Released 11-27-26`. "Released" is the
+  sale date the shop stored, **never** the Clean Room's cleared date (that is the day observation
+  began). Several groups: `Checked in on different days` and/or `All released by 11-27-26` (the
+  latest), never two dates on one line.
+- **Can be bought but not released yet** (a group still in a QT tank, or its sale date ahead): **no
+  green box at all**, and no "QT Complete" pill on that line in the cart and at checkout.
+- **Coming Soon, in its observation week** (every group in observation, released on the Coming Soon
+  day, within 14 days): the arrival panel reads `In Observation`, `Checked in 11-07-26`, a small
+  `Release date` over `Sat 12-05-26 · 9:00 AM CST`, the countdown, and `Notify Me at Release`. When
+  the Coming Soon day and the sale date differ, or anything else is not vouched for, the panel is
+  the 1.31.0 panel. Shop cards keep "Arriving Soon".
+- **Anything the record cannot vouch for** (no record, a sale date short of 28 days, check-in not
+  known, stock above the fish in the tanks, backorders on, sold out, cannot be bought): the 1.31.0
+  box with the two Protocol lines, byte for byte (`fishotel_render_purchase_badge()` is unchanged).
+- **A fish with sizes**: before a size is picked, one box true for every size on sale (`All sizes`,
+  or `Every size released by …` / `Pick a size to see its dates`, or the 1.31.0 box, or no box when a
+  size on sale is not released). Picking a size shows that size's own dates (`Size 2–3"` beside the
+  title) in the same place; nothing below moves. With scripts off the page is the "before a pick"
+  page. `?attribute_pa_size=…` opens on that size's box.
+
+Nothing is printed but the words above, stored days (MM-DD-YY through `inc/us-dates.php`) and the
+panel's own release moment: no tank, count, supplier, note, group or reason, and nothing is added to
+the variations data, REST or any attribute. Medication, food, gift card and other pages are not
+touched.
+
+**The countdown** (every Coming Soon panel): at the release moment it shows 0 / 0 / 0 and waits; it
+reloads the page at most twice in that tab — within a minute of the moment (at the first tick of the
+countdown 20 seconds or more after it: a page the cache does not hold, or has already cleared, comes
+back as the buy page) and six minutes after it (Misc clears the
+page at the moment + 1 s, and a cron hit comes within five minutes) — and never again: a cached panel
+no longer reloads in a loop. A page first opened more than six minutes after the moment reloads once.
+A browser that blocks site storage does not reload at all.
+
+**Theme settings → QT Certificate**: the hint now sits under Protocol line 1 and covers both lines
+("These two lines show when the Clean Room has no released dates for the fish.").
+
+- **Installing 1.32.0: clear the page cache (Breeze / Varnish) once after replacing the theme.**
+- Leave the switch off until the cache check in the Misc README has been done on the real host
+  (a changed answer refreshes the page; a Coming Soon page passes its moment by itself).
+
+Tests: `php tests/qt-record-test.php` (the allow-list and every date rule, every box and panel
+shape, the words, the sizes, the cart pill, the 1.31.0 panel byte for byte, the source: one call to
+Misc in one file, no new class outside the list, nothing new in the variations data or REST, and a
+second run with no Misc at all).
 
 ### A short description no longer stands beside an empty half (v1.31.1 — inc/product-layout.php)
 Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`facts_beside()`,

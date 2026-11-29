@@ -456,7 +456,18 @@ while ( have_posts() ) :
             // live purchase UI. We deliberately skip the summary
             // lifecycle hooks here so the plugin's own price /
             // availability output can't leak above the panel.
-            fishotel_cs_render_arrival_panel( $product, $cs_release_ts );
+            // A fish in its observation week gets the panel's observation
+            // words (v1.32.0, inc/qt-record.php): only when the Clean Room's
+            // stored answer vouches for it; otherwise null and the call below
+            // is the 1.31.0 one.
+            $pdp_qt_obs = ( $is_fish && class_exists( 'FisHotel_QT_Record' ) )
+                ? FisHotel_QT_Record::panel( $product_id, $cs_release_ts )
+                : null;
+            if ( $pdp_qt_obs ) {
+                fishotel_cs_render_arrival_panel( $product, $cs_release_ts, $pdp_qt_obs );
+            } else {
+                fishotel_cs_render_arrival_panel( $product, $cs_release_ts );
+            }
         } elseif ( $is_amazon_med ) {
             // Amazon-mode medication — render the outbound CTA panel.
             // We still fire `before_single_product_summary` so the
@@ -491,7 +502,18 @@ while ( have_posts() ) :
                 "FROM THE PANTRY". Gift cards / merch render nothing. Same
                 fh-qt-cert markup for all three so they share styling. */ ?>
         <?php
-        if ( function_exists( 'fishotel_render_purchase_badge' ) ) {
+        // A fish that can be bought (v1.32.0, inc/qt-record.php): the
+        // Clean Room's stored answer may give the box its real dates
+        // ("Checked in … / Released …"), or no box at all when the record
+        // says the fish is not released yet. Null — no answer, Misc missing,
+        // older or switched off, sold out, cannot be bought — keeps the
+        // 1.31.0 box below.
+        $pdp_qt_box = ( $is_fish && ! $is_gift_card && class_exists( 'FisHotel_QT_Record' ) )
+            ? FisHotel_QT_Record::render( $product, $variations_data, $is_unavailable )
+            : null;
+        if ( null !== $pdp_qt_box ) {
+            echo $pdp_qt_box; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where built; '' prints no box
+        } elseif ( function_exists( 'fishotel_render_purchase_badge' ) ) {
             // Staff Notes are never passed: they are private (v1.28.0).
             // Region is not passed either (v1.30.0): it is in the facts
             // under the photo, so the certificate does not say it again.

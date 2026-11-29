@@ -87,11 +87,33 @@ function fishotel_cs_render_card_line( $product_id ) {
  * border accent. Notify button routes to /newsletter/ so all arrival
  * sign-ups funnel into the single newsletter list.
  *
+ * A fish in its observation week (v1.32.0): single-product.php passes
+ * $obs from FisHotel_QT_Record::panel() (inc/qt-record.php) when the Clean
+ * Room's stored answer says every group is in observation and released at
+ * this very moment. The panel then reads "In Observation", the check-in
+ * line, a small "Release date" label over the same moment written
+ * "Sat 12-05-26 · 9:00 AM CST", and "Notify Me at Release". Without $obs
+ * (every other product, every other answer) it prints exactly as 1.31.0.
+ *
  * @param WC_Product $product
  * @param int        $release_ts
+ * @param array|null $obs        [ 'checkin_line' => HTML built by FisHotel_QT_Record ], or null.
  */
-function fishotel_cs_render_arrival_panel( $product, $release_ts ) {
+function fishotel_cs_render_arrival_panel( $product, $release_ts, $obs = null ) {
 	$date_line = wp_date( 'l, F j · g:i A T', $release_ts );
+
+	$obs_date = '';
+	$obs_line = '';
+	if ( is_array( $obs ) && isset( $obs['checkin_line'] ) && is_string( $obs['checkin_line'] ) && class_exists( 'FisHotel_Theme_US_Dates' ) ) {
+		// The same moment, once: the weekday, the day as the US-date helper
+		// writes it, and the time in the zone the 1.31.0 line uses.
+		$obs_date = '<span class="fh-arrival-panel__k">Release date</span> <time datetime="' . esc_attr( gmdate( 'c', (int) $release_ts ) ) . '">'
+			. esc_html( wp_date( 'D', $release_ts ) . ' ' . FisHotel_Theme_US_Dates::show( wp_date( 'Y-m-d', $release_ts ) ) . ' · ' . wp_date( 'g:i A T', $release_ts ) )
+			. '</time>';
+		$obs_line = wp_kses( $obs['checkin_line'], [ 'span' => [ 'class' => true ], 'time' => [ 'datetime' => true ] ] );
+	} else {
+		$obs = null;
+	}
 
 	$now = current_time( 'timestamp', true );
 	$diff = max( 0, $release_ts - $now );
@@ -114,8 +136,11 @@ function fishotel_cs_render_arrival_panel( $product, $release_ts ) {
 	$notify_url = home_url( '/newsletter/' );
 	?>
 	<div class="fh-arrival-panel" data-fh-countdown="<?php echo esc_attr( $release_ts ); ?>">
-		<div class="fh-arrival-panel__eyebrow">Arriving Soon</div>
-		<div class="fh-arrival-panel__date"><?php echo esc_html( $date_line ); ?></div>
+		<div class="fh-arrival-panel__eyebrow"><?php echo $obs ? 'In Observation' : 'Arriving Soon'; ?></div>
+<?php if ( $obs ) : ?>
+		<div class="fh-arrival-panel__record"><?php echo $obs_line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_kses above ?></div>
+<?php endif; ?>
+		<div class="fh-arrival-panel__date"><?php echo $obs ? $obs_date : esc_html( $date_line ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where built ?></div>
 		<div class="fh-arrival-panel__countdown">
 			<span class="fh-arrival-panel__seg"><span data-d><?php echo (int) $days; ?></span> Days</span>
 			<span class="fh-arrival-panel__bullet" aria-hidden="true">·</span>
@@ -134,7 +159,7 @@ function fishotel_cs_render_arrival_panel( $product, $release_ts ) {
 		</div>
 		<?php endif; ?>
 		<a href="<?php echo esc_url( $notify_url ); ?>" class="fh-btn fh-btn--ghost fh-btn--full fh-arrival-panel__btn">
-			<?php esc_html_e( 'Notify Me on Arrival', 'fishotel' ); ?>
+			<?php if ( $obs ) { esc_html_e( 'Notify Me at Release', 'fishotel' ); } else { esc_html_e( 'Notify Me on Arrival', 'fishotel' ); } ?>
 		</a>
 	</div>
 	<?php

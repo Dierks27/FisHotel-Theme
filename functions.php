@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FISHOTEL_THEME_VERSION', '1.31.2' );
+define( 'FISHOTEL_THEME_VERSION', '1.32.0' );
 define( 'FISHOTEL_THEME_DIR', get_template_directory() );
 define( 'FISHOTEL_THEME_URI', get_template_directory_uri() );
 
@@ -290,6 +290,7 @@ $includes = [
 	'/inc/placeholder-library.php', // Product image placeholder library
 	'/inc/cart-presets.php',     // Category-aware cart copy presets
 	'/inc/coming-soon.php',      // Coming Soon (Arriving Soon) UI helpers
+	'/inc/qt-record.php',        // Real quarantine dates on a fish page, from the Clean Room's stored answer (v1.32.0)
 	'/inc/contact-form.php',     // Native /contacts/ form handler
 	'/inc/compatibility-guide-bootstrap.php',    // /compatibility-guide/ template assignment
 	'/inc/compatibility-guide-data.php',         // JSON loaders + volume modifier helpers

@@ -927,9 +927,10 @@
     // release passes the panel reloads to fall through to the live
     // purchase UI on next render.
     // At the release moment the panel shows 0 / 0 / 0 and WAITS (v1.32.0).
-    // It reloads at most twice per moment per browser tab: 20 seconds after
-    // the moment (a page the cache does not hold, or one already cleared,
-    // comes back as the buy page), and six minutes after it (the shop clears
+    // It reloads at most twice per moment per browser tab: at the first tick
+    // (every 30 s) 20 seconds or more after the moment (a page the cache does
+    // not hold, or one already cleared, comes back as the buy page), and six
+    // minutes after it (the shop clears
     // the page at the moment + 1 s, and a cron hit comes within 5 minutes).
     // A page opened later than six minutes after the moment reloads once. A
     // page that comes back still showing the panel (an old cached copy)

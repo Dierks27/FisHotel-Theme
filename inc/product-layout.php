@@ -1,6 +1,6 @@
 <?php
 /**
- * Product page layout decisions (v1.30.0; the fish band v1.30.2) — which
+ * Product page layout decisions (v1.30.0; the fish band v1.30.2, v1.31.1) — which
  * fact goes where, and what is printed when a field is empty.
  *
  * The product page (woocommerce/single-product.php) shows, under the photo
@@ -22,6 +22,9 @@
  *                 or beside the photo when there is no buy form)
  *   body()        which columns and headings the band below prints
  *   beside()      on a fish page, the Dossier beside a short description?
+ *   facts_beside() on a fish page, the Fun Facts card beside a description
+ *                 that would leave a text column empty, and in which split
+ *                 (beside_half(): the same for the Dossier, with no card)
  *   runs()        on a fish page, the one long entry far taller than the
  *                 others, which may go on into the next column (lone_runs():
  *                 the same for a lone entry; mark_runs(): the paragraphs
@@ -120,6 +123,73 @@ class FisHotel_Product_Layout {
 	 * it would stand beside a tall empty column.
 	 */
 	const RUN_SHARE = 2;
+
+	/*
+	 * ── A short description with something beside it (v1.31.1) ──────────
+	 * A description of one block (a paragraph of up to about five lines,
+	 * kept whole) fills one text column of the stacked layout and leaves the
+	 * other empty beside it. Then, from 960px wide:
+	 *  - facts_beside(): the Fun Facts card sits beside the description, its
+	 *    facts side by side in it. Three splits are tried (description :
+	 *    card = 1:2, 2:3, 1:1) and the one whose two columns come out closest
+	 *    in height is taken;
+	 *  - beside_half(): with no card, when beside() says no, the Fish Dossier
+	 *    sits beside the description in the other half, its entries in one
+	 *    column.
+	 * Only when that leaves clearly less empty height than the stacked
+	 * layout would (BESIDE_GAIN). The heights are a guess from the number of
+	 * characters, with the band's sizes at 1280px and up copied from
+	 * assets/css/main.css ("A fish page", 4.8): change one there, re-check
+	 * the facts_beside() and beside_half() tests.
+	 */
+
+	/** The band's content width at 1280px and up (.fh-pdp-body__inner: 1184 to 1204). */
+	const BAND = 1200;
+
+	/** Between the two columns of a beside layout (.fh-pdp-body--beside and --facts-beside: column-gap). */
+	const GRID_GAP = 56;
+
+	/** Between the two text columns of the stacked layout (.fh-story__flow column-gap). */
+	const TEXT_GAP = 64;
+
+	/** Width of one character of 15px text (Montserrat), word wrapping included: the description. */
+	const CHAR_15 = 7.9;
+
+	/** The same for 14px text: a fact's text, an entry's text. */
+	const CHAR_14 = 7.4;
+
+	/** The same for a fact's lead (.fh-funfacts__lead, 15px Roboto Slab bold). */
+	const CHAR_LEAD = 8.6;
+
+	/** The card's sides: left border 3 + right border 1 + padding 26 on each side. */
+	const CARD_SIDES = 56;
+
+	/** The card above its facts: padding 22 + title 19px × 1.3 + 14 under it. */
+	const CARD_TOP = 61;
+
+	/** The card under its facts: padding 6 + the borders. */
+	const CARD_FOOT = 8;
+
+	/** Right of each fact (.fh-pdp-body--flow .fh-funfacts__item padding-right). */
+	const FACT_PAD = 36;
+
+	/** A line of facts besides its text: padding 13 + 14, the line over it 1, 3 under the lead. */
+	const FACT_ROW = 31;
+
+	/** One line of a fact's lead: 15px × 1.4. */
+	const LEAD_LINE = 21;
+
+	/** One line of a fact's text: 14px × 1.65. */
+	const FACT_LINE = 23.1;
+
+	/** Left of the Dossier beside the description: padding 48 + the dividing line 1. */
+	const DOSSIER_SIDE = 49;
+
+	/** The widest an entry's text runs (.fh-dossier__text max-width 39em at 14px). */
+	const ENTRY_MAX = 546;
+
+	/** A beside layout is taken only when it leaves at least this much less empty height (px) than the stacked one. */
+	const BESIDE_GAIN = 24;
 
 	/** Tags stripped, entities decoded, spaces tidied, trimmed. */
 	public static function plain( $html ) {
@@ -568,6 +638,182 @@ class FisHotel_Product_Layout {
 		}
 		$prose = self::prose_height( $desc_html );
 		return null !== $prose && self::entry_height( $entry_text ) >= self::RUN_SHARE * $prose;
+	}
+
+	/** Lines a plain text of $n characters takes in a column $px wide, at $char px a character. */
+	private static function lines_in( $n, $px, $char ) {
+		return max( 1, (int) ceil( $n * $char / max( 1, $px ) ) );
+	}
+
+	/**
+	 * The description's blocks (each <p> and <li>) as [ tag, height in px ]
+	 * in a column $px wide, or null when it holds something whose height
+	 * cannot be guessed from its characters (as prose_height()).
+	 */
+	private static function prose_blocks( $html, $px ) {
+		$html = (string) $html;
+		if ( preg_match( '~<(?:img|table|iframe|video|audio|embed|object|figure|blockquote|h[1-6]|pre|hr)\b~i', $html ) ) {
+			return null;
+		}
+		if ( ! preg_match_all( '~<(p|li)\b[^>]*>(.*?)</\1>~is', $html, $m, PREG_SET_ORDER ) ) {
+			return null;
+		}
+		$blocks = [];
+		foreach ( $m as $block ) {
+			$h = 0;
+			// A line typed with Enter (wpautop's <br>) starts a new line.
+			foreach ( preg_split( '~<br\s*/?>~i', $block[2] ) as $segment ) {
+				$h += self::lines_in( self::length( self::plain( $segment ) ), $px, self::CHAR_15 ) * self::PROSE_LINE;
+			}
+			$blocks[] = [ strtolower( $block[1] ), $h ];
+		}
+		return $blocks;
+	}
+
+	/** The description's height (px) in one column $px wide, or null (see prose_blocks()). */
+	private static function prose_px( $html, $px ) {
+		$blocks = self::prose_blocks( $html, $px );
+		if ( null === $blocks ) {
+			return null;
+		}
+		$h = 0;
+		foreach ( $blocks as $i => $block ) {
+			$h += $block[1];
+			if ( $i > 0 ) {
+				$h += ( 'li' === $block[0] && 'li' === $blocks[ $i - 1 ][0] ) ? self::LI_GAP : self::BLOCK_GAP;
+			}
+		}
+		return $h;
+	}
+
+	/**
+	 * How tall an empty area the description leaves beside itself in the
+	 * stacked layout (px, about): the difference between its two text
+	 * columns, plus the heading's height when one column is empty (the
+	 * heading sits alone over the other half of the band then).
+	 *
+	 * 0 when the description already fills both columns: a paragraph long
+	 * enough to go on into the next column (mark_runs()), or a list (it may
+	 * go on between its items). null when it cannot be guessed.
+	 */
+	private static function stacked_hole( $html ) {
+		$html = (string) $html;
+		if ( preg_match( '~<(?:ul|ol)\b~i', $html ) || false !== strpos( self::mark_runs( $html ), 'class="fh-story__run"' ) ) {
+			return 0;
+		}
+		$blocks = self::prose_blocks( $html, ( self::BAND - self::TEXT_GAP ) / 2 );
+		if ( null === $blocks ) {
+			return null;
+		}
+		$heights = array_column( $blocks, 1 );
+		$n       = count( $heights );
+		if ( 1 === $n ) {
+			return self::HEAD + $heights[0];
+		}
+		// Blocks whole and in order, split where the taller column is shortest.
+		$best = null;
+		for ( $k = 1; $k < $n; $k++ ) {
+			$left  = array_sum( array_slice( $heights, 0, $k ) ) + self::BLOCK_GAP * ( $k - 1 );
+			$right = array_sum( array_slice( $heights, $k ) ) + self::BLOCK_GAP * ( $n - $k - 1 );
+			if ( null === $best || max( $left, $right ) < max( $best ) ) {
+				$best = [ $left, $right ];
+			}
+		}
+		return max( $best ) - min( $best );
+	}
+
+	/**
+	 * The Fun Facts card's height (px) in a column $px wide, its facts
+	 * $per_row to a line (exactly four go two and two; a short last line
+	 * stretches across the card).
+	 *
+	 * @param array[] $facts Each [ 'lead' => string, 'html' => string ] (rich()'s fun_facts).
+	 */
+	private static function card_px( array $facts, $px, $per_row ) {
+		$facts = array_values( $facts );
+		if ( 4 === count( $facts ) ) {
+			$per_row = 2;
+		}
+		$inner = $px - self::CARD_SIDES;
+		$h     = self::CARD_TOP + self::CARD_FOOT;
+		foreach ( array_chunk( $facts, $per_row ) as $row ) {
+			$w    = $inner / count( $row ) - self::FACT_PAD;
+			$tall = 0;
+			foreach ( $row as $fact ) {
+				$lead = self::length( self::plain( $fact['lead'] ?? '' ) );
+				$text = self::length( self::plain( $fact['html'] ?? '' ) );
+				$item = ( $lead > 0 ? self::lines_in( $lead, $w, self::CHAR_LEAD ) * self::LEAD_LINE : 0 )
+					+ ( $text > 0 ? self::lines_in( $text, $w, self::CHAR_14 ) * self::FACT_LINE : 0 );
+				$tall = max( $tall, $item );
+			}
+			$h += self::FACT_ROW + $tall;
+		}
+		return $h;
+	}
+
+	/**
+	 * Does the Fun Facts card sit beside the description, and in which
+	 * split? Each split is description : card, the card on the wider side;
+	 * its facts go three to a line (two at 1:1). The split whose two columns
+	 * come out closest in height is taken when that leaves at least
+	 * BESIDE_GAIN px less empty height than the stacked layout.
+	 *
+	 * @param string  $desc_html The description as the page prints it (rich() html).
+	 * @param array[] $facts     The Fun Facts as rich() gives them ([ 'lead', 'html' ]).
+	 * @return string '1-2', '2-3', '1-1', or '' (stacked).
+	 */
+	public static function facts_beside( $desc_html, array $facts ) {
+		if ( ! $facts ) {
+			return '';
+		}
+		$stacked = self::stacked_hole( $desc_html );
+		if ( null === $stacked || $stacked <= self::BESIDE_GAIN ) {
+			return '';
+		}
+		$best = '';
+		$gap  = null;
+		foreach ( [ '1-2' => [ 1, 2, 3 ], '2-3' => [ 2, 3, 3 ], '1-1' => [ 1, 1, 2 ] ] as $split => $s ) {
+			$desc_w = ( self::BAND - self::GRID_GAP ) * $s[0] / ( $s[0] + $s[1] );
+			$card_w = self::BAND - self::GRID_GAP - $desc_w;
+			$diff   = abs( self::HEAD + self::prose_px( $desc_html, $desc_w ) - self::card_px( $facts, $card_w, $s[2] ) );
+			if ( null === $gap || $diff < $gap ) {
+				$best = $split;
+				$gap  = $diff;
+			}
+		}
+		return $gap + self::BESIDE_GAIN <= $stacked ? $best : '';
+	}
+
+	/**
+	 * With no Fun Facts card, and when beside() says no: does the Fish
+	 * Dossier sit beside the description in the other half of the band, its
+	 * entries in one column? When the two come out closer in height than
+	 * the stacked layout leaves empty beside the description, by at least
+	 * BESIDE_GAIN px.
+	 *
+	 * @param string   $desc_html   The description as the page prints it (rich() html).
+	 * @param string[] $entry_texts Each entry's text as printed (escaped), in print order.
+	 */
+	public static function beside_half( $desc_html, array $entry_texts ) {
+		$entry_texts = array_values( $entry_texts );
+		$n           = count( $entry_texts );
+		if ( $n < 2 ) {
+			return false;
+		}
+		$stacked = self::stacked_hole( $desc_html );
+		if ( null === $stacked || $stacked <= self::BESIDE_GAIN ) {
+			return false;
+		}
+		$half  = ( self::BAND - self::GRID_GAP ) / 2;
+		$text  = min( $half - self::DOSSIER_SIDE, self::ENTRY_MAX );
+		$notes = self::HEAD + self::ENTRY_GAP * ( $n - 1 );
+		foreach ( $entry_texts as $entry ) {
+			$notes += self::LABEL;
+			foreach ( explode( "\n", (string) $entry ) as $segment ) {
+				$notes += self::lines_in( self::length( self::plain( $segment ) ), $text, self::CHAR_14 ) * self::NOTE_LINE;
+			}
+		}
+		return abs( self::HEAD + self::prose_px( $desc_html, $half ) - $notes ) + self::BESIDE_GAIN <= $stacked;
 	}
 
 	/**

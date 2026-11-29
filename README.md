@@ -29,7 +29,7 @@ fishotel-theme/
 │   ├── admin-settings.php     ★ FisHotel Theme admin pages (all editable copy + images)
 │   ├── hotel-data.php         ★ Fish facts box + Staff notes box (product screen)
 │   ├── product-facts.php      ★ Facts typed in the description: product-page text (plain, and with formatting + Fun Facts card), copy, old-style test
-│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2)
+│   ├── product-layout.php     ★ Product page: which fact goes where, what is printed when a field is empty (v1.30.0; fish band v1.30.2, v1.31.1)
 │   ├── care-notes.php         ★ Care notes by fish category: own text → category → site default, the settings table (v1.31.0)
 │   ├── card-facts.php         ★ Shop card: "Grows to 8"" and "Reef safe" on a fish's card (v1.31.0)
 │   ├── fish-notes.php         One-time list of fish whose Notes the product page showed (v1.28.0)
@@ -145,6 +145,45 @@ box saving only its own fields, no empty rows from the facts box or the Medicati
 `php tests/fish-notes-test.php` (the list, the wording, the certificate without a note),
 `node tests/admin-product.test.js` (what the Copy button fills, which handed-on facts were taken,
 the message).
+
+### A short description no longer stands beside an empty half (v1.31.1 — inc/product-layout.php)
+Files: `woocommerce/single-product.php`, `inc/product-layout.php` (`facts_beside()`,
+`beside_half()`), `assets/css/main.css` (section 4.8 "A short description with something beside
+it").
+
+A fish whose description is one paragraph of up to about five lines kept that paragraph whole in
+the left text column, and the whole right half beside it stayed empty (the 1.30.2 "still weak"
+case, seen on a live fish with Fun Facts and a short Dossier). Now, from 960px wide:
+
+- **The Fun Facts card sits beside a short description** (`--facts-beside`): the description on
+  the left under About This Fish, the card on the right with its top level with the heading, its
+  facts side by side in it (three to a line, two when it has half the band). The Fish Dossier stays
+  under them across the band, and a single care note runs across under both. `facts_beside()`
+  tries three splits (description : card = 1:2, 2:3, 1:1), guesses both heights from the number
+  of characters with sizes copied from the CSS, and takes the split that comes out most even, but
+  only when that leaves clearly less empty space than the stacked layout would. A description that
+  already fills both text columns (a paragraph of six lines or more, a list), or that holds a
+  picture, table, frame, quote or heading, stays stacked; so do two short paragraphs that already
+  sit one in each column.
+- **With no card, the Dossier beside it in the other half** (`--beside-half`): when `beside()`
+  (the 1.30.2 thirds layout) says no and the same test says yes, the description takes one half
+  and the Dossier the other, its entries in one column, behind the 1.30.0 dividing line.
+- Measured on the test site (largest empty area beside text, at 1440 / 1280 / 1024): the live case
+  went from 180 / 180 / 236px to 72 / 72 / 76px; five facts and no notes from 180 / 180 / 208 to
+  16 / 16 / 8; a two-line description from 100 to 80; a one-paragraph description with two notes
+  from 184 / 184 / 28 to 52 / 52 / 52. Every 1.30.2 page measures the same as before, except the
+  medium description with three facts (72px at 1280 and 1024 before, 24 now: its card now sits
+  beside it).
+- The HTML order is unchanged (description, Fun Facts, care notes, Also Known As), and so is the
+  page below 960px: phones and tablets see exactly what they saw. No script, font or image; there
+  is nothing new to type. **Medication, food and every other product: unchanged.**
+- After installing, clear the page cache once so cached fish pages pick up the new stylesheet.
+
+Tests: `php tests/product-layout-test.php` (`facts_beside()` on the test site's fish — the five,
+four and six line paragraphs with three facts, five and seven facts, one and two facts, a
+two-line description, two short paragraphs, a description that fills both columns, lines typed
+with Enter, a long fact — `beside_half()`, the template asking at the right moment, the CSS only
+from 960px and hung on the fish classes, the sizes the guesses copy).
 
 ### Care notes by fish category, and two facts on the shop cards (v1.31.0)
 Files: `inc/care-notes.php`, `inc/card-facts.php`, `inc/admin-settings.php` (the table),

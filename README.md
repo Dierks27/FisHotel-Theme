@@ -153,27 +153,36 @@ it").
 
 A fish whose description is one paragraph of up to about five lines kept that paragraph whole in
 the left text column, and the whole right half beside it stayed empty (the 1.30.2 "still weak"
-case, seen on a live fish with Fun Facts and a short Dossier). Now, from 960px wide:
+case, seen on a live fish with Fun Facts and a short Dossier). The same happens, a little less,
+with two or three short paragraphs. Now, when the two text columns would come out very uneven,
+from 960px wide:
 
-- **The Fun Facts card sits beside a short description** (`--facts-beside`): the description on
-  the left under About This Fish, the card on the right with its top level with the heading, its
-  facts side by side in it (three to a line, two when it has half the band). The Fish Dossier stays
-  under them across the band, and a single care note runs across under both. `facts_beside()`
-  tries three splits (description : card = 1:2, 2:3, 1:1), guesses both heights from the number
-  of characters with sizes copied from the CSS, and takes the split that comes out most even, but
-  only when that leaves clearly less empty space than the stacked layout would. A description that
-  already fills both text columns (a paragraph of six lines or more, a list), or that holds a
-  picture, table, frame, quote or heading, stays stacked; so do two short paragraphs that already
-  sit one in each column.
+- **The Fun Facts card sits beside the description** (`--facts-beside`): the description on the
+  left under About This Fish, the card on the right with its top level with the heading. The Fish
+  Dossier stays under them across the band, and a single care note runs across under both.
+  `facts_beside()` tries four arrangements (description : card = 1:2 or 2:3 with three facts to a
+  line, 2:3 or 1:1 with two facts to a line), guesses both heights from the number of characters
+  with sizes copied from the CSS, and takes the one that comes out most even, but only when that
+  leaves clearly less empty space than the stacked layout would. Two facts to a line keep the
+  fact lines wider (the live case: about 41 characters a line at 1440 instead of 24).
 - **With no card, the Dossier beside it in the other half** (`--beside-half`): when `beside()`
   (the 1.30.2 thirds layout) says no and the same test says yes, the description takes one half
   and the Dossier the other, its entries in one column, behind the 1.30.0 dividing line.
-- Measured on the test site (largest empty area beside text, at 1440 / 1280 / 1024): the live case
-  went from 180 / 180 / 236px to 72 / 72 / 76px; five facts and no notes from 180 / 180 / 208 to
-  16 / 16 / 8; a two-line description from 100 to 80; a one-paragraph description with two notes
-  from 184 / 184 / 28 to 52 / 52 / 52. Every 1.30.2 page measures the same as before, except the
-  medium description with three facts (72px at 1280 and 1024 before, 24 now: its card now sits
-  beside it).
+- **The guess is made twice**, at the widest band and at 960px. Where the layout would come out
+  worse than the stacked one at 960px, it starts at 1025px instead (`--from-1025`) and the page
+  keeps exactly the stacked layout up to 1024px. That is the case for one paragraph of about 360
+  to 420 characters: up to 1024px it already fills both text columns.
+- A description that already fills both text columns (a paragraph of six lines or more, a list),
+  or that holds a picture, table, frame, quote or heading, stays stacked; so do two short
+  paragraphs that already sit one in each column.
+- Measured on the test site (tallest empty area beside text, px, at 1440 / 1280 / 1024, before →
+  after): the live case 180 / 180 / 236 → 72 / 72 / 72; five facts and no notes 180 / 180 / 208
+  → 16 / 16 / 8; a four-line paragraph 156 / 156 / 180 → 24 / 24 / 20; a two-line description
+  100 → 80 at all three. A six-line paragraph with three facts 208 / 208 / 76 → 48 / 48 / 76, and
+  the 1.30.2 page with a 399-character paragraph and two notes 184 / 184 / 28 → 52 / 52 / 28: both
+  unchanged up to 1024px. The 1.30.2 page with a medium description and three facts goes from 24 /
+  72 / 72 to 24 / 24 / 24. Every other 1.30.2 page measures as before, and no page measures worse
+  at any width from 360 to 1440.
 - The HTML order is unchanged (description, Fun Facts, care notes, Also Known As), and so is the
   page below 960px: phones and tablets see exactly what they saw. No script, font or image; there
   is nothing new to type. **Medication, food and every other product: unchanged.**
@@ -182,8 +191,9 @@ case, seen on a live fish with Fun Facts and a short Dossier). Now, from 960px w
 Tests: `php tests/product-layout-test.php` (`facts_beside()` on the test site's fish — the five,
 four and six line paragraphs with three facts, five and seven facts, one and two facts, a
 two-line description, two short paragraphs, a description that fills both columns, lines typed
-with Enter, a long fact — `beside_half()`, the template asking at the right moment, the CSS only
-from 960px and hung on the fish classes, the sizes the guesses copy).
+with Enter, a long fact, the 360/361/421-character edges of `--from-1025` — `beside_half()`,
+inputs that fail when one rule is left out, the template asking at the right moment, every 4.8
+rule only from 960px, `--from-1025` putting back the stacked values, the sizes the guesses copy).
 
 ### Care notes by fish category, and two facts on the shop cards (v1.31.0)
 Files: `inc/care-notes.php`, `inc/card-facts.php`, `inc/admin-settings.php` (the table),

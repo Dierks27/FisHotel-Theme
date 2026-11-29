@@ -346,6 +346,9 @@ check( 'a line typed in the description is a line: six "Label: value" lines are 
 // expected splits are the ones that measured best in Chromium at 1440,
 // 1280 and 1024 (balance-short/BUILT.md). All texts invented.
 echo "facts_beside()\n";
+// The band's extra classes, as one string ('' = stacked).
+$fb = function ( $desc, array $facts ) use ( $L ) { return implode( ' ', $L::facts_beside( $desc, $facts ) ); };
+$bh = function ( $desc, array $entries ) use ( $L ) { return implode( ' ', $L::beside_half( $desc, $entries ) ); };
 $ff = function ( array $pairs ) use ( $e ) {
 	return array_map( function ( $p ) use ( $e ) { return [ 'lead' => $p[0], 'html' => $e( $p[1] ) ]; }, $pairs );
 };
@@ -375,45 +378,87 @@ $desc_h  = "<p>A small, round puffer with a harlequin pattern of cream and brown
 check( 'the texts are the test site\'s (358, 262, 419, 98 characters)',
 	[ 358, 262, 419, 98 ] === array_map( function ( $t ) use ( $L ) { return $L::length( $L::plain( $t ) ); }, [ $desc_j, $desc_j4, $desc_j6, $desc_m ] )
 );
-check( 'case J (one paragraph of five lines, 3 facts): the card beside it, 2:3', '2-3' === $L::facts_beside( $desc_j, $f3 ) );
-check( 'four lines and 3 facts: 2:3; six lines and 3 facts: 2:3', '2-3' === $L::facts_beside( $desc_j4, $f3 ) && '2-3' === $L::facts_beside( $desc_j6, $f3 ) );
-check( 'case K (five lines, 5 facts): 1:2, the card is taller', '1-2' === $L::facts_beside( $desc_j, $f5 ) );
-check( 'case M (two lines, 3 facts): 1:2', '1-2' === $L::facts_beside( $desc_m, $f3 ) );
-check( 'five lines and 1 or 2 facts: half and half, the card is short', '1-1' === $L::facts_beside( $desc_j, array_slice( $f3, 0, 1 ) ) && '1-1' === $L::facts_beside( $desc_j, array_slice( $f3, 0, 2 ) ) );
-check( 'five lines and 4 facts (two and two): 1:2; 7 facts: 1:2', '1-2' === $L::facts_beside( $desc_j, array_slice( $f5, 0, 4 ) ) && '1-2' === $L::facts_beside( $desc_j, $f7 ) );
-check( 'a five-line paragraph and a one-line one (the second column holds one line): half and half', '1-1' === $L::facts_beside( $desc_j . "\n<p>Ours are eating frozen mysis before they leave.</p>", $f3 ) );
-check( 'case L and case H (two short paragraphs, already in both columns): stacked', '' === $L::facts_beside( $desc_l, $f3 ) && '' === $L::facts_beside( $desc_h, $f7 ) );
-check( 'one line of description and 3 facts: stacked (the card would stand far taller)', '' === $L::facts_beside( '<p>A slim red-tailed dartfish for a calm tank.</p>', $f3 ) );
+check( 'case J (one paragraph of five lines, 3 facts): the card beside it, 2:3, two facts to a line (wider lines, as even)',
+	'facts-beside facts-2-3 facts-two' === $fb( $desc_j, $f3 )
+);
+check( 'four lines and 3 facts: 2:3, three to a line (two to a line would leave the card taller)', 'facts-beside facts-2-3' === $fb( $desc_j4, $f3 ) );
+check( 'case K (five lines, 5 facts): 1:2, the card is taller', 'facts-beside facts-1-2' === $fb( $desc_j, $f5 ) );
+check( 'case M (two lines, 3 facts): 1:2', 'facts-beside facts-1-2' === $fb( $desc_m, $f3 ) );
+check( 'five lines and 1 or 2 facts: half and half, the card is short',
+	'facts-beside facts-1-1 facts-two' === $fb( $desc_j, array_slice( $f3, 0, 1 ) ) && 'facts-beside facts-1-1 facts-two' === $fb( $desc_j, array_slice( $f3, 0, 2 ) )
+);
+check( 'five lines and 4 facts (two and two): 1:2; 7 facts: 1:2', 'facts-beside facts-1-2' === $fb( $desc_j, array_slice( $f5, 0, 4 ) ) && 'facts-beside facts-1-2' === $fb( $desc_j, $f7 ) );
+check( 'a five-line paragraph and a one-line one (the second column holds one line): 2:3, two to a line',
+	'facts-beside facts-2-3 facts-two' === $fb( $desc_j . "\n<p>Ours are eating frozen mysis before they leave.</p>", $f3 )
+);
+// From 1025px only: up to 1024px a paragraph of 360 to 419 characters
+// already fills both text columns (mark_runs() --tablet), and 1.31.0's
+// stacked layout measured better there (review: X13, J3, 419 characters).
+check( 'six lines and 3 facts (419 characters): 2:3, two to a line, only from 1025px', 'facts-beside facts-2-3 facts-two from-1025' === $fb( $desc_j6, $f3 ) );
+$rv_para = function ( $n ) { return '<p>' . substr( str_repeat( 'Abcde fghij ', 40 ), 0, $n ) . '</p>'; };
+check( 'from 1025px exactly when the paragraph is a --tablet run: 360 characters from 960px, 361 from 1025px, 421 stacked',
+	'facts-beside facts-2-3 facts-two' === $fb( $rv_para( 360 ), $f3 ) && false === strpos( $L::mark_runs( $rv_para( 360 ) ), 'fh-story__run--tablet' )
+	&& 'facts-beside facts-2-3 facts-two from-1025' === $fb( $rv_para( 361 ), $f3 ) && false !== strpos( $L::mark_runs( $rv_para( 361 ) ), 'fh-story__run--tablet' )
+	&& '' === $fb( $rv_para( 421 ), $f3 )
+);
+check( 'a card far taller than the text at 960px but not at 1280px: from 1025px (100 characters beside two facts of 160)',
+	'facts-beside facts-1-2 from-1025' === $fb( $rv_para( 100 ), array_fill( 0, 2, [ 'lead' => 'Lead Words', 'html' => substr( str_repeat( 'It hovers near a hollow and dives in. ', 10 ), 0, 160 ) ] ) )
+);
+check( 'case L and case H (two short paragraphs, already in both columns): stacked', '' === $fb( $desc_l, $f3 ) && '' === $fb( $desc_h, $f7 ) );
+check( 'one line of description and 3 facts: stacked (the card would stand far taller)', '' === $fb( '<p>A slim red-tailed dartfish for a calm tank.</p>', $f3 ) );
 check( 'a description that fills both columns (a paragraph of six lines or more, a list): stacked',
-	'' === $L::facts_beside( '<p>' . str_repeat( 'abcd ', 83 ) . 'abcde</p>', $f3 ) && '' === $L::facts_beside( $desc_m . '<ul><li>One</li><li>Two</li></ul>', $f3 )
+	'' === $fb( '<p>' . str_repeat( 'abcd ', 83 ) . 'abcde</p>', $f3 ) && '' === $fb( $desc_m . '<ul><li>One</li><li>Two</li></ul>', $f3 )
 );
 check( 'no card, or no description, or a description whose height cannot be guessed: stacked',
-	'' === $L::facts_beside( $desc_j, [] ) && '' === $L::facts_beside( '', $f3 ) && '' === $L::facts_beside( $desc_j . '<blockquote><p>Quoted.</p></blockquote>', $f3 ) && '' === $L::facts_beside( 'Just words.', $f3 )
+	'' === $fb( $desc_j, [] ) && '' === $fb( '', $f3 ) && '' === $fb( $desc_j . '<blockquote><p>Quoted.</p></blockquote>', $f3 ) && '' === $fb( 'Just words.', $f3 )
 );
 check( 'a line typed in the description is a line: six typed lines are not one short line',
-	'' === $L::facts_beside( "<p>Origin: Fiji<br>\nDiet: Carnivore<br>\nCare: Moderate<br>\nColour: Grey<br>\nGroup: Pair<br>\nSize: Small</p>", array_slice( $f3, 0, 1 ) )
-	&& '' !== $L::facts_beside( '<p>Origin: Fiji Diet: Carnivore Care: Moderate Colour: Grey Group: Pair Size: Small</p>', array_slice( $f3, 0, 1 ) )
+	'' === $fb( "<p>Origin: Fiji<br>\nDiet: Carnivore<br>\nCare: Moderate<br>\nColour: Grey<br>\nGroup: Pair<br>\nSize: Small</p>", array_slice( $f3, 0, 1 ) )
+	&& '' !== $fb( '<p>Origin: Fiji Diet: Carnivore Care: Moderate Colour: Grey Group: Pair Size: Small</p>', array_slice( $f3, 0, 1 ) )
 );
 check( 'a long fact makes the card taller: the description gets the narrower side',
-	'1-2' === $L::facts_beside( $desc_j, $ff( [ [ 'Long', str_repeat( 'It hovers over a shared hollow. ', 9 ) ], [ 'Head First', 'Dives in.' ], [ 'Pair Life', 'Twos.' ] ] ) )
+	'facts-beside facts-1-2' === $fb( $desc_j, $ff( [ [ 'Long', str_repeat( 'It hovers over a shared hollow. ', 9 ) ], [ 'Head First', 'Dives in.' ], [ 'Pair Life', 'Twos.' ] ] ) )
+);
+
+// Inputs that catch a rule being dropped (balance-short review): each one
+// gives another answer when that rule is missing.
+$rv_body = function ( $n, $lines ) {
+	$body = substr( str_repeat( 'Abcde fghij ', 60 ), 0, $n );
+	return $lines ? implode( '<br>', str_split( $body, (int) ceil( $n / $lines ) ) ) : $body;
+};
+$rv_fact = function ( $n ) { return [ 'lead' => 'Lead Words', 'html' => substr( str_repeat( 'It hovers near a hollow and dives in. ', 10 ), 0, $n ) ]; };
+check( 'typed lines count: 30 characters on two typed lines beside one fact of 40 is a card beside',
+	'facts-beside facts-1-2' === $fb( '<p>' . $rv_body( 30, 2 ) . '</p>', [ $rv_fact( 40 ) ] )
+);
+check( 'a list fills both columns: three typed lines and a one-item list stay stacked beside a fact of 80',
+	'' === $fb( '<p>' . $rv_body( 30, 3 ) . '</p><ul><li>One item here</li></ul>', [ $rv_fact( 80 ) ] )
+);
+check( 'exactly four facts go two and two: 100 characters beside four facts of 40 is a card beside',
+	'facts-beside facts-1-2 from-1025' === $fb( '<p>' . $rv_body( 100, 0 ) . '</p>', array_fill( 0, 4, $rv_fact( 40 ) ) )
 );
 
 // ── beside_half(): the Dossier beside a short description, half and half
 echo "beside_half()\n";
+check( 'the Dossier beside must clearly win (24px): three typed lines beside two notes of 150 stay stacked',
+	'' === $bh( '<p>' . $rv_body( 30, 3 ) . '</p>', array_fill( 0, 2, substr( str_repeat( 'Open sand with a few rocks. ', 20 ), 0, 150 ) ) )
+);
+check( 'each entry\'s label counts: 30 characters beside two notes of 60 stay stacked',
+	'' === $bh( '<p>' . $rv_body( 30, 0 ) . '</p>', array_fill( 0, 2, substr( str_repeat( 'Open sand with a few rocks. ', 20 ), 0, 60 ) ) )
+);
 $desc_x13 = '<p>' . str_repeat( 'A fast, bright wrasse that swims the whole length of the tank and settles in the rock at night. ', 4 ) . 'A fast, bright.</p>';
 check( 'one paragraph of about six lines beside case A\'s two notes (X13): beside() says no, half and half says yes',
-	399 === $L::length( $L::plain( $desc_x13 ) ) && false === $L::beside( $desc_x13, [ $foods_a, $hab_a ] ) && true === $L::beside_half( $desc_x13, [ $foods_a, $hab_a ] )
+	399 === $L::length( $L::plain( $desc_x13 ) ) && false === $L::beside( $desc_x13, [ $foods_a, $hab_a ] ) && 'beside beside-half from-1025' === $bh( $desc_x13, [ $foods_a, $hab_a ] )
 );
-check( 'case D (one sentence, two long notes): stacked', false === $L::beside_half( $desc_d, [ $long_f, $long_h ] ) );
+check( 'case D (one sentence, two long notes): stacked', '' === $bh( $desc_d, [ $long_f, $long_h ] ) );
 check( 'case A, B\'s text with A\'s notes (N2), a long note beside a short one (S1): stacked (both columns of text are used)',
-	false === $L::beside_half( $desc_a, [ $foods_a, $hab_a, $aka_a ] ) && false === $L::beside_half( $desc_b, [ $foods_a, $hab_a ] ) && false === $L::beside_half( $desc_b, [ $long_f, 'Sand and rubble. Needs a lid.' ] )
+	'' === $bh( $desc_a, [ $foods_a, $hab_a, $aka_a ] ) && '' === $bh( $desc_b, [ $foods_a, $hab_a ] ) && '' === $bh( $desc_b, [ $long_f, 'Sand and rubble. Needs a lid.' ] )
 );
 check( 'fewer than two entries, a description that cannot be guessed, or one that fills both columns: stacked',
-	false === $L::beside_half( $desc_x13, [ $foods_a ] ) && false === $L::beside_half( $desc_x13 . '<table><tr><td>x</td></tr></table>', [ $foods_a, $hab_a ] )
-	&& false === $L::beside_half( '<p>' . str_repeat( 'abcd ', 83 ) . 'abcde</p>', [ $foods_a, $hab_a ] ) && false === $L::beside_half( '', [ $foods_a, $hab_a ] )
+	'' === $bh( $desc_x13, [ $foods_a ] ) && '' === $bh( $desc_x13 . '<table><tr><td>x</td></tr></table>', [ $foods_a, $hab_a ] )
+	&& '' === $bh( '<p>' . str_repeat( 'abcd ', 83 ) . 'abcde</p>', [ $foods_a, $hab_a ] ) && '' === $bh( '', [ $foods_a, $hab_a ] )
 );
 check( 'a typed line in a note is a line: ten typed lines are ten lines',
-	false === $L::beside_half( $desc_x13, [ $ten, $ten ] ) && true === $L::beside_half( $desc_x13, [ str_replace( "\n", ' ', $ten ), $hab_a ] )
+	'' === $bh( $desc_x13, [ $ten, $ten ] ) && 'beside beside-half from-1025' === $bh( $desc_x13, [ str_replace( "\n", ' ', $ten ), $hab_a ] )
 );
 
 // ── runs(): one entry far taller than the rest may go on into the next column
@@ -572,16 +617,13 @@ check( 'the Dossier entry that runs on is the one runs() names, on a fish page o
 	false !== strpos( $pdp, "\$pdp_runs = \$pdp_body['flow'] ? FisHotel_Product_Layout::runs( array_column( \$pdp_entries, 1 ) ) : -1;" )
 	&& false !== strpos( $pdp, "<div class=\"fh-dossier__item<?php echo \$pdp_i === \$pdp_runs ? ' fh-dossier__item--runs' : ''; ?>\">" )
 );
-check( 'facts_beside(): asked on a fish page with a description and a card, not when beside() already chose; its split is the class',
+check( 'facts_beside() and beside_half(): asked on a fish page with a description, not when beside() already chose; their classes go on the band',
 	false !== strpos( $pdp, "if ( \$pdp_body['flow'] && \$pdp_body['prose'] && \$pdp_desc_html !== '' && false === strpos( \$pdp_body['band_class'], '--beside' ) ) {" )
-	&& false !== strpos( $pdp, "\$pdp_facts_at = FisHotel_Product_Layout::facts_beside( \$pdp_desc_html, \$pdp_fun_facts );" )
-	&& false !== strpos( $pdp, "\$pdp_body['band_class'] .= ' fh-pdp-body--facts-beside fh-pdp-body--facts-' . \$pdp_facts_at;" )
+	&& false !== strpos( $pdp, "\$pdp_more = FisHotel_Product_Layout::facts_beside( \$pdp_desc_html, \$pdp_fun_facts );" )
+	&& false !== strpos( $pdp, "} elseif ( \$pdp_body['details'] ) {\n            \$pdp_more = FisHotel_Product_Layout::beside_half( \$pdp_desc_html, array_column( \$pdp_entries, 1 ) );" )
+	&& false !== strpos( $pdp, "foreach ( \$pdp_more as \$pdp_m ) { \$pdp_body['band_class'] .= ' fh-pdp-body--' . \$pdp_m; }" )
 	&& strpos( $pdp, 'FisHotel_Product_Layout::facts_beside(' ) > strpos( $pdp, 'FisHotel_Product_Layout::beside(' )
 	&& strpos( $pdp, 'FisHotel_Product_Layout::facts_beside(' ) < strpos( $pdp, "<div class=\"<?php echo esc_attr( \$pdp_body['band_class'] ); ?>\">" )
-);
-check( 'beside_half(): only with no card and the Dossier, with the entries as printed',
-	false !== strpos( $pdp, "} elseif ( \$pdp_body['details'] && FisHotel_Product_Layout::beside_half( \$pdp_desc_html, array_column( \$pdp_entries, 1 ) ) ) {" )
-	&& false !== strpos( $pdp, "\$pdp_body['band_class'] .= ' fh-pdp-body--beside fh-pdp-body--beside-half';" )
 );
 check( 'the lone entry runs on when lone_runs() says so',
 	false !== strpos( $pdp, "FisHotel_Product_Layout::lone_runs( \$pdp_desc_html, \$pdp_entries[0][1], \$pdp_body['card'] )" )
@@ -704,7 +746,7 @@ foreach ( [ 'display: grid', 'minmax(0, 2fr)', 'minmax(0, 3fr)' ] as $needle ) {
 check( 'the beside grids exist only inside @media (min-width: 960px)',
 	false !== $grid_at && false !== $wide_at && false !== $wide_end && $wide_at < $grid_at && $grid_at < $wide_end && $grids_ok
 );
-check( 'the card beside a short description (4.8): the split PHP chose, the heading over the text, the card level with the heading, facts three to a line (two at 1:1), a lone entry across under both',
+check( 'the card beside a short description (4.8): the split PHP chose, the heading over the text, the card level with the heading, facts three to a line (two with --facts-two), a lone entry across under both',
 	false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-2-3 .fh-story { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }' )
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-1-1 .fh-story { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }' )
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story > .fh-pdp-h2 { grid-column: 1; grid-row: 1; }' )
@@ -712,17 +754,53 @@ check( 'the card beside a short description (4.8): the split PHP chose, the head
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-funfacts { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }' )
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story > .fh-story__note { grid-column: 1 / -1; }' )
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-funfacts__item { flex-basis: 26%; }' )
-	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-1-1 .fh-funfacts__item { flex-basis: 40%; }' )
+	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-two .fh-funfacts__item { flex-basis: 40%; }' )
 );
 check( 'the Dossier beside a short description in half the band (4.8): its entries in one column',
 	false !== strpos( $fish_flat, '.fh-pdp-body--beside.fh-pdp-body--beside-half .fh-pdp-body__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }' )
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--beside.fh-pdp-body--beside-half .fh-dossier__items { columns: auto; }' )
+);
+// Every 4.8 rule sits inside a block that starts at 960px: none reaches a
+// tablet or a phone (review: moving one out failed no test).
+$s48 = substr( $fish_flat, strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story {' ) );
+$s48 = substr( $s48, 0, strpos( $s48, "\n}\n@media (min-width: 960px) and (max-width: 1024px) {" ) );
+$wide48 = substr( $fish_flat, strpos( $fish_flat, '@media (min-width: 960px) and (max-width: 1024px) {', strpos( $fish_flat, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story {' ) ) );
+$wide48 = substr( $wide48, 0, strpos( $wide48, "\n}\n" ) );
+$rules48 = preg_match_all( '~(facts-beside|facts-[0-9]-[0-9]|facts-two|beside-half|from-1025)~', $fish_flat );
+check( 'every 4.8 rule is inside @media (min-width: 960px) or (min-width: 960px) and (max-width: 1024px)',
+	'' !== $s48 && false === strpos( $s48, '@media' ) && false === strpos( $s48, "\n}" )
+	&& $rules48 === preg_match_all( '~(facts-beside|facts-[0-9]-[0-9]|facts-two|beside-half|from-1025)~', $s48 . $wide48 )
+);
+check( 'up to 1024px the gap beside the card is the tablet one (36px, as 4.6)',
+	false !== strpos( $wide48, '.fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story { column-gap: 36px; }' )
+);
+// --from-1025 (review: a 360 to 419 character paragraph was worse at 960 to
+// 1024 beside than stacked): up to 1024px the stacked layout, every value
+// the one 4.1 to 4.4 and 4.6 give a page without the classes.
+check( '--from-1025 puts back the stacked layout up to 1024px, with the stacked values',
+	false !== strpos( $wide48, ".fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-pdp-body__inner,\n  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-story { display: block; }" )
+	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-pdp-body__inner { display: block; }' )
+	&& false !== strpos( $wide48, '.fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-story__flow { columns: 2; }' )
+	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-story__flow { columns: 2; column-gap: 64px; }' )
+	&& false !== strpos( $wide48, '.fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-funfacts { margin-top: 30px; }' )
+	&& (bool) preg_match( '~\n\.fh-funfacts \{\s*margin-top: 30px;~', $main_css )
+	&& false !== strpos( $wide48, '.fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-funfacts__item { flex-basis: 320px; }' )
+	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-funfacts__item { flex: 1 1 320px; min-width: 0; padding-right: 36px; }' )
+	&& (bool) preg_match( '~\.fh-pdp-body--flow\.fh-pdp-body--from-1025 \.fh-dossier \{\s*align-self: auto;\s*border-left: 0;\s*padding-left: 0;\s*margin-top: 44px;\s*padding-top: 40px;\s*border-top: 1px solid var\(--fh-border-md\);\s*\}~', $wide48 )
+	&& (bool) preg_match( '~\.fh-pdp-body--flow \.fh-dossier \{\s*align-self: auto;\s*border-left: 0;\s*padding-left: 0;\s*margin-top: 44px;\s*padding-top: 40px;\s*border-top: 1px solid var\(--fh-border-md\);\s*\}~', $fish_flat )
+	&& false !== strpos( $wide48, '.fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-dossier__items { columns: 2; column-gap: 36px; }' )
+	&& (bool) preg_match( '~\.fh-pdp-body--flow \.fh-dossier__items \{ columns: 2; column-gap: 64px; \}~', $fish_flat )
+	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-dossier__items,' )
 );
 check( 'the sizes facts_beside() and beside_half() copy are the CSS\'s',
 	56 === $L::GRID_GAP && 56 === $L::CARD_SIDES && 36 === $L::FACT_PAD && 546 === $L::ENTRY_MAX && 64 === $L::TEXT_GAP
 	&& false !== strpos( $fish_flat, 'column-gap: 56px;' ) && false !== strpos( $main_css, 'border-left: 3px solid var(--fh-gold);' ) && false !== strpos( $main_css, 'padding: 22px 26px 6px;' )
 	&& false !== strpos( $fish_flat, 'padding-right: 36px;' ) && false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-dossier__text { max-width: 39em; }' )
 	&& false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-story__flow { columns: 2; column-gap: 64px; }' )
+	// the guess at 960px: the band less 48px a side, the tablet gaps (4.6)
+	&& 864 === $L::BAND_960 && 36 === $L::GAP_960 && 28 === $L::FACT_PAD_960 && 33 === $L::DOSSIER_SIDE_960
+	&& false !== strpos( $main_css, '--fh-page-pad:    48px;' ) && false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-funfacts__item { padding-right: 28px; }' )
+	&& false !== strpos( $fish_flat, '.fh-pdp-body--beside .fh-dossier { padding-left: 32px; }' )
 );
 check( 'two columns of text only from 769px (a phone has one column, in HTML order)', (bool) preg_match( '/@media \(min-width: 769px\) \{\s*\.fh-pdp-body--flow \.fh-story__flow \{ columns: 2;/', $fish_flat ) && (bool) preg_match( '/@media \(min-width: 769px\) \{\s*\.fh-pdp-body--flow \.fh-dossier__items \{ columns: 2;/', $fish_flat ) );
 check( 'lines stay readable: a fact\'s text and an entry\'s text at most 39em on a fish page', false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-funfacts__text { display: block; max-width: 39em; }' ) && false !== strpos( $fish_flat, '.fh-pdp-body--flow .fh-dossier__text { max-width: 39em; }' ) );

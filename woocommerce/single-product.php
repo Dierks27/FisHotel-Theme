@@ -842,10 +842,11 @@ while ( have_posts() ) :
         Dossier. When the Dossier and a short description come out about as
         tall as each other (beside() in inc/product-layout.php, no card) the
         Dossier sits beside the description instead (--beside, from 960px).
-        A description that would leave the second text column empty
+        A description whose two text columns would come out very uneven
         (v1.31.1): the Fun Facts card beside it (facts_beside(),
         --facts-beside), or with no card the Dossier in the other half
-        (beside_half(), --beside-half). The HTML order never changes.
+        (beside_half(), --beside-half); --from-1025 when that holds only on
+        the wider screens. The HTML order never changes.
         Every other product (v1.30.0): the story on the left — the
         description with its paragraphs, lists, bold, italics and links, then
         the Fun Facts card — and the details on the right, a plain list of
@@ -883,18 +884,18 @@ while ( have_posts() ) :
         && FisHotel_Product_Layout::beside( $pdp_desc_html, array_column( $pdp_entries, 1 ) ) ) {
         $pdp_body['band_class'] .= ' fh-pdp-body--beside';
     }
-    // A fish page whose description leaves the second text column empty
-    // (v1.31.1): the Fun Facts card beside it, in the split that comes out
-    // most even; with no card, the Dossier beside it in the other half.
+    // A fish page whose description's two text columns would come out very
+    // uneven (v1.31.1): the Fun Facts card beside it, arranged the way that
+    // comes out most even; with no card, the Dossier beside it in the other
+    // half. Each gives the band's extra classes (a fixed set).
     if ( $pdp_body['flow'] && $pdp_body['prose'] && $pdp_desc_html !== '' && false === strpos( $pdp_body['band_class'], '--beside' ) ) {
+        $pdp_more = [];
         if ( $pdp_body['card'] ) {
-            $pdp_facts_at = FisHotel_Product_Layout::facts_beside( $pdp_desc_html, $pdp_fun_facts );
-            if ( '' !== $pdp_facts_at ) {
-                $pdp_body['band_class'] .= ' fh-pdp-body--facts-beside fh-pdp-body--facts-' . $pdp_facts_at;
-            }
-        } elseif ( $pdp_body['details'] && FisHotel_Product_Layout::beside_half( $pdp_desc_html, array_column( $pdp_entries, 1 ) ) ) {
-            $pdp_body['band_class'] .= ' fh-pdp-body--beside fh-pdp-body--beside-half';
+            $pdp_more = FisHotel_Product_Layout::facts_beside( $pdp_desc_html, $pdp_fun_facts );
+        } elseif ( $pdp_body['details'] ) {
+            $pdp_more = FisHotel_Product_Layout::beside_half( $pdp_desc_html, array_column( $pdp_entries, 1 ) );
         }
+        foreach ( $pdp_more as $pdp_m ) { $pdp_body['band_class'] .= ' fh-pdp-body--' . $pdp_m; }
     }
     // A fish page: the one entry far taller than the others (or the only
     // one) may go on into the next column (v1.30.2).

@@ -1928,8 +1928,9 @@ h1, h2, h3, h4, h5 {
                        third, the Dossier in the other two thirds, its entries
                        in two even columns. From 960px wide.
 
-    --facts-beside, --beside-half  (v1.31.1, 4.8) a short description with the
-                       Fun Facts card, or the Dossier, beside it.
+    --facts-beside, --beside-half  (v1.31.1, 4.8) a description whose text
+                       columns would come out very uneven, with the Fun Facts
+                       card, or the Dossier, beside it.
 
    beside() copies some sizes from here and from section 3 (line heights,
    gaps, the column widths): change one, re-check its tests. Theme tokens
@@ -2053,17 +2054,22 @@ h1, h2, h3, h4, h5 {
 }
 
 /* 4.8 ── A short description with something beside it (v1.31.1)
-   A description of one block (a paragraph of up to about five lines, kept
-   whole) would fill one text column and leave the other empty. From 960px:
+   When the description's two text columns would come out very uneven (a
+   paragraph of up to about five lines kept whole, two or three short
+   paragraphs: one column empty or nearly), from 960px:
     --facts-beside   (FisHotel_Product_Layout::facts_beside()) the Fun Facts
                      card beside the description, the heading over the
-                     description and the card's top level with it; facts
-                     three to a line (two at 1:1). The split is description :
-                     card: --facts-1-2, --facts-2-3 or --facts-1-1, the one
-                     PHP guessed comes out most even. A lone entry after the
-                     card runs across the band under both.
+                     description and the card's top level with it. The split
+                     is description : card, --facts-1-2, --facts-2-3 or
+                     --facts-1-1; facts three to a line, two with
+                     --facts-two. PHP takes the one it guesses comes out most
+                     even. A lone entry after the card runs across the band
+                     under both.
     --beside-half    (beside_half(), no card) the Dossier beside the
                      description in the other half, its entries in one column.
+    --from-1025      either one only from 1025px: up to 1024px the page keeps
+                     the stacked layout of 4.1 to 4.4, exactly as without
+                     these classes (the last block below).
    Below 960px both are the stacked layout (4.1 to 4.7). The HTML order is
    unchanged. facts_beside() and beside_half() copy sizes from here. */
 @media (min-width: 960px) {
@@ -2081,13 +2087,29 @@ h1, h2, h3, h4, h5 {
   .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-funfacts { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
   .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story > .fh-story__note { grid-column: 1 / -1; }
   .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-funfacts__item { flex-basis: 26%; }
-  .fh-pdp-body--flow.fh-pdp-body--facts-1-1 .fh-funfacts__item { flex-basis: 40%; }
+  .fh-pdp-body--flow.fh-pdp-body--facts-two .fh-funfacts__item { flex-basis: 40%; }
 
   .fh-pdp-body--beside.fh-pdp-body--beside-half .fh-pdp-body__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .fh-pdp-body--beside.fh-pdp-body--beside-half .fh-dossier__items { columns: auto; }
 }
 @media (min-width: 960px) and (max-width: 1024px) {
   .fh-pdp-body--flow.fh-pdp-body--facts-beside .fh-story { column-gap: 36px; }
+
+  /* --from-1025: the stacked layout (4.1 to 4.4, gaps as 4.6) */
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-pdp-body__inner,
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-story { display: block; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-story__flow { columns: 2; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-funfacts { margin-top: 30px; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-funfacts__item { flex-basis: 320px; }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-dossier {
+    align-self: auto;
+    border-left: 0;
+    padding-left: 0;
+    margin-top: 44px;
+    padding-top: 40px;
+    border-top: 1px solid var(--fh-border-md);
+  }
+  .fh-pdp-body--flow.fh-pdp-body--from-1025 .fh-dossier__items { columns: 2; column-gap: 36px; }
 }
 /* ── end of the fish page band ── */
 

@@ -9,7 +9,9 @@
  *   array    $shipments         FST_Shipment[] (or stdClass-like rows)
  *   array    $legacy_shipments  see resolve_phase1_legacy_shipments()
  *   array    $letters           USPS letter rows (ShipTracker v1.10.0) — never boxes, one plain line each
- *   int[]    $covered_ids
+ *   int[]    $covered_ids       lines with nothing left to ship: in a box, or covered by a letter
+ *   array    $letter_items      lines only a letter covers (v1.32.1): item id => 'mailed' | 'printed'
+ *   bool     $has_live_letter   a letter ShipTracker still has on record is on this view
  *   bool     $cost_supported   ShipTracker records label costs (v1.9.17+)
  *   array    $cost_boxes       ShipTracker's standard boxes [ { name, dims } ]
  *   string[] $cost_sources     ShipTracker's label sources
@@ -29,7 +31,29 @@ $ea_items = FisHotel_Shipments_Metabox::get_ea_items( $items_by_source );
 // source orders — so there it is marked on those.
 $has_packing    = $cost_supported && is_array( $packing );
 $no_shipments   = empty( $shipments ) && empty( $legacy_shipments );
-$show_ship_mode = $has_packing && $no_shipments && ! $is_fulfillment && class_exists( 'FST_Shipment' );
+
+// Lines a USPS letter covers (ShipTracker v1.10.0, theme v1.32.1). With no
+// box and every line gone by letter (or refunded) nothing is left to go
+// out: "How it went out" is not asked and no "No shipments yet." is shown —
+// the letter has its line. A mark stored earlier is still shown, so it can
+// be taken off.
+$letter_items     = isset( $letter_items ) && is_array( $letter_items ) ? $letter_items : [];
+$has_live_letter  = ! empty( $has_live_letter );
+$letter_only_done = $no_shipments && ! empty( $letter_items )
+	&& empty( FisHotel_Shipments_Metabox::open_item_ids( $items_by_source, $covered_ids ) )
+	&& ( ! $has_packing || 'label' === $packing['ship_mode']['mode'] );
+
+// What the Add Shipment form says once no line can be ticked. With a line
+// gone by letter the sentence says so; with boxes only it is the one it
+// always was.
+$all_done = __( 'All items on this order are covered by shipments.', 'fishotel' );
+if ( ! empty( $letter_items ) ) {
+	$all_done = count( $letter_items ) === count( $covered_ids )
+		? __( 'Nothing to ship in a box: every item on this order goes by letter.', 'fishotel' )
+		: __( 'Nothing left to ship: every item on this order is in a shipment or goes by letter.', 'fishotel' );
+}
+
+$show_ship_mode = $has_packing && $no_shipments && ! $is_fulfillment && class_exists( 'FST_Shipment' ) && ! $letter_only_done;
 $ship_mode      = $show_ship_mode ? $packing['ship_mode']['mode'] : 'label';
 
 // What admin-shipments.js fills the packing blocks from.
@@ -115,9 +139,11 @@ if ( $from_packing && null !== $packing_data ) {
 		<?php if ( ! class_exists( 'FST_Shipment' ) ) : ?>
 			<p class="fhsm-empty"><em><?php esc_html_e( 'ShipTracker plugin is not active — shipment data is unavailable.', 'fishotel' ); ?></em></p>
 		<?php elseif ( $show_ship_mode ) : ?>
-			<?php FisHotel_Shipments_Metabox::render_ship_mode( $order, $packing ); ?>
+			<?php FisHotel_Shipments_Metabox::render_ship_mode( $order, $packing, $has_live_letter ); ?>
+		<?php elseif ( $letter_only_done ) : ?>
+			<?php // Every line went by letter: the letter's own line, below, is all there is to show. ?>
 		<?php elseif ( $no_shipments ) : ?>
-			<p class="fhsm-empty"><?php esc_html_e( 'No shipments yet.', 'fishotel' ); ?></p>
+			<p class="fhsm-empty"><?php echo esc_html( FisHotel_Shipments_Metabox::empty_line( $has_live_letter ) ); ?></p>
 			<?php if ( $has_packing && $is_fulfillment && ! empty( $items_by_source ) ) : ?>
 				<p class="description fhsm-ship-mode-sources">
 					<?php
@@ -300,6 +326,8 @@ if ( $from_packing && null !== $packing_data ) {
 						continue;
 					}
 					$is_covered = in_array( (int) $item_id, $covered_ids, true );
+					// Covered by a letter and in no box: 'mailed' or 'printed', else ''.
+					$by_letter  = isset( $letter_items[ (int) $item_id ] ) ? (string) $letter_items[ (int) $item_id ] : '';
 
 					// Refund awareness: read the refunded quantity straight from
 					// the source order this line belongs to (get_qty_refunded_for_item
@@ -311,7 +339,7 @@ if ( $from_packing && null !== $packing_data ) {
 					$fully_refunded = $refunded_qty > 0 && $available_qty <= 0;
 					$partial_refund = $refunded_qty > 0 && $available_qty > 0;
 
-					// Unavailable = nothing left to ship: already shipped, or fully refunded.
+					// Unavailable = nothing left to ship: already shipped, gone by letter, or fully refunded.
 					$is_unavailable = $is_covered || $fully_refunded;
 					if ( ! $is_unavailable ) {
 						$any_uncovered = true;
@@ -320,6 +348,9 @@ if ( $from_packing && null !== $packing_data ) {
 					$li_classes = [];
 					if ( $is_covered ) {
 						$li_classes[] = 'fhsm-line-item-covered';
+					}
+					if ( '' !== $by_letter ) {
+						$li_classes[] = 'fhsm-line-item-letter';
 					}
 					// Strike-through only when nothing remains to ship. A partial
 					// refund stays selectable (and shows "× N available").
@@ -355,7 +386,9 @@ if ( $from_packing && null !== $packing_data ) {
 									&times; <?php echo esc_html( (string) $original_qty ); ?>
 								<?php endif; ?>
 							</span>
-							<?php if ( $is_covered && $refunded_qty > 0 ) : ?>
+							<?php if ( '' !== $by_letter ) : ?>
+								<em class="fhsm-covered-note fhsm-letter-note"><?php echo esc_html( FisHotel_Shipment_Cost::letter_item_note( 'mailed' === $by_letter, $refunded_qty > 0 ) ); ?></em>
+							<?php elseif ( $is_covered && $refunded_qty > 0 ) : ?>
 								<em class="fhsm-covered-note fhsm-refunded-note">[<?php esc_html_e( 'shipped & refunded', 'fishotel' ); ?>]</em>
 							<?php elseif ( $is_covered ) : ?>
 								<em class="fhsm-covered-note">[<?php esc_html_e( 'shipped', 'fishotel' ); ?>]</em>
@@ -435,7 +468,7 @@ if ( $from_packing && null !== $packing_data ) {
 				<span id="fhsm-message" class="fhsm-message" aria-live="polite"></span>
 			</p>
 		<?php else : ?>
-			<p class="fhsm-all-covered"><em><?php esc_html_e( 'All items on this order are covered by shipments.', 'fishotel' ); ?></em></p>
+			<p class="fhsm-all-covered"><em><?php echo esc_html( $all_done ); ?></em></p>
 		<?php endif; ?>
 	</div>
 

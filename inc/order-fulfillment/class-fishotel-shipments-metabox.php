@@ -52,6 +52,16 @@
  * (ajax_packing_box()) instead of waiting for a reload. Without Misc, or
  * when it has no plan for the order, none of this is rendered.
  *
+ * USPS letters (ShipTracker v1.10.0): a letter is one plain line under the
+ * boxes and stays out of every box count and cost (v1.28.1). Its shipment
+ * row lists the order's sticker lines, and ShipTracker counts those lines
+ * as shipped. Since v1.32.1 the box says the same: a line a current (not
+ * voided) letter covers reads "— mailed by letter" or "— letter label
+ * printed, not mailed yet" in the Add Shipment form, cannot be ticked, and
+ * no longer counts as still to ship (get_letter_covered_items(),
+ * get_covered_item_ids()). Without ShipTracker's letters (its v1.9.18 and
+ * older) none of this happens.
+ *
  * Kill switch: define( 'FISHOTEL_NEW_SHIPMENTS_UI_OFF', true ) in wp-config.php
  * disables this UI and restores Phase 1 + the default ShipTracker widget.
  *
@@ -179,7 +189,14 @@ class FisHotel_Shipments_Metabox {
 		// boxes; ShipTracker's "USPS Letter Tracking" box looks after them.
 		$letters          = FisHotel_Shipment_Cost::only_letters( $all_rows );
 		$legacy_shipments = self::resolve_phase1_legacy_shipments( $order, $is_fulfillment );
-		$covered_ids      = self::get_covered_item_ids( $order, $is_fulfillment );
+		$box_covered_ids  = self::get_box_covered_item_ids( $order, $is_fulfillment );
+		// The lines only a letter covers (v1.32.1): item id => 'mailed' or
+		// 'printed'. A line that is in a box as well stays "shipped".
+		$letter_items     = array_diff_key( self::get_letter_covered_items( $order, $is_fulfillment, $letters ), array_flip( $box_covered_ids ) );
+		$covered_ids      = array_values( array_unique( array_merge( $box_covered_ids, array_keys( $letter_items ) ) ) );
+		// A letter ShipTracker still has on record is on this view: the box
+		// then never says "No shipments yet." above its line.
+		$has_live_letter  = self::has_live_letter( $letters );
 
 		// Label cost (ShipTracker v1.9.17+). Any failure here only hides the
 		// cost controls — the rest of the box must keep working.
@@ -1016,9 +1033,12 @@ class FisHotel_Shipments_Metabox {
 	 * is stored is shown plainly above the control.
 	 *
 	 * @param WC_Order $order
-	 * @param array    $packing packing_view() result.
+	 * @param array    $packing    packing_view() result.
+	 * @param bool     $has_letter A letter is listed under this block (v1.32.1): with no
+	 *                             box yet the line above the choice says so, instead of
+	 *                             "No shipments yet.".
 	 */
-	public static function render_ship_mode( WC_Order $order, array $packing ) {
+	public static function render_ship_mode( WC_Order $order, array $packing, $has_letter = false ) {
 		$state = $packing['ship_mode'];
 		$mode  = $state['mode'];
 		$with  = isset( $packing['with'] ) && is_array( $packing['with'] ) ? $packing['with'] : [];
@@ -1103,7 +1123,7 @@ class FisHotel_Shipments_Metabox {
 					</span>
 				</p>
 			<?php else : ?>
-				<p class="fhsm-empty"><?php esc_html_e( 'No shipments yet.', 'fishotel' ); ?></p>
+				<p class="fhsm-empty"><?php echo esc_html( self::empty_line( $has_letter ) ); ?></p>
 			<?php endif; ?>
 
 			<p class="fhsm-ship-mode-pick">
@@ -1177,11 +1197,147 @@ class FisHotel_Shipments_Metabox {
 	 * @return string|null
 	 */
 	private static function letter_contents( $letter ) {
-		if ( ! isset( $letter->id ) || ! class_exists( 'FST_Letters' ) || ! method_exists( 'FST_Letters', 'get_by_shipment' ) ) {
+		$row = self::letter_record( $letter );
+		return is_object( $row ) && isset( $row->contents ) ? (string) $row->contents : null;
+	}
+
+	/**
+	 * ShipTracker's current letter of a letter shipment row
+	 * (FST_Letters::get_by_shipment(): the newest letter of the row that is
+	 * not voided), or null: ShipTracker has no letters (its v1.9.18 and
+	 * older), the row has no letter on record, or its letter was voided.
+	 *
+	 * @param mixed $letter Letter shipment row.
+	 * @return object|null wp_fst_letters row: contents, state (active / resent), mailed_at, …
+	 */
+	private static function letter_record( $letter ) {
+		if ( ! is_object( $letter ) || ! isset( $letter->id ) || ! class_exists( 'FST_Letters' ) || ! method_exists( 'FST_Letters', 'get_by_shipment' ) ) {
 			return null;
 		}
-		$row = FST_Letters::get_by_shipment( (int) $letter->id );
-		return is_object( $row ) && isset( $row->contents ) ? (string) $row->contents : null;
+		try {
+			$row = FST_Letters::get_by_shipment( (int) $letter->id );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+		if ( ! is_object( $row ) || ( isset( $row->state ) && 'voided' === strtolower( trim( (string) $row->state ) ) ) ) {
+			return null;
+		}
+		return $row;
+	}
+
+	/**
+	 * Whether one of these letter rows has a current letter on ShipTracker's
+	 * record.
+	 *
+	 * @param array $letters Letter shipment rows.
+	 * @return bool
+	 */
+	public static function has_live_letter( array $letters ) {
+		foreach ( $letters as $letter ) {
+			if ( null !== self::letter_record( $letter ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The order lines of this view that a letter covers (v1.32.1): order
+	 * item id => 'mailed' (the letter has left) or 'printed' (its label is
+	 * printed, it is not mailed yet).
+	 *
+	 * The rule is ShipTracker's (its v1.10.0): a letter's shipment row lists
+	 * the order's sticker lines, and those lines count as shipped — it marks
+	 * the order Shipped once every line is in a box or a letter. Here a
+	 * letter covers a line only when
+	 *   - ShipTracker still has the letter on record (letter_record()): a
+	 *     voided letter covers nothing again, and without ShipTracker's
+	 *     letters (v1.9.18 and older) no line is ever covered by one;
+	 *   - the row lists the line (a row that lists none covers none); and
+	 *   - the line is on the letter's own order — on a combined order a
+	 *     source order's letter never covers a line of another source.
+	 * A line two letters cover (a lost letter sent again) is 'mailed' as
+	 * soon as one of them has left.
+	 *
+	 * @param WC_Order   $order          The order on screen.
+	 * @param bool       $is_fulfillment It is a fulfillment order (its source orders' letters count).
+	 * @param array|null $letters        The view's letter rows when the caller has them.
+	 * @return array<int,string>
+	 */
+	public static function get_letter_covered_items( WC_Order $order, $is_fulfillment, $letters = null ) {
+		if ( ! is_array( $letters ) ) {
+			$letters = FisHotel_Shipment_Cost::only_letters( self::resolve_all_rows( $order, $is_fulfillment ) );
+		}
+
+		$out = [];
+		foreach ( $letters as $letter ) {
+			$listed = FisHotel_Shipment_Cost::letter_line_ids( $letter );
+			if ( empty( $listed ) ) {
+				continue;
+			}
+			$record = self::letter_record( $letter );
+			if ( null === $record ) {
+				continue;
+			}
+			$source_id = isset( $letter->order_id ) ? (int) $letter->order_id : 0;
+			$source    = $source_id ? wc_get_order( $source_id ) : null;
+			if ( ! $source instanceof WC_Order ) {
+				continue;
+			}
+			$own    = array_map( 'intval', array_keys( $source->get_items( 'line_item' ) ) );
+			$mailed = FisHotel_Shipment_Cost::letter_is_mailed(
+				isset( $letter->status ) ? (string) $letter->status : '',
+				isset( $record->mailed_at ) ? $record->mailed_at : ''
+			);
+			foreach ( array_intersect( $listed, $own ) as $item_id ) {
+				if ( $mailed || ! isset( $out[ (int) $item_id ] ) ) {
+					$out[ (int) $item_id ] = $mailed ? 'mailed' : 'printed';
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The line the box shows while it has no box to list: "No shipments
+	 * yet." — or, when a letter is listed right under it, a line that says
+	 * so (v1.32.1).
+	 *
+	 * @param bool $has_letter A letter ShipTracker still has on record is on this view.
+	 * @return string Plain text.
+	 */
+	public static function empty_line( $has_letter ) {
+		return $has_letter
+			? __( 'No box has gone out yet — only the letter listed below.', 'fishotel' )
+			: __( 'No shipments yet.', 'fishotel' );
+	}
+
+	/**
+	 * The order lines of this view with something still to ship: not in a
+	 * shipment, not covered by a letter, not refunded in full. The same
+	 * rule the Add Shipment form uses to decide which lines can be ticked.
+	 *
+	 * @param array $items_by_source resolve_displayable_items().
+	 * @param int[] $covered_ids     get_covered_item_ids().
+	 * @return int[] Order item ids.
+	 */
+	public static function open_item_ids( array $items_by_source, array $covered_ids ) {
+		$open = [];
+		foreach ( $items_by_source as $group ) {
+			$source = isset( $group['order'] ) && $group['order'] instanceof WC_Order ? $group['order'] : null;
+			$items  = isset( $group['items'] ) && is_array( $group['items'] ) ? $group['items'] : [];
+			foreach ( $items as $item_id => $item ) {
+				if ( ! $item instanceof WC_Order_Item_Product || in_array( (int) $item_id, $covered_ids, true ) ) {
+					continue;
+				}
+				$refunded = $source ? abs( (int) $source->get_qty_refunded_for_item( (int) $item_id ) ) : 0;
+				if ( $refunded > 0 && (int) $item->get_quantity() - $refunded <= 0 ) {
+					continue;
+				}
+				$open[] = (int) $item_id;
+			}
+		}
+		return $open;
 	}
 
 	/**
@@ -1365,10 +1521,10 @@ class FisHotel_Shipments_Metabox {
 
 	/**
 	 * The boxes of this view: its wp_fst_shipments rows, less the USPS
-	 * letters (ShipTracker v1.10.0). A letter holds none of the order's
-	 * items — its row lists none, which for a box means "every item" — so
-	 * it is kept out of everything worked out from the boxes: the items
-	 * shipped, the box count, costs, packing and "How it went out".
+	 * letters (ShipTracker v1.10.0). A letter is no box, so it is kept out
+	 * of everything worked out from the boxes: the box cards, the box count,
+	 * costs, packing and Packing's next box. The lines a letter covers (the
+	 * order's stickers) are read apart, with get_letter_covered_items().
 	 */
 	public static function resolve_shipments( WC_Order $order, $is_fulfillment ) {
 		return FisHotel_Shipment_Cost::without_letters( self::resolve_all_rows( $order, $is_fulfillment ) );
@@ -1501,9 +1657,25 @@ class FisHotel_Shipments_Metabox {
 	}
 
 	/**
-	 * All line item IDs already covered by ANY shipment (real or legacy).
-	 * Used to disable checkboxes in the "Add Shipment" form so the same item
-	 * can't be put in two shipments by accident.
+	 * All line item IDs with nothing left to ship: in a box (real or
+	 * legacy — get_box_covered_item_ids()) or, since v1.32.1, covered by a
+	 * USPS letter ShipTracker still has on record
+	 * (get_letter_covered_items()). Used to disable checkboxes in the "Add
+	 * Shipment" form, to count what is still to ship, and to agree with
+	 * ShipTracker, which marks the order Shipped on the same rule.
+	 *
+	 * @return int[]
+	 */
+	public static function get_covered_item_ids( WC_Order $order, $is_fulfillment ) {
+		return array_values( array_unique( array_merge(
+			self::get_box_covered_item_ids( $order, $is_fulfillment ),
+			array_keys( self::get_letter_covered_items( $order, $is_fulfillment ) )
+		) ) );
+	}
+
+	/**
+	 * All line item IDs already covered by ANY box (real or legacy). A USPS
+	 * letter is no box and is not read here.
 	 *
 	 * Hybrid reconciliation: when a real shipment has NULL line_item_ids
 	 * (created before ShipTracker v1.9.0), the strict "covers all" reading
@@ -1512,8 +1684,10 @@ class FisHotel_Shipments_Metabox {
 	 * the same tracking number is the more precise source of truth, so we
 	 * use it when it exists. Pure legacy orders (NULL ids, no Phase 1 meta)
 	 * still fall back to "covers all".
+	 *
+	 * @return int[]
 	 */
-	public static function get_covered_item_ids( WC_Order $order, $is_fulfillment ) {
+	public static function get_box_covered_item_ids( WC_Order $order, $is_fulfillment ) {
 		$covered = [];
 
 		foreach ( self::resolve_shipments( $order, $is_fulfillment ) as $s ) {

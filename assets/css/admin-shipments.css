@@ -160,6 +160,16 @@
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
+/* A line a USPS letter covers (v1.32.1): greyed, not struck through — the
+   letter may not be mailed yet — with its note in plain sentence case. */
+.fhsm-line-item-letter .fhsm-line-item-label {
+	text-decoration: none;
+}
+.fhsm-covered-note.fhsm-letter-note {
+	font-size: 12px;
+	text-transform: none;
+	letter-spacing: 0;
+}
 /* Partial refund: line stays shippable but flags the reduced quantity. */
 .fhsm-line-item-partial-refund .fhsm-line-item-label {
 	color: #b26a00;

@@ -1659,8 +1659,10 @@
 
 		// ── Add Shipment ────────────────────────────────────────────────
 
+		// A sticker that waits for its letter (v1.32.1) is left out: it is
+		// ticked by hand, only when it really went in the box.
 		$box.on( 'change', '#fhsm-select-all-uncovered', function () {
-			$box.find( '.fhsm-line-item-check:not(:disabled)' ).prop( 'checked', this.checked );
+			$box.find( '.fhsm-line-item-check:not(:disabled)' ).not( '.fhsm-line-item-letter-waiting .fhsm-line-item-check' ).prop( 'checked', this.checked );
 			packingFollowItems();
 		} );
 

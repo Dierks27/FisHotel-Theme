@@ -72,6 +72,89 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### A sticker that went by letter is not left to ship (v1.32.1 — ShipTracker v1.10.0)
+Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php`,
+`inc/order-fulfillment/templates/shipments-metabox.php`,
+`inc/order-fulfillment/class-fishotel-shipment-cost.php`, `assets/css/admin-shipments.css`,
+`assets/js/admin-shipments.js`.
+
+ShipTracker v1.10.0 mails a sticker as a stamped letter. The letter's shipment row lists the
+order's sticker lines, and ShipTracker counts those lines as shipped exactly as it counts the
+lines of a box: once every line of an order is in a box or a letter it marks the order Shipped.
+Since v1.28.1 the Shipments box knows a letter is not a box (one plain line, no costs — see "A
+USPS letter is not a box" below), but it still showed the sticker line in the Add Shipment form
+as not shipped and tickable, "Select all unshipped items" picked it up, and an order with only
+a letter read "No shipments yet." — an invitation to tick the sticker into the supplier's box.
+
+How an order is shipped has not changed: tick the lines that are in the box, type the tracking
+number, Add Shipment. That is also how a medication the supplier ships is marked — tick its line
+and type the supplier's tracking number. The Sent / Confirmed dropdown under "Items at
+EverythingAquatic" stays a reminder and ships nothing.
+
+- **A line a letter covers says so, and cannot be ticked.** In the Add Shipment form it reads
+  `Reef Sticker × 1 — letter label printed, not mailed yet`, and `— mailed by letter` once Mark
+  mailed was clicked in ShipTracker's "USPS Letter Tracking" box (or USPS has scanned the
+  letter). Its tick box is off, so "Select all unshipped items" leaves it out and the fish bag
+  count never includes it. A line that is in a box as well stays `[shipped]`. The line is
+  greyed, and struck through like a shipped one only once the letter is mailed. After a Resend,
+  or with a second envelope, it reads "not mailed yet" while one of the letters is still to
+  mail.
+- **A sticker that waits for its letter says so before the label is printed.** When ShipTracker
+  says the order's sticker goes by letter and no letter is made yet
+  (`FST_Letters::lines_waiting_for_a_letter()`, read by `get_letter_waiting_ids()`), the line
+  reads `Reef Sticker × 1 — goes by letter (label not printed yet)`. It can still be ticked by
+  hand — for the day a sticker really goes in a box — but "Select all unshipped items" leaves
+  it out (`admin-shipments.js`), and a line under the list says so. On a combined order the
+  note names the order to print the label on. Before, the supplier's tracking number typed in
+  with "Select all" put the sticker in the supplier's box and marked the order Shipped.
+- **The same rule as ShipTracker.** `get_letter_covered_items()` covers a line when the letter's
+  row lists it, the line is on the letter's own order, and ShipTracker still has the letter on
+  record (`FST_Letters::get_by_shipment()`, which leaves voided letters out).
+  `get_covered_item_ids()` is now the boxes' lines (`get_box_covered_item_ids()`, unchanged)
+  plus those. So "medication ticked + sticker by letter" is every line covered here on the same
+  click that makes ShipTracker mark the order Shipped.
+- **A voided letter covers nothing again**: the sticker line can be ticked as before. A letter
+  that lists no line (an order without stickers) covers none.
+- **No more "No shipments yet." above a letter.** With a letter on the order and no box the line
+  reads `No box has gone out yet — only the letter listed below.` ("letters" with two). When
+  every line went by letter there is nothing left to go out: "How it went out" is not asked,
+  there is no Add Shipment button, and the form says `Nothing to ship in a box: every item on
+  this order goes by letter.` With a box on the order as well: `Nothing left to ship: every
+  item on this order is in a shipment or goes by letter.` — and a line refunded in full is
+  named too (`… goes by letter or was refunded.`), never counted as gone by letter
+  (`line_counts()`, `all_done_line()`).
+- **"Nothing left to ship" is not "done" while the letter is on the desk.** While a letter's
+  label is printed and it is not mailed, the form adds: `The letter is not mailed yet. Once it
+  is in the mail, click Mark mailed in the USPS Letter Tracking box.`
+- **No tracking number to type, no tracking number field.** Once no line can be ticked and a
+  line went by letter, the "Add Shipment" heading and its Tracking number and Carrier fields are
+  left out; the lines and what became of them stay, under "Items on this order:". An order
+  whose lines are all in boxes keeps the form of v1.32.0.
+- **Combined orders**: a source order's letter covers that source's sticker line only. Its line
+  now ends `— managed in USPS Letter Tracking on its own order, #N` with the number a link
+  (before: `(source: #N)` in plain text), because the letter box on the combined order's own
+  screen is not where that letter is marked mailed. A letter made on the combined order's own
+  screen is listed too (it was missing, and the box read "No shipments yet." above nothing); it
+  covers no line — a sticker's letter is printed on the order the sticker was bought on.
+- **Unchanged**: letters are still no box cards and stay out of box counts, costs, packing and
+  Packing's next box. A letter still does not lock the customer's delivery date or stop an
+  address change (once every line is covered ShipTracker marks a Processing order Shipped, and
+  that status locks both). The checkout's "has this order's box left?"
+  (`fishotel_order_has_shiptracker_shipment()`) already read a letter's lines the way
+  ShipTracker does. Letters are made, printed, marked mailed and voided in ShipTracker's own
+  box only.
+- **ShipTracker 1.9.18 and older, or switched off**: there are no letters, and the box is to the
+  character the box of v1.32.0.
+
+`php tests/shipments-letter-covered-test.php` renders the real box for a sticker-only order
+(label printed, mailed, scanned), a supplier medication + sticker order before and after its
+box, a line in a box and a letter, a refunded sticker, a refunded medication beside a sticker
+letter, a voided and a resent letter, a second envelope, a letter that lists another order's
+line, a plain letter, a sticker that waits for its letter, and combined orders (a source's
+letter, a letter made on the combined order itself) — with ShipTracker 1.10.0, with 1.9.18,
+with letter rows but no letters class, and with ShipTracker off — and checks the checkout
+helper against ShipTracker's own rule.
+
 ### Fish facts and Staff notes (inc/hotel-data.php, inc/product-facts.php — v1.28.0)
 Every WooCommerce product gets two boxes (until v1.28.0 one box, "FisHotel — Product Data"):
 
@@ -965,7 +1048,7 @@ ShipTracker's own record of the letter behind.
   "Letter" for anything else; with no record the order's `_fishotel_sticker_mail_letter` flag
   decides; "label printed, not mailed yet", "mailed", "likely
   delivered", "coming back to us" or "mailed, USPS reports a problem"; on a combined order with
-  `(source: #N)`). The line is there so the box does not read "No shipments yet" as if nothing
+  `(source: #N)` — since v1.32.1 `on its own order, #N`, the number a link). The line is there so the box does not read "No shipments yet" as if nothing
   went out; the letter itself is printed, voided and regenerated in ShipTracker's "USPS Letter
   Tracking" box (`fst-letter`), which keeps its own record — a Remove here would orphan it.
 - **A letter does not lock the customer's delivery date or stop an address change**: the
@@ -975,6 +1058,11 @@ ShipTracker's own record of the letter behind.
   letter on the EA-only order of a combined box locked the fish order's date as "shipped", and a
   fish order with only a letter stopped taking address changes. A real box still locks both.
 - **ShipTracker 1.9.18 and older** have no letters: the box is what it was.
+- **v1.32.1**: the finished ShipTracker v1.10.0 lists the order's sticker lines on the letter's
+  row and counts them as shipped; the box now shows those lines as mailed by letter (the
+  section "A sticker that went by letter is not left to ship", at the top of this list). The
+  line above "How it went out" then reads "No box has gone out yet — only the letter listed
+  below."
 
 `php tests/shipments-letters-render-test.php` renders the real box for a fish order with a box
 and a sticker letter, a letter before any box, a letter-only EA order, a combined order and a

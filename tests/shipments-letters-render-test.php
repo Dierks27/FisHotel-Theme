@@ -16,6 +16,9 @@
  *   - a letter before any box: every line open, the form starts on
  *     Packing's only box (Box 1 of 1, so no "Box … of …");
  *   - a letter-only EA order: no box, "How it went out" is offered;
+ *   - in those two the line above "How it went out" no longer reads "No
+ *     shipments yet." but "No box has gone out yet — only the letter listed
+ *     below." (v1.32.1), and that is the only other difference;
  *   - a combined order: a source order's letter is a line with its source;
  *   - "Sticker letter" or "Letter" is what ShipTracker recorded inside it
  *     (FST_Letters::get_by_shipment()->contents), the order's flag only
@@ -33,6 +36,11 @@
  * combined, unflagged; letters: yes, no — "no" is a ShipTracker 1.9.18 site, which has
  * none). `--theme=DIR` renders another copy of the theme (with no scene:
  * runs every check against it — the theme before v1.28.1 fails them).
+ *
+ * The letters here list no order lines (ShipTracker's first 1.10.0 builds;
+ * a letter for an order without stickers still lists none), so they cover
+ * nothing. Letters that list their order's sticker lines are in
+ * tests/shipments-letter-covered-test.php.
  *
  * All orders, customers, boxes and fish here are invented.
  *
@@ -91,7 +99,15 @@ if ( '' === $opts['scene'] ) {
 	}
 	/** The page with its letter lines taken out, and its blank lines (only the template's whitespace). */
 	function without_letter_lines( $html ) {
-		return no_blank_lines( preg_replace( '/<p class="description fhsm-letter">[^<]*<\/p>/', '', $html ) );
+		return no_blank_lines( preg_replace( '/<p class="description fhsm-letter">[^<]*(?:<a href="[^"]*">[^<]*<\/a>)?<\/p>/', '', $html ) );
+	}
+	/** The same, with the line shown while only a letter is on the order put back to "No shipments yet." (v1.32.1). */
+	function without_letter_words( $html ) {
+		return str_replace(
+			'<p class="fhsm-empty">No box has gone out yet — only the letter listed below.</p>',
+			'<p class="fhsm-empty">No shipments yet.</p>',
+			without_letter_lines( $html )
+		);
 	}
 	/** The page without its whitespace-only lines. */
 	function no_blank_lines( $html ) {
@@ -150,7 +166,8 @@ if ( '' === $opts['scene'] ) {
 	check( 'the form starts on Packing\'s only box (Box 1 of 1: no number)', 'From Packing (suggested)' === add_from( $with ) && false !== strpos( part( $with, '<p class="fhsm-new-cost-heading">', '<p class="fhsm-cost-field" data-field="weight">' ), 'data-on="1"' ), add_from( $with ) );
 	check( '"How it went out" is offered, as with no letter', false !== strpos( $with, '<div class="fhsm-ship-mode"' ) );
 	check( 'no "box has no cost yet"', false === strpos( $with, 'no cost yet' ) );
-	check( 'apart from that line, the page without the letter', without_letter_lines( $with ) === no_blank_lines( $without ) );
+	check( 'not "No shipments yet." but "No box has gone out yet — only the letter listed below."', false === strpos( $with, 'No shipments yet' ) && 1 === substr_count( $with, '<p class="fhsm-empty">No box has gone out yet — only the letter listed below.</p>' ) );
+	check( 'apart from those two lines, the page without the letter', without_letter_words( $with ) === no_blank_lines( $without ) );
 
 	echo "a letter-only EA order\n";
 	$with    = render( 'letter-only', 'yes' );
@@ -159,12 +176,14 @@ if ( '' === $opts['scene'] ) {
 	check( 'no box', [] === card_ids( $with ) && [] === button_ids( $with, 'fhsm-remove' ) && false === strpos( $with, 'Covers all items' ) );
 	check( '"How it went out" is not blocked: offered with its Save', false !== strpos( $with, '<div class="fhsm-ship-mode"' ) && false !== strpos( $with, 'fhsm-ship-mode-save' ) );
 	check( 'its line is not shipped', [ 8031 => false ] === line_disabled( $with ) && false !== strpos( $with, 'id="fhsm-save-shipment"' ) );
-	check( 'apart from that line, the page without the letter', without_letter_lines( $with ) === no_blank_lines( $without ) );
+	check( 'not "No shipments yet." but "No box has gone out yet — only the letter listed below."', false === strpos( $with, 'No shipments yet' ) && 1 === substr_count( $with, '<p class="fhsm-empty">No box has gone out yet — only the letter listed below.</p>' ) );
+	check( 'apart from those two lines, the page without the letter', without_letter_words( $with ) === no_blank_lines( $without ) );
 
 	echo "a combined order\n";
 	$with    = render( 'combined', 'yes' );
 	$without = render( 'combined', 'no' );
-	check( 'a source order\'s letter: one line, with its source, not a sticker letter', [ 'Letter · mailed, USPS reports a problem — managed in USPS Letter Tracking (source: #6005)' ] === letter_lines( $with ), json_encode( letter_lines( $with ) ) );
+	// v1.32.1: the line says on which order the letter is managed, and links there.
+	check( 'a source order\'s letter: one line, naming and linking its own order, not a sticker letter', 1 === preg_match_all( '/<p class="description fhsm-letter">([^<]*)<a href="[^"]*id=6005">#6005<\/a><\/p>/', $with, $own ) && 'Letter · mailed, USPS reports a problem — managed in USPS Letter Tracking on its own order, ' === html_entity_decode( $own[1][0], ENT_QUOTES, 'UTF-8' ) && 1 === substr_count( $with, 'class="description fhsm-letter"' ), substr( $with, (int) strpos( $with, 'fhsm-letter' ), 300 ) );
 	check( 'the shared box\'s two cards only', [ 94, 95 ] === card_ids( $with ) );
 	check( 'the source\'s line that is not in the box stays open', [ 8041 => true, 8051 => true, 8052 => false ] === line_disabled( $with ), json_encode( line_disabled( $with ) ) );
 	check( 'apart from that line, the page without the letter', without_letter_lines( $with ) === no_blank_lines( $without ) );

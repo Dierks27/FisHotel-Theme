@@ -160,6 +160,30 @@
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
+/* A line a USPS letter covers (v1.32.1): greyed, and struck through only
+   once the letter is mailed — until then its label is printed and the
+   letter is still here — with its note in plain sentence case. A line
+   refunded in full keeps its strike. */
+.fhsm-line-item-letter:not(.fhsm-line-item-refunded):not(.fhsm-line-item-letter-mailed) .fhsm-line-item-label {
+	text-decoration: none;
+}
+/* A sticker that waits for its letter: still open, so not greyed; only its
+   note is. What is still to do with a printed letter is plain dark text. */
+.fhsm-line-item-letter-waiting .fhsm-covered-note {
+	color: #646970;
+}
+.fhsm-letter-todo,
+.fhsm-letter-waiting-hint {
+	margin: 6px 0;
+}
+.fhsm-letter-todo {
+	color: #1d2327;
+}
+.fhsm-covered-note.fhsm-letter-note {
+	font-size: 12px;
+	text-transform: none;
+	letter-spacing: 0;
+}
 /* Partial refund: line stays shippable but flags the reduced quantity. */
 .fhsm-line-item-partial-refund .fhsm-line-item-label {
 	color: #b26a00;

@@ -41,9 +41,10 @@ class FisHotel_Shipment_Cost {
 	/**
 	 * ShipTracker's carrier for a USPS letter (its v1.10.0): a shipment row
 	 * whose tracking number is the letter's barcode. A letter is not a box —
-	 * it holds none of the order's items, has no label cost or packing, and
-	 * ShipTracker's own "USPS Letter Tracking" box prints, voids and
-	 * regenerates it.
+	 * it has no label cost or packing, and ShipTracker's own "USPS Letter
+	 * Tracking" box prints, voids and regenerates it. Its row lists the
+	 * order's sticker lines, and ShipTracker counts those lines as shipped
+	 * (letter_line_ids(); the Shipments box agrees since v1.32.1).
 	 */
 	const LETTER_CARRIER = 'usps_letter';
 
@@ -144,6 +145,83 @@ class FisHotel_Shipment_Cost {
 	 */
 	public static function letter_line( $status, $is_sticker ) {
 		return ( $is_sticker ? 'Sticker letter' : 'Letter' ) . ' · ' . self::letter_state( $status ) . ' — managed in USPS Letter Tracking';
+	}
+
+	/**
+	 * The order lines a letter's shipment row lists (ShipTracker v1.10.0
+	 * writes the order's sticker lines there, `[]` when it has none). A row
+	 * that lists nothing covers nothing — for a letter an empty list never
+	 * means "every item", as it does for an old box.
+	 *
+	 * @param mixed $row Letter shipment row.
+	 * @return int[] Order item ids, each once.
+	 */
+	public static function letter_line_ids( $row ) {
+		if ( ! is_object( $row ) || ! self::is_letter( $row ) || ! isset( $row->line_item_ids ) ) {
+			return [];
+		}
+		$ids = $row->line_item_ids;
+		if ( is_string( $ids ) ) {
+			$ids = '' === trim( $ids ) ? [] : json_decode( $ids, true );
+		}
+		if ( ! is_array( $ids ) ) {
+			return [];
+		}
+		$out = [];
+		foreach ( $ids as $id ) {
+			if ( is_scalar( $id ) && (int) $id > 0 ) {
+				$out[ (int) $id ] = (int) $id;
+			}
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * Whether a letter has left: "Mark mailed" was clicked (ShipTracker then
+	 * stores the time), or USPS has scanned it (its status moved on from
+	 * "label created").
+	 *
+	 * @param string $status    ShipTracker status slug of the letter's row.
+	 * @param mixed  $mailed_at wp_fst_letters.mailed_at of its letter, empty when not marked.
+	 * @return bool
+	 */
+	public static function letter_is_mailed( $status, $mailed_at ) {
+		if ( is_string( $mailed_at ) && '' !== trim( $mailed_at ) && '0000-00-00 00:00:00' !== trim( $mailed_at ) ) {
+			return true;
+		}
+		$status = is_string( $status ) ? strtolower( trim( $status ) ) : '';
+		return ! in_array( $status, [ '', 'unknown', 'label_created' ], true );
+	}
+
+	/**
+	 * What stands after an order line that a letter covers, in the Add
+	 * Shipment form: "— mailed by letter", or "— letter label printed, not
+	 * mailed yet" until the letter has left.
+	 *
+	 * @param bool $mailed   The letter has left (letter_is_mailed()).
+	 * @param bool $refunded Some or all of the line was refunded.
+	 * @return string Plain text.
+	 */
+	public static function letter_item_note( $mailed, $refunded = false ) {
+		$note = $mailed ? '— mailed by letter' : '— letter label printed, not mailed yet';
+		return $refunded ? $note . ' (refunded)' : $note;
+	}
+
+	/**
+	 * What stands after a sticker line that waits for its letter (ShipTracker
+	 * says the sticker goes by letter and no letter label is made yet):
+	 * "— goes by letter (label not printed yet)". On a combined order the
+	 * label is printed on the order the sticker was bought on, so the note
+	 * names it.
+	 *
+	 * @param string $print_on Order number to print the label on, '' on the order's own screen.
+	 * @return string Plain text.
+	 */
+	public static function letter_waiting_note( $print_on = '' ) {
+		$print_on = is_scalar( $print_on ) ? trim( (string) $print_on ) : '';
+		return '' === $print_on
+			? '— goes by letter (label not printed yet)'
+			: '— goes by letter (print its label on order #' . $print_on . ')';
 	}
 
 	/**

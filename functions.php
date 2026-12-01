@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FISHOTEL_THEME_VERSION', '1.32.1' );
+define( 'FISHOTEL_THEME_VERSION', '1.33.0' );
 define( 'FISHOTEL_THEME_DIR', get_template_directory() );
 define( 'FISHOTEL_THEME_URI', get_template_directory_uri() );
 
@@ -56,6 +56,14 @@ require_once FISHOTEL_THEME_DIR . '/inc/calculator/init.php';
 require_once FISHOTEL_THEME_DIR . '/inc/scheduler/init.php';
 // Medication Store (Phase 1) — universal product model, EA sync, disclaimer wall.
 require_once FISHOTEL_THEME_DIR . '/inc/medication-store/init.php';
+// Local pickup (v1.33.0) — "is this order a pickup?", the Collected button,
+// the cart/checkout wording. Loaded before the open-order and combine code
+// below, which ask it. The constant tells the Batch plugin (10.39+) that
+// this theme never lets a pickup be ridden on or folded into a box; without
+// it the plugin offers no local pickup.
+define( 'FISHOTEL_THEME_PICKUP_AWARE', 1 );
+require_once FISHOTEL_THEME_DIR . '/inc/order-fulfillment/pickup.php';
+FisHotel_Theme_Pickup::init();
 // Order Fulfillment (Phase 1) — opt-in split fulfillment for mixed orders.
 require_once FISHOTEL_THEME_DIR . '/inc/order-fulfillment/class-fishotel-order-fulfillment.php';
 FisHotel_Order_Fulfillment::init();

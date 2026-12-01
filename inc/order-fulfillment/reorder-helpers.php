@@ -27,14 +27,19 @@ defined( 'ABSPATH' ) || exit;
  *
  * Considers wc-processing and wc-on-hold orders. Excludes fulfillment
  * entities (_fishotel_is_fulfillment = '1'), orders whose every line item
- * is already shipped (_fishotel_line_status = 'shipped'), and orders that
- * already have a ShipTracker shipment row (a box is in motion).
+ * is already shipped (_fishotel_line_status = 'shipped'), orders that
+ * already have a ShipTracker shipment row (a box is in motion), and local
+ * pickups (v1.33.0: the customer collects them — there is no box to ride in).
  *
  * @param int|string $customer_id_or_email
  * @return WC_Order|null
  */
 function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email ) {
-	$orders = fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, 1 );
+	// Ask for 10 and take the first that survives the filters (v1.33.0): the
+	// list drops orders after they are fetched, so asking for 1 let a newest
+	// pickup — or a newest order whose box has left — hide an older open
+	// order that the $0 rule (which scans 10) still found.
+	$orders = fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, 10 );
 	return $orders ? $orders[0] : null;
 }
 
@@ -99,6 +104,13 @@ function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email,
 		// auto-advancing it). Such an order must not anchor the checkout
 		// lock or the $0 piggyback — nothing can ride in a box that's gone.
 		if ( fishotel_order_has_shiptracker_shipment( $order ) ) {
+			continue;
+		}
+		// A local pickup (v1.33.0) is collected by the customer: no box
+		// leaves for it, so it never anchors the checkout lock, never hosts
+		// the $0 piggyback, never lends its date, and is not re-addressed
+		// when the customer changes their address in My Account.
+		if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order ) ) {
 			continue;
 		}
 		$out[] = $order;

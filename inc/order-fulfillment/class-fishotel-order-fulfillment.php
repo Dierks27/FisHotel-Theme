@@ -948,6 +948,8 @@ class FisHotel_Order_Fulfillment {
 			'err_nested'   => [ 'error', __( 'That order already has combined orders of its own — cannot nest.', 'fishotel' ) ],
 			'err_status'   => [ 'error', __( 'Only processing or on-hold orders can be combined.', 'fishotel' ) ],
 			'err_generic'  => [ 'error', __( 'Could not combine those orders.', 'fishotel' ) ],
+			// A local pickup (v1.33.0) never goes in a box.
+			'err_pickup'   => [ 'error', self::pickup_refusal() ],
 			// Force-combine refused: the candidate (or its fulfillment) already shipped/closed.
 			'err_ff_closed' => [ 'error', __( 'Not combined — the other order (or its fulfillment) has already shipped or closed. The mismatch flag was cleared; this order stays standalone.', 'fishotel' ) ],
 		];
@@ -959,6 +961,26 @@ class FisHotel_Order_Fulfillment {
 			esc_attr( $map[ $msg ][0] ),
 			esc_html( $map[ $msg ][1] )
 		);
+	}
+
+	/** The refusal for a local pickup, naming the order the redirect carries. */
+	private static function pickup_refusal() {
+		$number = isset( $_GET['fishotel_combine_order'] ) ? absint( wp_unslash( $_GET['fishotel_combine_order'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+		if ( $number > 0 ) {
+			/* translators: %d = order number */
+			return sprintf( __( 'Order #%d is a local pickup. Untick Local pickup on it first if it is going in a box.', 'fishotel' ), $number );
+		}
+		return __( 'That order is a local pickup. Untick Local pickup on it first if it is going in a box.', 'fishotel' );
+	}
+
+	/** The id of the first of two orders that is a local pickup (v1.33.0), 0 when neither is. */
+	private static function pickup_of( $primary_id, $secondary_id ) {
+		foreach ( [ $primary_id, $secondary_id ] as $id ) {
+			if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( (int) $id ) ) {
+				return (int) $id;
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -979,6 +1001,10 @@ class FisHotel_Order_Fulfillment {
 		$redirect = $current instanceof WC_Order ? $current->get_edit_order_url() : admin_url();
 
 		$error = self::validate_combine( $primary_id, $secondary_id );
+		if ( 'err_pickup' === $error ) {
+			$pickup = wc_get_order( self::pickup_of( $primary_id, $secondary_id ) );
+			$redirect = add_query_arg( 'fishotel_combine_order', $pickup instanceof WC_Order ? $pickup->get_order_number() : '', $redirect );
+		}
 		if ( '' !== $error ) {
 			self::redirect_with_msg( $redirect, $error );
 		}
@@ -1051,6 +1077,10 @@ class FisHotel_Order_Fulfillment {
 		// Neither order may itself be a fulfillment entity.
 		if ( fishotel_is_fulfillment( $primary ) || fishotel_is_fulfillment( $secondary ) ) {
 			return 'err_generic';
+		}
+		// Neither may be a local pickup (v1.33.0): the customer collects it.
+		if ( self::pickup_of( $primary_id, $secondary_id ) ) {
+			return 'err_pickup';
 		}
 		// Status: both must be processing/on-hold.
 		if ( ! $primary->has_status( [ 'processing', 'on-hold' ] ) || ! $secondary->has_status( [ 'processing', 'on-hold' ] ) ) {
@@ -1221,6 +1251,10 @@ class FisHotel_Order_Fulfillment {
 		foreach ( array_keys( $found ) as $id ) {
 			// Exclude fulfillment entities and orders already folded into one.
 			if ( fishotel_is_fulfillment( $id ) || fishotel_order_get_fulfillment( $id ) ) {
+				continue;
+			}
+			// A local pickup (v1.33.0) is never offered for a box.
+			if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( (int) $id ) ) {
 				continue;
 			}
 			$out[] = $id;

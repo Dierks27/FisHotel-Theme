@@ -282,6 +282,14 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 				// real price, not "not calculated yet" — only fall back to the
 				// placeholder when no rate has been resolved.
 				$shipping_rate    = function_exists( 'fishotel_cart_chosen_shipping_rate' ) ? fishotel_cart_chosen_shipping_rate() : null;
+				// Local pickup (v1.33.0): chosen, the row reads "Local pickup ·
+				// Free"; offered and not chosen, one line under the row.
+				$pickup_row       = function_exists( 'fishotel_theme_pickup_ledger_row' ) ? fishotel_theme_pickup_ledger_row( $shipping_rate ) : null;
+				$pickup_hint      = function_exists( 'fishotel_theme_cart_pickup_hint' ) ? fishotel_theme_cart_pickup_hint() : '';
+				if ( $pickup_row ) {
+					$shipping_label   = $pickup_row['label'];
+					$shipping_subtext = '';
+				}
 				?>
 				<ul class="fh-cart-ledger">
 					<li class="fh-cart-ledger__row">
@@ -310,7 +318,9 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 							<?php endif; ?>
 						</span>
 						<span class="fh-cart-ledger__value">
-							<?php if ( $shipping_total > 0 ) : ?>
+							<?php if ( $pickup_row ) : ?>
+								<?php echo esc_html( $pickup_row['price'] ); ?>
+							<?php elseif ( $shipping_total > 0 ) : ?>
 								<?php echo wc_price( $shipping_total ); ?>
 							<?php elseif ( $shipping_rate ) : ?>
 								<?php echo wc_price( $shipping_rate->get_cost() ); ?>
@@ -321,6 +331,11 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 							<?php endif; ?>
 						</span>
 					</li>
+<?php if ( '' !== $pickup_hint ) : // Column one: with no line the page is, to the character, the one of v1.32.1. ?>
+					<li class="fh-cart-ledger__row fh-cart-ledger__pickup-hint">
+						<span class="fh-cart-ledger__label"><small class="fh-cart-ledger__sub"><?php echo esc_html( $pickup_hint ); ?></small></span>
+					</li>
+<?php endif; ?>
 					<?php foreach ( WC()->cart->get_fees() as $fee ) : ?>
 					<li class="fh-cart-ledger__row fh-cart-ledger__fee">
 						<span class="fh-cart-ledger__label"><?php echo esc_html( $fee->name ); ?></span>

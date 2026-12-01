@@ -1463,6 +1463,24 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 /* Order notes / delivery-date card: hidden when neither WC's notes field
    nor a plugin hook rendered anything inside it (no empty card chrome). */
 .fh-checkout-notes[hidden] { display: none; }
+/* Local pickup (v1.33.0): with the Batch plugin's block wrapper in it
+   (#fishotel-date-zone) WooCommerce swaps the card's content when the
+   address or "Ship to me / Local pickup" changes, without a page load. The
+   card then prints all three titles and the rules below show the one that
+   fits, and hide the card while it holds no field. A browser without :has()
+   keeps the title of page load, and hides a card that was empty then. */
+.fh-checkout-notes--zone .fh-notes-title { display: none; }
+.fh-checkout-notes--zone .fh-notes-title--initial { display: inline; }
+@supports not selector(:has(*)) {
+  .fh-checkout-notes--zone.fh-checkout-notes--empty { display: none; }
+}
+@supports selector(:has(*)) {
+  .fh-checkout-notes--zone .fh-notes-title--initial { display: none; }
+  .fh-checkout-notes--zone:has(.fh-pickup-choice) .fh-notes-title--pickup { display: inline; }
+  .fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):has(#fishotel-shipping-date-field) .fh-notes-title--date { display: inline; }
+  .fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):not(:has(#fishotel-shipping-date-field)) .fh-notes-title--plain { display: inline; }
+  .fh-checkout-notes--zone:not(:has(select, textarea, input:not([type="hidden"]))) { display: none; }
+}
 
 .fh-checkout-card__header {
   padding-bottom: 14px;

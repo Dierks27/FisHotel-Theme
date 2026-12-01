@@ -1049,8 +1049,15 @@ class FisHotel_Shipments_Metabox {
 		$with  = isset( $packing['with'] ) && is_array( $packing['with'] ) ? $packing['with'] : [];
 		$when  = '' !== $state['date'] && strtotime( $state['date'] ) ? date_i18n( get_option( 'date_format' ), strtotime( $state['date'] ) ) : '';
 		$paid  = FisHotel_Shipment_Cost::shipping_paid( $order );
+		// A local pickup (v1.33.0, inc/order-fulfillment/pickup.php) with
+		// nothing stored opens on "Local pickup" — shown, not stored — and
+		// while it is paid-or-awaiting-payment it gets the pickup day and
+		// "Collected — complete the order" instead of the plain Save.
+		$pickup = 'with_order' !== $mode && class_exists( 'FisHotel_Theme_Pickup' ) ? FisHotel_Theme_Pickup::box_view( $order ) : null;
+		$shown  = $pickup && 'label' === $mode ? 'local' : $mode;
+		$collect = $pickup && $pickup['button'];
 		?>
-		<div class="fhsm-ship-mode" data-mode="<?php echo esc_attr( $mode ); ?>">
+		<div class="fhsm-ship-mode" data-mode="<?php echo esc_attr( $mode ); ?>"<?php echo $pickup ? ' data-pickup="1"' : ''; ?>>
 			<?php if ( 'local' === $mode ) : ?>
 				<?php $pickup = FisHotel_Shipment_Cost::pickup_summary( $paid, $state['materials_total'] ); ?>
 				<p class="fhsm-ship-mode-status">
@@ -1134,15 +1141,25 @@ class FisHotel_Shipments_Metabox {
 			<p class="fhsm-ship-mode-pick">
 				<label for="fhsm-ship-mode"><strong><?php esc_html_e( 'How it went out:', 'fishotel' ); ?></strong></label>
 				<select id="fhsm-ship-mode" class="fhsm-ship-mode-select" autocomplete="off">
-					<option value="label" <?php selected( $mode, 'label' ); ?>><?php esc_html_e( 'Shipped with a label — add the shipment below', 'fishotel' ); ?></option>
-					<option value="local" <?php selected( $mode, 'local' ); ?>><?php esc_html_e( 'Local pickup — no label', 'fishotel' ); ?></option>
-					<option value="with_order" <?php selected( $mode, 'with_order' ); ?>><?php esc_html_e( 'Went in another order\'s box', 'fishotel' ); ?></option>
+					<option value="label" <?php selected( $shown, 'label' ); ?>><?php esc_html_e( 'Shipped with a label — add the shipment below', 'fishotel' ); ?></option>
+					<option value="local" <?php selected( $shown, 'local' ); ?>><?php esc_html_e( 'Local pickup — no label', 'fishotel' ); ?></option>
+					<option value="with_order" <?php selected( $shown, 'with_order' ); ?>><?php esc_html_e( 'Went in another order\'s box', 'fishotel' ); ?></option>
 				</select>
 			</p>
-			<div class="fhsm-ship-mode-local"<?php echo 'local' === $mode ? '' : ' hidden'; ?>>
+			<div class="fhsm-ship-mode-local"<?php echo 'local' === $shown ? '' : ' hidden'; ?>>
 				<?php if ( ! empty( $packing['pickup'] ) ) : ?>
 					<?php self::render_packing_block( 'fhsm-pickup', 'pickup', $packing['pickup'] ); ?>
 				<?php endif; ?>
+<?php if ( $collect ) : // Column one: on any other order the box is, to the character, the one of v1.32.1. ?>
+				<p class="fhsm-pickup-day"><?php echo esc_html( $pickup['day_text'] ); ?></p>
+				<p class="fhsm-pickup-collect">
+					<button type="button" class="button button-primary fhsm-pickup-collected" data-nonce="<?php echo esc_attr( $pickup['nonce'] ); ?>"<?php echo $pickup['unpaid'] ? ' disabled' : ''; ?>><?php esc_html_e( 'Collected — complete the order', 'fishotel' ); ?></button>
+					<?php if ( $pickup['unpaid'] ) : ?>
+						<span class="fhsm-pickup-unpaid"><?php esc_html_e( 'Not paid yet', 'fishotel' ); ?></span>
+					<?php endif; ?>
+					<span class="fhsm-message fhsm-pickup-message" aria-live="polite"></span>
+				</p>
+<?php endif; ?>
 			</div>
 			<div class="fhsm-ship-mode-with"<?php echo 'with_order' === $mode ? '' : ' hidden'; ?>>
 				<p class="fhsm-cost-field" data-field="with">
@@ -1153,7 +1170,7 @@ class FisHotel_Shipments_Metabox {
 				</p>
 				<p class="fhsm-ship-with-result" aria-live="polite"><?php echo esc_html( isset( $with['summary'] ) ? $with['summary'] : '' ); ?></p>
 			</div>
-			<p class="fhsm-ship-mode-actions"<?php echo 'label' === $mode ? ' hidden' : ''; ?>>
+			<p class="fhsm-ship-mode-actions"<?php echo ( 'label' === $mode && 'label' === $shown ) || ( $collect && 'local' === $shown ) ? ' hidden' : ''; ?>>
 				<button type="button" class="button button-primary fhsm-ship-mode-save"><?php esc_html_e( 'Save', 'fishotel' ); ?></button>
 				<span class="fhsm-message fhsm-ship-mode-message" aria-live="polite"></span>
 			</p>

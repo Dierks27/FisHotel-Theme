@@ -840,6 +840,36 @@
 		return out;
 	}
 
+	/**
+	 * What "Collected — complete the order" posts (local pickup, v1.33.0):
+	 * the order, this order's own nonce (from the button) and — only when
+	 * the packing block was read — the packing as a JSON string. Never a
+	 * date, a mode or another order: the theme fixes those.
+	 *
+	 * @param {Object} v { orderId, nonce, materials }
+	 */
+	function pickupCollectedFields( v ) {
+		v = v || {};
+		var out = { action: 'fishotel_pickup_collected', nonce: clean( v.nonce ), order_id: clean( v.orderId ) };
+		if ( v.materials ) {
+			out.materials = JSON.stringify( v.materials );
+		}
+		return out;
+	}
+
+	/**
+	 * Whether the plain Save of "How it went out" is hidden: with a label
+	 * picked and nothing stored (as before), and — on a pickup order whose
+	 * Collected button does the work — while Local pickup is picked.
+	 *
+	 * @param {string}  picked       The option picked.
+	 * @param {string}  stored       What ShipTracker has stored (data-mode).
+	 * @param {boolean} hasCollected The box has the Collected button.
+	 */
+	function shipModeActionsHidden( picked, stored, hasCollected ) {
+		return ( picked === 'label' && stored === 'label' ) || ( !! hasCollected && picked === 'local' );
+	}
+
 	if ( typeof module === 'object' && module && module.exports ) {
 		module.exports = {
 			SOURCE_KEY:       SOURCE_KEY,
@@ -881,7 +911,9 @@
 			weatherNotes:     weatherNotes,
 			sharesRecordedBox: sharesRecordedBox,
 			sharedBoxQuestion: sharedBoxQuestion,
-			shipModeFields:   shipModeFields
+			shipModeFields:   shipModeFields,
+			pickupCollectedFields: pickupCollectedFields,
+			shipModeActionsHidden: shipModeActionsHidden
 		};
 	}
 
@@ -1407,7 +1439,7 @@
 			var picked = clean( $mode.find( '.fhsm-ship-mode-select' ).val() );
 			$mode.find( '.fhsm-ship-mode-local' ).prop( 'hidden', picked !== 'local' );
 			$mode.find( '.fhsm-ship-mode-with' ).prop( 'hidden', picked !== 'with_order' );
-			$mode.find( '.fhsm-ship-mode-actions' ).prop( 'hidden', picked === 'label' && $mode.attr( 'data-mode' ) === 'label' );
+			$mode.find( '.fhsm-ship-mode-actions' ).prop( 'hidden', shipModeActionsHidden( picked, $mode.attr( 'data-mode' ), $mode.find( '.fhsm-pickup-collected' ).length > 0 ) );
 		}
 
 		$box.on( 'change', '.fhsm-ship-mode-select', function () {
@@ -1488,6 +1520,37 @@
 				}
 			} ).fail( function () {
 				setMessage( $msg, 'Network error — please retry.', 'error' );
+				$btn.prop( 'disabled', false );
+			} );
+		} );
+
+		// Local pickup (v1.33.0): the customer has collected — ShipTracker
+		// marks it a local pickup (with the packing above), then the order
+		// is completed. A refusal (a label exists, …) is shown, nothing done.
+		$box.on( 'click', '.fhsm-pickup-collected', function () {
+			var $btn = $( this );
+			var $msg = $mode.find( '.fhsm-pickup-message' );
+			var $p   = $mode.find( '.fhsm-ship-mode-local .fhsm-packing' );
+
+			clearCostErrors( $mode );
+			$btn.prop( 'disabled', true );
+			setMessage( $msg, 'Saving…', '' );
+
+			$.post( window.ajaxurl, pickupCollectedFields( {
+				orderId:   orderId,
+				nonce:     $btn.attr( 'data-nonce' ),
+				materials: $p.length ? packingRead( $p, true ) : null
+			} ) ).done( function ( response ) {
+				if ( response && response.success ) {
+					setMessage( $msg, ( response.data && response.data.message ) ? response.data.message : 'Collected.', 'success' );
+					setTimeout( function () { window.location.reload(); }, 600 );
+				} else {
+					var err = responseError( response, 'Could not mark it collected.' );
+					setMessage( $msg, showCostError( $mode, err ) ? 'Not saved — see the highlighted field.' : err, 'error' );
+					$btn.prop( 'disabled', false );
+				}
+			} ).fail( function ( xhr ) {
+				setMessage( $msg, responseError( xhr ? xhr.responseJSON : null, 'Network error — please retry.' ), 'error' );
 				$btn.prop( 'disabled', false );
 			} );
 		} );

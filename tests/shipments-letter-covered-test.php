@@ -20,9 +20,17 @@
  *   - a letter covers only the lines of its own order that it lists; a line
  *     a box holds too stays "[shipped]";
  *   - a voided letter (ShipTracker has no current letter for the row)
- *     covers nothing again; a resent one still covers;
+ *     covers nothing again; after a Resend the line reads what the letter
+ *     in use says, not what the replaced one says;
  *   - a combined order: a source order's letter covers that source's
- *     sticker line, never a line of another source;
+ *     sticker line, never a line of another source; a letter made on the
+ *     combined order itself is listed and covers nothing;
+ *   - a sticker that waits for its letter (ShipTracker's
+ *     FST_Letters::lines_waiting_for_a_letter()) says so, can still be
+ *     ticked by hand and is left out of "Select all unshipped items";
+ *   - once nothing can be ticked and a line went by letter, the tracking
+ *     number fields are gone, and while a letter is not mailed the box
+ *     says what is still to do;
  *   - letters stay out of box cards and of the costs line;
  *   - with ShipTracker 1.9.18 (no letter rows, no FST_Letters), with letter
  *     rows left behind but no FST_Letters, and with ShipTracker switched
@@ -35,8 +43,9 @@
  *   php tests/shipments-letter-covered-test.php --scene=med-sticker --letters=yes
  *
  * prints that scene's HTML (scenes: see SCENES below; letters: yes, no —
- * a ShipTracker 1.9.18 site — rows — letter rows but no FST_Letters — and
- * off — no ShipTracker at all). `--scene=answers` prints what the class
+ * a ShipTracker 1.9.18 site — rows — letter rows but no FST_Letters —
+ * nowait — letters that cannot say which sticker waits — and off — no
+ * ShipTracker at all). `--scene=answers` prints what the class
  * and the checkout helper answer, as JSON. `--theme=DIR` renders another
  * copy of the theme (with no scene: runs every check against it — the
  * theme at v1.32.0 fails them).
@@ -63,6 +72,10 @@ const ONLY_LETTER  = 'No box has gone out yet — only the letter listed below.'
 const ALL_LETTER   = 'Nothing to ship in a box: every item on this order goes by letter.';
 const ALL_MIXED    = 'Nothing left to ship: every item on this order is in a shipment or goes by letter.';
 const ALL_BOXES    = 'All items on this order are covered by shipments.';
+const ONLY_LETTERS = 'No box has gone out yet — only the letters listed below.';
+const ALL_REFUND   = 'Nothing left to ship: every item on this order goes by letter or was refunded.';
+const NOTE_WAITING = '— goes by letter (label not printed yet)';
+const TODO_MAIL    = 'The letter is not mailed yet';
 
 // ── The parent: render every case in a child and look at the HTML ───────
 if ( '' === $opts['scene'] ) {
@@ -121,8 +134,10 @@ if ( '' === $opts['scene'] ) {
 	}
 	/** The letter lines under the boxes, as printed. */
 	function letter_lines( $html ) {
-		preg_match_all( '/<p class="description fhsm-letter">([^<]*)<\/p>/', $html, $m );
-		return $m[1];
+		preg_match_all( '/<p class="description fhsm-letter">(.*?)<\/p>/s', $html, $m );
+		return array_map( static function ( $line ) {
+			return trim( preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( $line ), ENT_QUOTES, 'UTF-8' ) ) );
+		}, $m[1] );
 	}
 	/** data-shipment-id of every box card. */
 	function card_ids( $html ) {
@@ -137,6 +152,22 @@ if ( '' === $opts['scene'] ) {
 	}
 	function has_select_all( $html ) {
 		return false !== strpos( $html, 'id="fhsm-select-all-uncovered"' );
+	}
+	/** The tracking number and carrier fields of the Add Shipment form. */
+	function has_add_fields( $html ) {
+		return false !== strpos( $html, 'id="fhsm-new-tracking"' ) && false !== strpos( $html, 'id="fhsm-new-carrier"' );
+	}
+	/** Class names of each order line: item id => [ classes ]. */
+	function line_classes( $html ) {
+		preg_match_all( '/<li class="([^"]*)">\s*<label>(.*?)<\/label>\s*<\/li>/s', $html, $m, PREG_SET_ORDER );
+		$out = [];
+		foreach ( $m as $li ) {
+			if ( preg_match( '/value="(\d+)"/', $li[2], $v ) ) {
+				$out[ (int) $v[1] ] = array_values( array_filter( explode( ' ', $li[1] ) ) );
+			}
+		}
+		ksort( $out );
+		return $out;
 	}
 	function has_ship_mode( $html ) {
 		return false !== strpos( $html, '<div class="fhsm-ship-mode"' );
@@ -165,11 +196,20 @@ if ( '' === $opts['scene'] ) {
 	check( 'it says every item goes by letter', has( $html, ALL_LETTER ) && ! has( $html, ALL_BOXES ) );
 	check( '"How it went out" is not asked: nothing is left to go out', ! has_ship_mode( $html ) );
 	check( 'the letter still has its own line, and is no box card', [ 'Sticker letter · label printed, not mailed yet — managed in USPS Letter Tracking' ] === letter_lines( $html ) && [] === card_ids( $html ), json_encode( letter_lines( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'nothing says "No box has gone out yet": the letter is all there is', ! has( $html, 'No box has gone out yet' ) );
+	check( 'no tracking number field and no "Add Shipment" heading: there is nothing to type', ! has_add_fields( $html ) && ! has( $html, '<h3>Add Shipment</h3>' ) && has( $html, 'Items on this order:' ) );
+	check( 'the box says what is still to do: mail the letter, click Mark mailed', has( $html, TODO_MAIL ) && has( $html, 'Mark mailed' ) );
+	check( 'a printed letter line is not struck through: no "mailed" class', [ 9001 => [ 'fhsm-line-item-covered', 'fhsm-line-item-letter' ] ] === line_classes( $html ), json_encode( line_classes( $html ) ) );
 
 	echo "a sticker-only order, letter marked mailed\n";
 	$html = render( 'sticker-mailed' );
 	check( 'the sticker line reads "— mailed by letter" and cannot be ticked', [ 9011 => NOTE_MAILED ] === line_notes( $html ) && [ 9011 => true ] === line_disabled( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
 	check( 'no "No shipments yet.", no Add Shipment button', ! has( $html, 'No shipments yet' ) && ! has_add_button( $html ) );
+	check( 'mailed: nothing is left to do, and the line carries the "mailed" class (struck through like a shipped one)', ! has( $html, TODO_MAIL ) && [ 9011 => [ 'fhsm-line-item-covered', 'fhsm-line-item-letter', 'fhsm-line-item-letter-mailed' ] ] === line_classes( $html ), json_encode( line_classes( $html ) ) );
+
+	echo "a sticker-only order with a stored Local pickup mark and a letter\n";
+	$html = render( 'sticker-pickup' );
+	check( 'the mark is still shown, so it can be taken off', has_ship_mode( $html ) && [ 9091 => true ] === line_disabled( $html ) );
 
 	echo "a letter with scans but never marked mailed\n";
 	$html = render( 'sticker-scanned' );
@@ -182,6 +222,7 @@ if ( '' === $opts['scene'] ) {
 	check( 'Add Shipment and "Select all unshipped items" are there for the medication', has_add_button( $html ) && has_select_all( $html ) );
 	check( 'no "No shipments yet.": it says only the letter has gone', ! has( $html, 'No shipments yet' ) && has( $html, ONLY_LETTER ) );
 	check( '"How it went out" is still asked for the medication', has_ship_mode( $html ) );
+	check( 'the tracking number fields are there, and nothing about mailing yet (the form is still open)', has_add_fields( $html ) && has( $html, '<h3>Add Shipment</h3>' ) && ! has( $html, TODO_MAIL ) );
 	check( 'no box card, and the costs line counts no box', [] === card_ids( $html ) && ! has( $html, 'no cost yet' ), costs( $html ) );
 
 	echo "supplier medication in a box + sticker by letter\n";
@@ -193,23 +234,46 @@ if ( '' === $opts['scene'] ) {
 	check( 'the box is the only card', [ 71 ] === card_ids( $html ) );
 	check( 'the costs line is the one without the letter (one box, $9.40)', '' !== costs( $html ) && costs( $html ) === costs( $without ) && has( costs( $html ), '$9.40' ), costs( $html ) . ' / ' . costs( $without ) );
 	check( 'without the letter the sticker is open again', [ 9031 => true, 9032 => false ] === line_disabled( $without ) && has_add_button( $without ) );
+	check( 'nothing can be ticked and a line went by letter: no tracking number fields; the letter is mailed, so nothing is left to do', ! has_add_fields( $html ) && ! has( $html, TODO_MAIL ) );
+	$html = render( 'med-shipped-printed' );
+	check( 'the same with the letter not mailed yet: "nothing left to ship" AND what is still to do', has( $html, ALL_MIXED ) && has( $html, TODO_MAIL ) && [ 9093 => '[shipped]', 9094 => NOTE_PRINTED ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
 
 	echo "a line a box AND a letter list\n";
 	$html = render( 'both' );
 	check( 'it is "[shipped]" — in the box', [ 9036 => '[shipped]', 9037 => '[shipped]' ] === line_notes( $html ) && has( $html, ALL_BOXES ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'no line reads "by letter", so the form is the one of v1.32.0: fields shown, no letter class', has_add_fields( $html ) && has( $html, '<h3>Add Shipment</h3>' ) && ! has( $html, TODO_MAIL ) && [ 9036 => [ 'fhsm-line-item-covered' ], 9037 => [ 'fhsm-line-item-covered' ] ] === line_classes( $html ), json_encode( line_classes( $html ) ) );
 
 	echo "a refunded sticker with a letter\n";
 	$html = render( 'refunded' );
 	check( 'the note says so', [ 9038 => '', 9039 => NOTE_MAILED . ' (refunded)' ] === line_notes( $html ) && [ 9038 => false, 9039 => true ] === line_disabled( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
 
+	echo "the medication refunded in full + a sticker letter\n";
+	$html = render( 'med-refunded' );
+	check( 'neither line can be ticked; the medication reads "[refunded]"', [ 9095 => true, 9096 => true ] === line_disabled( $html ) && [ 9095 => '[refunded]', 9096 => NOTE_PRINTED ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'it does NOT say every item goes by letter — one was refunded', ! has( $html, ALL_LETTER ) && has( $html, ALL_REFUND ) );
+	check( 'nothing is left to go out: no Add Shipment button, no "How it went out", no "No box has gone out yet"', ! has_add_button( $html ) && ! has_ship_mode( $html ) && ! has( $html, 'No box has gone out yet' ) && ! has( $html, 'No shipments yet' ) );
+
 	echo "a voided letter (ShipTracker has no current letter for the row)\n";
 	$html = render( 'voided' );
 	check( 'the sticker line is open again, with no note', [ 9041 => false, 9042 => false ] === line_disabled( $html ) && [ 9041 => '', 9042 => '' ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
 	check( 'Add Shipment is there', has_add_button( $html ) && has_select_all( $html ) );
+	$html = render( 'voided-record' );
+	check( 'a letter record that says "voided" covers nothing either', [ 9097 => false ] === line_disabled( $html ) && [ 9097 => '' ] === line_notes( $html ) && has( $html, 'No shipments yet.' ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
 
-	echo "a resent letter (the first one is still on its way)\n";
+	echo "a resent letter (the first one was mailed; its replacement is not yet)\n";
 	$html = render( 'resent' );
-	check( 'both letters cover the sticker; one is mailed, so it reads mailed', [ 9046 => '', 9047 => NOTE_MAILED ] === line_notes( $html ) && [ 9046 => false, 9047 => true ] === line_disabled( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'both letters cover the sticker; it reads what the letter in use says: not mailed yet', [ 9046 => '', 9047 => NOTE_PRINTED ] === line_notes( $html ) && [ 9046 => false, 9047 => true ] === line_disabled( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'two letters are listed, so the line says "letters"', 2 === count( letter_lines( $html ) ) && has( $html, ONLY_LETTERS ) && ! has( $html, ONLY_LETTER ) );
+	$html = render( 'resent-reversed' );
+	check( 'the same whichever row comes first', [ 9098 => NOTE_PRINTED ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	$html = render( 'resent-mailed' );
+	check( 'once the replacement is mailed it reads "— mailed by letter"', [ 9099 => NOTE_MAILED ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	$html = render( 'resent-alone' );
+	check( 'the replacement was removed again: the first letter, mailed, still covers the line', [ 9114 => NOTE_MAILED ] === line_notes( $html ) && [ 9114 => true ] === line_disabled( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+
+	echo "a second envelope: two letters in use, one mailed, one not\n";
+	$html = render( 'two-letters' );
+	check( 'the line reads "not mailed yet" while one of them is still to mail', [ 9113 => NOTE_PRINTED ] === line_notes( $html ) && has( $html, TODO_MAIL ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
 
 	echo "a letter that lists a line of another order, and one that lists none\n";
 	$html = render( 'foreign' );
@@ -222,11 +286,43 @@ if ( '' === $opts['scene'] ) {
 	$html = render( 'combined' );
 	check( 'the source\'s sticker is covered by its letter; the other source\'s open line is not, though the letter lists it', [ 9051 => true, 9052 => false, 9061 => false, 9062 => true ] === line_disabled( $html ), json_encode( line_disabled( $html ) ) );
 	check( 'notes: the box\'s line "[shipped]", the sticker "— mailed by letter"', [ 9051 => '[shipped]', 9052 => '', 9061 => '', 9062 => NOTE_MAILED ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
-	check( 'the letter line names its source; the box is the only card', [ 'Sticker letter · mailed — managed in USPS Letter Tracking (source: #7011)' ] === letter_lines( $html ) && [ 81 ] === card_ids( $html ), json_encode( letter_lines( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'the letter line says on which order it is managed; the box is the only card', [ 'Sticker letter · mailed — managed in USPS Letter Tracking on its own order, #7011' ] === letter_lines( $html ) && [ 81 ] === card_ids( $html ), json_encode( letter_lines( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'and that order number is a link to it', 1 === preg_match( '/<p class="description fhsm-letter">[^<]*<a href="[^"]*id=7011">#7011<\/a>/', $html ) );
 	$html = render( 'combined-letter-only' );
 	check( 'a combined order with only a letter: no "No shipments yet."', ! has( $html, 'No shipments yet' ) && has( $html, ONLY_LETTER ) && [ 9071 => false, 9081 => true ] === line_disabled( $html ), json_encode( line_disabled( $html ) ) );
 
+	echo "a letter made on the combined order itself\n";
+	$html = render( 'combined-own-letter' );
+	check( 'it is listed, as managed on this order', [ 'Letter · label printed, not mailed yet — managed in USPS Letter Tracking' ] === letter_lines( $html ), json_encode( letter_lines( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'the box does not say "No shipments yet." above it', ! has( $html, 'No shipments yet' ) && has( $html, ONLY_LETTER ) );
+	check( 'it covers nothing: every line can still be ticked', [ 9101 => false, 9102 => false, 9103 => false ] === line_disabled( $html ) && has_add_button( $html ), json_encode( line_disabled( $html ) ) );
+	check( 'the source\'s sticker still waits for its own letter, and says where to print it', [ 9101 => '', 9102 => '', 9103 => '— goes by letter (print its label on order #7041)' ] === line_notes( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+
+	echo "a sticker that waits for its letter (no label printed yet)\n";
+	$html = render( 'waiting' );
+	check( 'it says so, and can still be ticked by hand', [ 9104 => '', 9105 => NOTE_WAITING ] === line_notes( $html ) && [ 9104 => false, 9105 => false ] === line_disabled( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	check( 'its line carries the class "Select all unshipped items" leaves out', [ 9104 => [], 9105 => [ 'fhsm-line-item-letter-waiting' ] ] === line_classes( $html ), json_encode( line_classes( $html ) ) );
+	check( '"Select all unshipped items" is there for the medication, with a line that says the sticker is left out', has_select_all( $html ) && has_add_button( $html ) && has( $html, 'A sticker that goes by letter is left out of "Select all"' ) );
+	check( 'nothing else changed: "No shipments yet.", "How it went out"', has( $html, 'No shipments yet.' ) && has_ship_mode( $html ) && has_add_fields( $html ) );
+	$html = render( 'waiting-only' );
+	check( 'a sticker-only order before its letter: the line can be ticked by hand, but there is nothing for "Select all" to take', [ 9106 => false ] === line_disabled( $html ) && [ 9106 => NOTE_WAITING ] === line_notes( $html ) && ! has_select_all( $html ) && has_add_button( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	$html = render( 'waiting-boxed' );
+	check( 'a waiting sticker that was ticked into a box is "[shipped]", with no letter note or class', [ 9107 => '[shipped]', 9108 => '[shipped]' ] === line_notes( $html ) && ! has( $html, 'goes by letter' ) && ! has( $html, 'fhsm-line-item-letter' ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	$html = render( 'waiting', 'nowait' );
+	check( 'a ShipTracker whose letters cannot say what waits: no note, nothing left out, no error', [ 9104 => '', 9105 => '' ] === line_notes( $html ) && ! has( $html, 'goes by letter' ) && has_select_all( $html ), json_encode( line_notes( $html ), JSON_UNESCAPED_UNICODE ) );
+	$js = (string) file_get_contents( rtrim( $opts['theme'], '/' ) . '/assets/js/admin-shipments.js' );
+	check( 'admin-shipments.js: "Select all unshipped items" leaves the waiting lines out', 1 === preg_match( "/#fhsm-select-all-uncovered'[^}]*\.fhsm-line-item-check:not\(:disabled\)[^}]*\.not\( '\.fhsm-line-item-letter-waiting \.fhsm-line-item-check' \)[^}]*\.prop\( 'checked', this\.checked \)/s", $js ) );
+	$css = (string) file_get_contents( rtrim( $opts['theme'], '/' ) . '/assets/css/admin-shipments.css' );
+	check( 'admin-shipments.css: a letter line is not struck through until it is mailed; a refunded one keeps its strike', 1 === preg_match( '/\.fhsm-line-item-letter:not\(\.fhsm-line-item-refunded\):not\(\.fhsm-line-item-letter-mailed\) \.fhsm-line-item-label\s*\{\s*text-decoration:\s*none;\s*\}/', $css ) && 1 === preg_match( '/\.fhsm-line-item-covered \.fhsm-line-item-label,\s*\.fhsm-line-item-refunded \.fhsm-line-item-label\s*\{\s*text-decoration:\s*line-through;/', $css ) );
+
 	echo "ShipTracker 1.9.18 (no letter rows, no FST_Letters), rows left behind, ShipTracker off\n";
+	foreach ( [ 'waiting', 'waiting-only', 'combined-own-letter', 'med-refunded' ] as $scene ) {
+		$none = render( $scene, 'no' );
+		$rows = render( $scene, 'rows' );
+		check( "$scene / 1.9.18: nothing about letters, the tracking number fields as before", ! has( $none, 'letter' ) && has_add_fields( $none ) && has( $none, '<h3>Add Shipment</h3>' ) && ! has( $none, 'fhsm-line-item-letter' ) );
+		check( "$scene / rows but no FST_Letters: no line is noted, covered or left out", [] === array_filter( array_diff( line_notes( $rows ), [ '[refunded]' ] ) ) && ! has( $rows, 'goes by letter' ) && ! has( $rows, 'fhsm-line-item-letter' ) && has_add_fields( $rows ) );
+	}
+	check( 'combined-own-letter / rows but no FST_Letters: the combined order\'s own letter row is not read at all — the page of 1.9.18', no_blank_lines( render( 'combined-own-letter', 'rows' ) ) === no_blank_lines( render( 'combined-own-letter', 'no' ) ) );
 	foreach ( [ 'sticker-only', 'sticker-mailed', 'med-sticker', 'voided', 'plain-letter', 'combined-letter-only' ] as $scene ) {
 		$none = render( $scene, 'no' );
 		check( "$scene / 1.9.18: every line open, no letter wording, \"No shipments yet.\" as before", ! in_array( true, line_disabled( $none ), true ) && ! has( $none, 'letter' ) && has( $none, 'No shipments yet.' ) && has_add_button( $none ) );
@@ -251,7 +347,23 @@ if ( '' === $opts['scene'] ) {
 	check( 'get_covered_item_ids(): medication in a box + sticker → both', isset( $covered['med-shipped'] ) && [ 9031, 9032 ] === $covered['med-shipped'] );
 	check( 'get_covered_item_ids(): a voided letter → nothing', isset( $covered['voided'] ) && [] === $covered['voided'] );
 	check( 'get_covered_item_ids(): combined → the box\'s line and the letter\'s own sticker', isset( $covered['combined'] ) && [ 9051, 9062 ] === $covered['combined'] );
-	check( 'get_letter_covered_items(): printed / mailed per line', [ 'sticker-only' => [ 9001 => 'printed' ], 'sticker-mailed' => [ 9011 => 'mailed' ], 'med-shipped' => [ 9032 => 'mailed' ], 'voided' => [], 'resent' => [ 9047 => 'mailed' ], 'foreign' => [], 'combined' => [ 9062 => 'mailed' ] ] === array_intersect_key( $by, array_flip( [ 'sticker-only', 'sticker-mailed', 'med-shipped', 'voided', 'resent', 'foreign', 'combined' ] ) ), json_encode( $by ) );
+	check( 'get_letter_covered_items(): printed / mailed per line', [ 'sticker-only' => [ 9001 => 'printed' ], 'sticker-mailed' => [ 9011 => 'mailed' ], 'med-shipped' => [ 9032 => 'mailed' ], 'voided' => [], 'resent' => [ 9047 => 'printed' ], 'foreign' => [], 'combined' => [ 9062 => 'mailed' ], 'combined-own-letter' => [], 'combined-own-lines' => [], 'waiting' => [], 'resent-alone' => [ 9114 => 'mailed' ], 'two-letters' => [ 9113 => 'printed' ] ] == array_intersect_key( $by, array_flip( [ 'sticker-only', 'sticker-mailed', 'med-shipped', 'voided', 'resent', 'foreign', 'combined', 'combined-own-letter', 'combined-own-lines', 'waiting', 'resent-alone', 'two-letters' ] ) ), json_encode( $by ) );
+	check( 'get_covered_item_ids(): a letter made on a combined order covers none of that order\'s own copied lines', isset( $covered['combined-own-lines'] ) && [] === $covered['combined-own-lines'], json_encode( isset( $covered['combined-own-lines'] ) ? $covered['combined-own-lines'] : null ) );
+	$waiting = isset( $a['waiting'] ) ? $a['waiting'] : [];
+	check( 'get_letter_waiting_ids(): the flagged order without a letter → its sticker; with a letter, or in a combined order whose source has one → none', [ 'waiting' => [ 9105 ], 'waiting-only' => [ 9106 ], 'combined-own-letter' => [ 9103 ], 'sticker-only' => [], 'med-sticker' => [], 'combined' => [], 'plain-letter' => [] ] == array_intersect_key( $waiting, array_flip( [ 'waiting', 'waiting-only', 'combined-own-letter', 'sticker-only', 'med-sticker', 'combined', 'plain-letter' ] ) ), json_encode( $waiting ) );
+	$pure = isset( $a['pure'] ) ? $a['pure'] : [];
+	check( 'letter_line_ids(): only a letter\'s row, only a list, each id once, no 0 / negative / nested ids', [
+		'list' => [ 5, 7 ], 'array' => [ 5, 7 ], 'strings' => [ 5 ], 'twice' => [ 5 ], 'zero-negative' => [ 5 ], 'nested' => [ 5 ], 'float' => [ 5 ],
+		'empty-string' => [], 'spaces' => [], 'null' => [], 'not-json' => [], 'number' => [], 'true' => [], 'object' => [], 'empty-list' => [], 'a-box' => [], 'not-a-row' => [],
+	] === ( isset( $pure['ids'] ) ? $pure['ids'] : null ), json_encode( isset( $pure['ids'] ) ? $pure['ids'] : null ) );
+	check( 'letter_is_mailed(): Mark mailed\'s time decides by itself; a zero or empty time does not; a status past "label created" does', [
+		'time, label_created' => true, 'time, no status' => true, 'zero time' => false, 'empty time' => false, 'null time' => false,
+		'no time, in_transit' => true, 'no time, unknown' => false, 'no time, empty status' => false, 'no time, label_created' => false,
+	] === ( isset( $pure['mailed'] ) ? $pure['mailed'] : null ), json_encode( isset( $pure['mailed'] ) ? $pure['mailed'] : null ) );
+	check( 'empty_line(): no letter, one letter, several', [ 'No shipments yet.', ONLY_LETTER, ONLY_LETTERS, ONLY_LETTER ] === ( isset( $pure['empty'] ) ? $pure['empty'] : null ), json_encode( isset( $pure['empty'] ) ? $pure['empty'] : null, JSON_UNESCAPED_UNICODE ) );
+	check( 'all_done_line(): boxes only is the old sentence; a letter, a box and a refund are each named only when there', [
+		ALL_BOXES, ALL_BOXES, ALL_LETTER, ALL_MIXED, ALL_REFUND, 'Nothing left to ship: every item on this order is in a shipment, goes by letter or was refunded.',
+	] === ( isset( $pure['done'] ) ? $pure['done'] : null ), json_encode( isset( $pure['done'] ) ? $pure['done'] : null, JSON_UNESCAPED_UNICODE ) );
 	check( 'resolve_shipments() still leaves the letters out (boxes only)', isset( $a['boxes'] ) && [ 'sticker-only' => [], 'med-shipped' => [ 71 ], 'combined' => [ 81 ] ] === array_intersect_key( $a['boxes'], array_flip( [ 'sticker-only', 'med-shipped', 'combined' ] ) ), json_encode( isset( $a['boxes'] ) ? $a['boxes'] : null ) );
 	$left = isset( $a['box_left'] ) ? $a['box_left'] : [];
 	$st   = isset( $a['shiptracker'] ) ? $a['shiptracker'] : [];
@@ -371,8 +483,40 @@ $orders = [
 	7020 => new WC_Order( 7020, [ 9071 => [ 'Royal Gramma', 1 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7901 ] ),
 	7021 => new WC_Order( 7021, [ 9081 => [ 'Reef Sticker', 1 ] ], $flag + [ '_fishotel_fulfilled_by_order' => 7901 ] ),
 	7901 => new WC_Order( 7901, [], [ 'sources' => [ 7020, 7021 ] ] ),
+	// A sticker-only order that was marked "Local pickup" before its letter was made.
+	7040 => new WC_Order( 7040, [ 9091 => [ 'Reef Sticker', 1 ] ], $flag ),
+	// The supplier's box has a tracking number; the letter label is printed, not mailed.
+	7042 => new WC_Order( 7042, [ 9093 => [ 'Sample Dewormer 5g', 1 ], 9094 => [ 'Reef Sticker', 1 ] ], [ 'shipping' => '8.00', '_fishotel_sticker_mail_letter' => 1 ] ),
+	// The medication was refunded in full; the sticker's letter label is printed.
+	7043 => new WC_Order( 7043, [ 9095 => [ 'Sample Dewormer 5g', 1 ], 9096 => [ 'Reef Sticker', 1 ] ], $flag + [ 'refunded' => [ 9095 => 1 ] ] ),
+	// A row whose letter record itself says "voided" (a reader that does not leave those out).
+	7044 => new WC_Order( 7044, [ 9097 => [ 'Reef Sticker', 1 ] ], $flag ),
+	// A Resend whose rows come the other way round, and one whose replacement is mailed.
+	7045 => new WC_Order( 7045, [ 9098 => [ 'Reef Sticker', 1 ] ], $flag ),
+	7046 => new WC_Order( 7046, [ 9099 => [ 'Reef Sticker', 1 ] ], $flag ),
+	// A combined order on whose own screen a letter was made; its source 7041's sticker still waits.
+	7039 => new WC_Order( 7039, [ 9101 => [ 'Royal Gramma', 1 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7902 ] ),
+	7041 => new WC_Order( 7041, [ 9102 => [ 'Sample Dewormer 5g', 1 ], 9103 => [ 'Reef Sticker', 1 ] ], $flag + [ '_fishotel_fulfilled_by_order' => 7902 ] ),
+	7902 => new WC_Order( 7902, [], [ 'sources' => [ 7039, 7041 ] ] ),
+	// A combined order that carries copies of its sources' lines; a letter made on it lists one.
+	7050 => new WC_Order( 7050, [ 9112 => [ 'Reef Sticker', 1 ] ], $flag + [ '_fishotel_fulfilled_by_order' => 7903 ] ),
+	7903 => new WC_Order( 7903, [ 9111 => [ 'Reef Sticker', 1 ] ], [ 'sources' => [ 7050 ] ] ),
+	// A second envelope: two letters in use, the first not mailed, the second mailed.
+	7051 => new WC_Order( 7051, [ 9113 => [ 'Reef Sticker', 2 ] ], $flag ),
+	// A Resend whose replacement was removed again: only the first, mailed, letter is left.
+	7052 => new WC_Order( 7052, [ 9114 => [ 'Reef Sticker', 1 ] ], $flag ),
+	// Medication + sticker, the sticker goes by letter, no letter label printed yet.
+	7047 => new WC_Order( 7047, [ 9104 => [ 'Sample Dewormer 5g', 1 ], 9105 => [ 'Reef Sticker', 1 ] ], $flag ),
+	// A sticker and nothing else, no letter label printed yet.
+	7048 => new WC_Order( 7048, [ 9106 => [ 'Reef Sticker', 1 ] ], $flag ),
+	// The waiting sticker was ticked into the supplier's box all the same.
+	7049 => new WC_Order( 7049, [ 9107 => [ 'Sample Dewormer 5g', 1 ], 9108 => [ 'Reef Sticker', 1 ] ], $flag ),
 ];
 const SCENES = [
+	'sticker-pickup' => 7040, 'med-shipped-printed' => 7042, 'med-refunded' => 7043, 'voided-record' => 7044,
+	'resent-reversed' => 7045, 'resent-mailed' => 7046, 'combined-own-letter' => 7902,
+	'combined-own-lines' => 7903, 'two-letters' => 7051, 'resent-alone' => 7052,
+	'waiting' => 7047, 'waiting-only' => 7048, 'waiting-boxed' => 7049,
 	'sticker-only' => 7001, 'sticker-mailed' => 7002, 'sticker-scanned' => 7012, 'med-sticker' => 7003, 'med-shipped' => 7004,
 	'both' => 7013, 'refunded' => 7014, 'voided' => 7005, 'resent' => 7006, 'foreign' => 7007, 'plain-letter' => 7008,
 	'combined' => 7900, 'combined-letter-only' => 7901,
@@ -409,6 +553,8 @@ if ( 'off' !== $opts['letters'] ) {
 				71 => [ 7004, '1ZSUP0001', [ 9031 ], '12x12x12', '9.40', 'ups', 'in_transit' ],
 				73 => [ 7013, '1ZSUP0002', [ 9036, 9037 ], '12x12x12', '9.10', 'ups', 'in_transit' ],
 				81 => [ 7010, '1ZCMB0002', [ 9051 ], '12x12x12', '31.00', 'ups', 'in_transit' ],
+				91 => [ 7042, '1ZSUP0003', [ 9093 ], '12x12x12', '9.40', 'ups', 'in_transit' ],
+				99 => [ 7049, '1ZSUP0004', [ 9107, 9108 ], '12x12x12', '9.40', 'ups', 'in_transit' ],
 			];
 			if ( 'no' !== $GLOBALS['opts']['letters'] ) {
 				$rows += [
@@ -427,6 +573,21 @@ if ( 'off' !== $opts['letters'] ) {
 					// 7011's letter lists its own sticker and, wrongly, the open line of 7010.
 					82 => [ 7011, '0031090000000000002255555', [ 9062, 9052 ], null, null, 'usps_letter', 'in_transit' ],
 					83 => [ 7021, '0031090000000000002355555', [ 9081 ], null, null, 'usps_letter', 'label_created' ],
+					90 => [ 7040, '0031090000000000002455555', [ 9091 ], null, null, 'usps_letter', 'label_created' ],
+					92 => [ 7042, '0031090000000000002555555', [ 9094 ], null, null, 'usps_letter', 'label_created' ],
+					93 => [ 7043, '0031090000000000002655555', [ 9096 ], null, null, 'usps_letter', 'label_created' ],
+					94 => [ 7044, '0031090000000000002755555', [ 9097 ], null, null, 'usps_letter', 'label_created' ],
+					// 7045: the letter in use (not mailed) has the LOWER row id, the resent one the higher.
+					95 => [ 7045, '0031090000000000002855555', [ 9098 ], null, null, 'usps_letter', 'label_created' ],
+					96 => [ 7045, '0031090000000000002955555', [ 9098 ], null, null, 'usps_letter', 'in_transit' ],
+					97 => [ 7046, '0031090000000000003055555', [ 9099 ], null, null, 'usps_letter', 'in_transit' ],
+					98 => [ 7046, '0031090000000000003155555', [ 9099 ], null, null, 'usps_letter', 'in_transit' ],
+					// Made on the combined order's own screen: ShipTracker lists no line for it.
+					89 => [ 7902, '0031090000000000003255555', [], null, null, 'usps_letter', 'label_created' ],
+					100 => [ 7903, '0031090000000000003355555', [ 9111 ], null, null, 'usps_letter', 'label_created' ],
+					101 => [ 7051, '0031090000000000003455555', [ 9113 ], null, null, 'usps_letter', 'label_created' ],
+					102 => [ 7051, '0031090000000000003555555', [ 9113 ], null, null, 'usps_letter', 'in_transit' ],
+					103 => [ 7052, '0031090000000000003655555', [ 9114 ], null, null, 'usps_letter', 'in_transit' ],
 				];
 			}
 			ksort( $rows );
@@ -460,13 +621,13 @@ if ( 'off' !== $opts['letters'] ) {
 		}
 		public static function get_box_cost( $tracking_number ) { return null; }
 	}
-	if ( 'yes' === $opts['letters'] ) {
+	if ( 'yes' === $opts['letters'] || 'nowait' === $opts['letters'] ) {
 		/**
 		 * ShipTracker 1.10.0's letters table, as FST_Letters::get_by_shipment()
 		 * reads it: the current (not voided) letter of a shipment row, null
 		 * when there is none. Row 65's only letter was voided.
 		 */
-		class FST_Letters {
+		class FST_Letters_Table {
 			const LETTERS = [
 				61 => [ 'sticker', 'active', null ],
 				62 => [ 'sticker', 'active', '2026-11-20 10:00:00' ],
@@ -481,7 +642,48 @@ if ( 'off' !== $opts['letters'] ) {
 				76 => [ 'sticker', 'active', null ],
 				82 => [ 'sticker', 'active', '2026-11-23 09:00:00' ],
 				83 => [ 'sticker', 'active', null ],
+				89 => [ 'letter', 'active', null ],
+				90 => [ 'sticker', 'active', null ],
+				92 => [ 'sticker', 'active', null ],
+				93 => [ 'sticker', 'active', null ],
+				94 => [ 'sticker', 'voided', null ],
+				95 => [ 'sticker', 'active', null ],
+				96 => [ 'sticker', 'resent', '2026-11-10 09:00:00' ],
+				97 => [ 'sticker', 'resent', '2026-11-10 09:00:00' ],
+				98 => [ 'sticker', 'active', '2026-11-24 09:00:00' ],
+				100 => [ 'sticker', 'active', null ],
+				101 => [ 'stickers', 'active', null ],
+				102 => [ 'stickers', 'active', '2026-11-24 09:00:00' ],
+				103 => [ 'sticker', 'resent', '2026-11-10 09:00:00' ],
 			];
+		}
+	}
+	if ( 'nowait' === $opts['letters'] ) {
+		// A ShipTracker whose letters class has no lines_waiting_for_a_letter().
+		class FST_Letters extends FST_Letters_Table {}
+	} elseif ( 'yes' === $opts['letters'] ) {
+		class FST_Letters extends FST_Letters_Table {
+			/**
+			 * As ShipTracker 1.10.0 answers it: the sticker lines of an order
+			 * flagged "sticker goes by letter" that has no letter row yet.
+			 */
+			public static function lines_waiting_for_a_letter( $order ) {
+				if ( ! $order || ! $order->get_meta( '_fishotel_sticker_mail_letter' ) ) {
+					return [];
+				}
+				foreach ( FST_Shipment::get_by_order( $order->get_id() ) as $row ) {
+					if ( 'usps_letter' === $row->carrier ) {
+						return [];
+					}
+				}
+				$ids = [];
+				foreach ( $order->get_items() as $item_id => $item ) {
+					if ( false !== strpos( $item->get_name(), 'Sticker' ) ) {
+						$ids[] = (int) $item_id;
+					}
+				}
+				return $ids;
+			}
 			public static function get_by_shipment( $shipment_id ) {
 				$l = isset( self::LETTERS[ (int) $shipment_id ] ) ? self::LETTERS[ (int) $shipment_id ] : null;
 				return $l ? (object) [ 'id' => 500 + (int) $shipment_id, 'shipment_id' => (int) $shipment_id, 'contents' => $l[0], 'state' => $l[1], 'mailed_at' => $l[2] ] : null;
@@ -515,7 +717,8 @@ if ( 'off' !== $opts['letters'] ) {
 	}
 	class FST_Ship_Mode {
 		public static function describe( $order ) {
-			return [ 'mode' => 'label', 'with_order_id' => null, 'with_order_number' => null, 'date' => null, 'materials' => null, 'materials_total' => null ];
+			// Order 7040 was marked "Local pickup" before its letter was made.
+			return [ 'mode' => 7040 === $order->get_id() ? 'local' : 'label', 'with_order_id' => null, 'with_order_number' => null, 'date' => null, 'materials' => null, 'materials_total' => null ];
 		}
 		public static function get_riders_of( $order_id ) { return []; }
 		public static function host_order_ids( $order ) { return [ $order->get_id() ]; }
@@ -537,7 +740,7 @@ require_once FISHOTEL_THEME_DIR . '/inc/order-fulfillment/class-fishotel-shipmen
 
 if ( 'answers' === $opts['scene'] ) {
 	require_once FISHOTEL_THEME_DIR . '/inc/order-fulfillment/reorder-helpers.php';
-	$out = [ 'covered' => [], 'by_letter' => [], 'boxes' => [], 'box_left' => [], 'shiptracker' => [], 'all_covered' => [] ];
+	$out = [ 'covered' => [], 'by_letter' => [], 'waiting' => [], 'boxes' => [], 'box_left' => [], 'shiptracker' => [], 'all_covered' => [], 'pure' => [] ];
 	foreach ( SCENES as $scene => $order_id ) {
 		$order = $orders[ $order_id ];
 		$ff    = fishotel_is_fulfillment( $order );
@@ -549,6 +752,9 @@ if ( 'answers' === $opts['scene'] ) {
 			ksort( $by );
 			$out['by_letter'][ $scene ] = $by;
 		}
+		if ( method_exists( 'FisHotel_Shipments_Metabox', 'get_letter_waiting_ids' ) ) {
+			$out['waiting'][ $scene ] = FisHotel_Shipments_Metabox::get_letter_waiting_ids( FisHotel_Shipments_Metabox::resolve_displayable_items( $order, $ff ) );
+		}
 		$out['boxes'][ $scene ] = array_map( static function ( $row ) {
 			return (int) $row->id;
 		}, FisHotel_Shipments_Metabox::resolve_shipments( $order, $ff ) );
@@ -559,6 +765,40 @@ if ( 'answers' === $opts['scene'] ) {
 		$out['box_left'][ $order_id ]    = fishotel_order_has_shiptracker_shipment( $order );
 		$out['shiptracker'][ $order_id ] = $service->is_order_fully_shipped( $order );
 		$out['all_covered'][ $order_id ] = [] === array_diff( array_keys( $order->get_items() ), FisHotel_Shipments_Metabox::get_covered_item_ids( $order, false ) );
+	}
+	// The pure helpers, on rows no ShipTracker screen writes.
+	$row = static function ( $ids, $carrier = 'usps_letter' ) {
+		return (object) [ 'id' => 1, 'carrier' => $carrier, 'line_item_ids' => $ids ];
+	};
+	$out['pure']['ids'] = [];
+	foreach ( [
+		'list' => $row( '[5,7]' ), 'array' => $row( [ 5, 7 ] ), 'strings' => $row( '["5"]' ), 'twice' => $row( '[5,5,"5"]' ), 'zero-negative' => $row( '[0,-7,5]' ),
+		'nested' => $row( '[[9],5]' ), 'float' => $row( '[5.7]' ), 'empty-string' => $row( '' ), 'spaces' => $row( '  ' ), 'null' => $row( null ), 'not-json' => $row( 'not json' ),
+		'number' => $row( '5' ), 'true' => $row( 'true' ), 'object' => $row( '{"a":0}' ), 'empty-list' => $row( '[]' ), 'a-box' => $row( '[5,7]', 'ups' ), 'not-a-row' => 'usps_letter',
+	] as $name => $r ) {
+		$out['pure']['ids'][ $name ] = FisHotel_Shipment_Cost::letter_line_ids( $r );
+	}
+	$out['pure']['mailed'] = [
+		'time, label_created'    => FisHotel_Shipment_Cost::letter_is_mailed( 'label_created', '2026-11-20 10:00:00' ),
+		'time, no status'        => FisHotel_Shipment_Cost::letter_is_mailed( '', '2026-11-20 10:00:00' ),
+		'zero time'              => FisHotel_Shipment_Cost::letter_is_mailed( 'label_created', '0000-00-00 00:00:00' ),
+		'empty time'             => FisHotel_Shipment_Cost::letter_is_mailed( 'label_created', ' ' ),
+		'null time'              => FisHotel_Shipment_Cost::letter_is_mailed( 'label_created', null ),
+		'no time, in_transit'    => FisHotel_Shipment_Cost::letter_is_mailed( 'in_transit', null ),
+		'no time, unknown'       => FisHotel_Shipment_Cost::letter_is_mailed( 'unknown', null ),
+		'no time, empty status'  => FisHotel_Shipment_Cost::letter_is_mailed( '', null ),
+		'no time, label_created' => FisHotel_Shipment_Cost::letter_is_mailed( 'label_created', '' ),
+	];
+	$out['pure']['empty'] = [
+		FisHotel_Shipments_Metabox::empty_line( 0 ), FisHotel_Shipments_Metabox::empty_line( 1 ),
+		FisHotel_Shipments_Metabox::empty_line( 2 ), FisHotel_Shipments_Metabox::empty_line( true ),
+	];
+	if ( method_exists( 'FisHotel_Shipments_Metabox', 'all_done_line' ) ) {
+		$out['pure']['done'] = [
+			FisHotel_Shipments_Metabox::all_done_line( 0, 2, 0 ), FisHotel_Shipments_Metabox::all_done_line( 0, 1, 1 ),
+			FisHotel_Shipments_Metabox::all_done_line( 1, 0, 0 ), FisHotel_Shipments_Metabox::all_done_line( 1, 2, 0 ),
+			FisHotel_Shipments_Metabox::all_done_line( 1, 0, 1 ), FisHotel_Shipments_Metabox::all_done_line( 2, 1, 1 ),
+		];
 	}
 	echo json_encode( $out );
 	exit( 0 );

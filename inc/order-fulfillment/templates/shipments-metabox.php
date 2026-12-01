@@ -11,7 +11,8 @@
  *   array    $letters           USPS letter rows (ShipTracker v1.10.0) — never boxes, one plain line each
  *   int[]    $covered_ids       lines with nothing left to ship: in a box, or covered by a letter
  *   array    $letter_items      lines only a letter covers (v1.32.1): item id => 'mailed' | 'printed'
- *   bool     $has_live_letter   a letter ShipTracker still has on record is on this view
+ *   int      $live_letters      how many letters ShipTracker still has on record are on this view
+ *   int[]    $letter_waiting    sticker lines that wait for a letter not made yet (v1.32.1)
  *   bool     $cost_supported   ShipTracker records label costs (v1.9.17+)
  *   array    $cost_boxes       ShipTracker's standard boxes [ { name, dims } ]
  *   string[] $cost_sources     ShipTracker's label sources
@@ -38,20 +39,21 @@ $no_shipments   = empty( $shipments ) && empty( $legacy_shipments );
 // the letter has its line. A mark stored earlier is still shown, so it can
 // be taken off.
 $letter_items     = isset( $letter_items ) && is_array( $letter_items ) ? $letter_items : [];
-$has_live_letter  = ! empty( $has_live_letter );
-$letter_only_done = $no_shipments && ! empty( $letter_items )
-	&& empty( FisHotel_Shipments_Metabox::open_item_ids( $items_by_source, $covered_ids ) )
+$live_letters     = isset( $live_letters ) ? (int) $live_letters : 0;
+$letter_waiting   = isset( $letter_waiting ) && is_array( $letter_waiting ) ? array_map( 'intval', $letter_waiting ) : [];
+$line_counts      = FisHotel_Shipments_Metabox::line_counts( $items_by_source, $covered_ids, $letter_items );
+$letter_only_done = $no_shipments && $line_counts['letter'] > 0 && 0 === $line_counts['open']
 	&& ( ! $has_packing || 'label' === $packing['ship_mode']['mode'] );
 
-// What the Add Shipment form says once no line can be ticked. With a line
-// gone by letter the sentence says so; with boxes only it is the one it
-// always was.
-$all_done = __( 'All items on this order are covered by shipments.', 'fishotel' );
-if ( ! empty( $letter_items ) ) {
-	$all_done = count( $letter_items ) === count( $covered_ids )
-		? __( 'Nothing to ship in a box: every item on this order goes by letter.', 'fishotel' )
-		: __( 'Nothing left to ship: every item on this order is in a shipment or goes by letter.', 'fishotel' );
-}
+// Nothing can be ticked and a line went by letter: there is no tracking
+// number to type, so the Add Shipment heading and its two fields are left
+// out and only the lines and what became of them are shown. With boxes
+// only the form is the one it always was.
+$letters_closed = 0 === $line_counts['open'] && $line_counts['letter'] > 0;
+
+// What the form says once no line can be ticked. With a line gone by letter
+// the sentence says so; with boxes only it is the one it always was.
+$all_done = FisHotel_Shipments_Metabox::all_done_line( $line_counts['letter'], $line_counts['box'], $line_counts['refunded'] );
 
 $show_ship_mode = $has_packing && $no_shipments && ! $is_fulfillment && class_exists( 'FST_Shipment' ) && ! $letter_only_done;
 $ship_mode      = $show_ship_mode ? $packing['ship_mode']['mode'] : 'label';
@@ -139,11 +141,11 @@ if ( $from_packing && null !== $packing_data ) {
 		<?php if ( ! class_exists( 'FST_Shipment' ) ) : ?>
 			<p class="fhsm-empty"><em><?php esc_html_e( 'ShipTracker plugin is not active — shipment data is unavailable.', 'fishotel' ); ?></em></p>
 		<?php elseif ( $show_ship_mode ) : ?>
-			<?php FisHotel_Shipments_Metabox::render_ship_mode( $order, $packing, $has_live_letter ); ?>
+			<?php FisHotel_Shipments_Metabox::render_ship_mode( $order, $packing, $live_letters ); ?>
 		<?php elseif ( $letter_only_done ) : ?>
 			<?php // Every line went by letter: the letter's own line, below, is all there is to show. ?>
 		<?php elseif ( $no_shipments ) : ?>
-			<p class="fhsm-empty"><?php echo esc_html( FisHotel_Shipments_Metabox::empty_line( $has_live_letter ) ); ?></p>
+			<p class="fhsm-empty"><?php echo esc_html( FisHotel_Shipments_Metabox::empty_line( $live_letters ) ); ?></p>
 			<?php if ( $has_packing && $is_fulfillment && ! empty( $items_by_source ) ) : ?>
 				<p class="description fhsm-ship-mode-sources">
 					<?php
@@ -275,7 +277,7 @@ if ( $from_packing && null !== $packing_data ) {
 		<?php endforeach; ?>
 
 		<?php if ( ! empty( $letters ) ) : ?>
-			<?php FisHotel_Shipments_Metabox::render_letters( $letters, $is_fulfillment ); ?>
+			<?php FisHotel_Shipments_Metabox::render_letters( $letters, $is_fulfillment, $order->get_id() ); ?>
 		<?php endif; ?>
 
 		<?php if ( $has_packing && ! empty( $packing['riders'] ) ) : ?>
@@ -289,6 +291,9 @@ if ( $from_packing && null !== $packing_data ) {
 	</div>
 
 	<div class="fhsm-add-shipment">
+		<?php if ( $letters_closed ) : ?>
+			<p><strong><?php esc_html_e( 'Items on this order:', 'fishotel' ); ?></strong></p>
+		<?php else : ?>
 		<h3><?php esc_html_e( 'Add Shipment', 'fishotel' ); ?></h3>
 
 		<p>
@@ -305,8 +310,14 @@ if ( $from_packing && null !== $packing_data ) {
 		</p>
 
 		<p><strong><?php esc_html_e( 'Items in this shipment:', 'fishotel' ); ?></strong></p>
+		<?php endif; ?>
 
-		<?php $any_uncovered = false; ?>
+		<?php
+		$any_uncovered = false;
+		// Lines "Select all unshipped items" takes: open, and not waiting for a letter.
+		$any_selectable = false;
+		$any_waiting    = false;
+		?>
 		<?php foreach ( $items_by_source as $source_id => $group ) : ?>
 			<?php if ( $is_fulfillment ) : ?>
 				<h4 class="fhsm-source-heading">
@@ -341,8 +352,16 @@ if ( $from_packing && null !== $packing_data ) {
 
 					// Unavailable = nothing left to ship: already shipped, gone by letter, or fully refunded.
 					$is_unavailable = $is_covered || $fully_refunded;
+					// Still open, but its letter label is not printed yet: it says so,
+					// stays tickable by hand and is left out of "Select all".
+					$waits_letter   = ! $is_unavailable && in_array( (int) $item_id, $letter_waiting, true );
 					if ( ! $is_unavailable ) {
 						$any_uncovered = true;
+						if ( $waits_letter ) {
+							$any_waiting = true;
+						} else {
+							$any_selectable = true;
+						}
 					}
 
 					$li_classes = [];
@@ -351,6 +370,13 @@ if ( $from_packing && null !== $packing_data ) {
 					}
 					if ( '' !== $by_letter ) {
 						$li_classes[] = 'fhsm-line-item-letter';
+						// Mailed: struck through like a line that left in a box.
+						if ( 'mailed' === $by_letter ) {
+							$li_classes[] = 'fhsm-line-item-letter-mailed';
+						}
+					}
+					if ( $waits_letter ) {
+						$li_classes[] = 'fhsm-line-item-letter-waiting';
 					}
 					// Strike-through only when nothing remains to ship. A partial
 					// refund stays selectable (and shows "× N available").
@@ -394,6 +420,8 @@ if ( $from_packing && null !== $packing_data ) {
 								<em class="fhsm-covered-note">[<?php esc_html_e( 'shipped', 'fishotel' ); ?>]</em>
 							<?php elseif ( $fully_refunded ) : ?>
 								<em class="fhsm-covered-note fhsm-refunded-note">[<?php esc_html_e( 'refunded', 'fishotel' ); ?>]</em>
+							<?php elseif ( $waits_letter ) : ?>
+								<em class="fhsm-covered-note fhsm-letter-note"><?php echo esc_html( FisHotel_Shipment_Cost::letter_waiting_note( $is_fulfillment && $source_order ? $source_order->get_order_number() : '' ) ); ?></em>
 							<?php endif; ?>
 						</label>
 					</li>
@@ -402,12 +430,30 @@ if ( $from_packing && null !== $packing_data ) {
 		<?php endforeach; ?>
 
 		<?php if ( $any_uncovered ) : ?>
+			<?php if ( ! $any_waiting ) : ?>
 			<p>
 				<label>
 					<input type="checkbox" id="fhsm-select-all-uncovered">
 					<?php esc_html_e( 'Select all unshipped items', 'fishotel' ); ?>
 				</label>
 			</p>
+			<?php else : ?>
+				<?php if ( $any_selectable ) : ?>
+					<p>
+						<label>
+							<input type="checkbox" id="fhsm-select-all-uncovered">
+							<?php esc_html_e( 'Select all unshipped items', 'fishotel' ); ?>
+						</label>
+					</p>
+				<?php endif; ?>
+				<p class="description fhsm-letter-waiting-hint">
+					<?php
+					echo $is_fulfillment
+						? esc_html__( 'A sticker that goes by letter is left out of "Select all": its letter label is printed on the order it was bought on, in the USPS Letter Tracking box there. Tick it here only if it really went in this box.', 'fishotel' )
+						: esc_html__( 'A sticker that goes by letter is left out of "Select all": print its letter label in the USPS Letter Tracking box. Tick it here only if it really went in this box.', 'fishotel' );
+					?>
+				</p>
+			<?php endif; ?>
 			<?php // Label cost — only when ShipTracker records it, and only when a shipment can be added. ?>
 			<?php if ( $cost_supported ) : ?>
 				<div class="fhsm-new-cost">
@@ -469,6 +515,16 @@ if ( $from_packing && null !== $packing_data ) {
 			</p>
 		<?php else : ?>
 			<p class="fhsm-all-covered"><em><?php echo esc_html( $all_done ); ?></em></p>
+			<?php if ( $line_counts['printed'] > 0 ) : ?>
+				<?php // "Nothing left to ship" is not "done" while a letter is still on the desk. ?>
+				<p class="fhsm-letter-todo">
+					<?php
+					echo $is_fulfillment
+						? esc_html__( 'The letter is not mailed yet. Once it is in the mail, click Mark mailed in the USPS Letter Tracking box on the letter\'s own order.', 'fishotel' )
+						: esc_html__( 'The letter is not mailed yet. Once it is in the mail, click Mark mailed in the USPS Letter Tracking box.', 'fishotel' );
+					?>
+				</p>
+			<?php endif; ?>
 		<?php endif; ?>
 	</div>
 

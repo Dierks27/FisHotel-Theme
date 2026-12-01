@@ -99,7 +99,7 @@ if ( '' === $opts['scene'] ) {
 	}
 	/** The page with its letter lines taken out, and its blank lines (only the template's whitespace). */
 	function without_letter_lines( $html ) {
-		return no_blank_lines( preg_replace( '/<p class="description fhsm-letter">[^<]*<\/p>/', '', $html ) );
+		return no_blank_lines( preg_replace( '/<p class="description fhsm-letter">[^<]*(?:<a href="[^"]*">[^<]*<\/a>)?<\/p>/', '', $html ) );
 	}
 	/** The same, with the line shown while only a letter is on the order put back to "No shipments yet." (v1.32.1). */
 	function without_letter_words( $html ) {
@@ -182,7 +182,8 @@ if ( '' === $opts['scene'] ) {
 	echo "a combined order\n";
 	$with    = render( 'combined', 'yes' );
 	$without = render( 'combined', 'no' );
-	check( 'a source order\'s letter: one line, with its source, not a sticker letter', [ 'Letter · mailed, USPS reports a problem — managed in USPS Letter Tracking (source: #6005)' ] === letter_lines( $with ), json_encode( letter_lines( $with ) ) );
+	// v1.32.1: the line says on which order the letter is managed, and links there.
+	check( 'a source order\'s letter: one line, naming and linking its own order, not a sticker letter', 1 === preg_match_all( '/<p class="description fhsm-letter">([^<]*)<a href="[^"]*id=6005">#6005<\/a><\/p>/', $with, $own ) && 'Letter · mailed, USPS reports a problem — managed in USPS Letter Tracking on its own order, ' === html_entity_decode( $own[1][0], ENT_QUOTES, 'UTF-8' ) && 1 === substr_count( $with, 'class="description fhsm-letter"' ), substr( $with, (int) strpos( $with, 'fhsm-letter' ), 300 ) );
 	check( 'the shared box\'s two cards only', [ 94, 95 ] === card_ids( $with ) );
 	check( 'the source\'s line that is not in the box stays open', [ 8041 => true, 8051 => true, 8052 => false ] === line_disabled( $with ), json_encode( line_disabled( $with ) ) );
 	check( 'apart from that line, the page without the letter', without_letter_lines( $with ) === no_blank_lines( $without ) );

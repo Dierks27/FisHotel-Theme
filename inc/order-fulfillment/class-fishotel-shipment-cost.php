@@ -208,6 +208,23 @@ class FisHotel_Shipment_Cost {
 	}
 
 	/**
+	 * What stands after a sticker line that waits for its letter (ShipTracker
+	 * says the sticker goes by letter and no letter label is made yet):
+	 * "— goes by letter (label not printed yet)". On a combined order the
+	 * label is printed on the order the sticker was bought on, so the note
+	 * names it.
+	 *
+	 * @param string $print_on Order number to print the label on, '' on the order's own screen.
+	 * @return string Plain text.
+	 */
+	public static function letter_waiting_note( $print_on = '' ) {
+		$print_on = is_scalar( $print_on ) ? trim( (string) $print_on ) : '';
+		return '' === $print_on
+			? '— goes by letter (label not printed yet)'
+			: '— goes by letter (print its label on order #' . $print_on . ')';
+	}
+
+	/**
 	 * Whether a letter holds stickers. What ShipTracker recorded inside it
 	 * (wp_fst_letters.contents: 'sticker', 'letter', …) decides; with nothing
 	 * recorded, the order's "stickers by letter" flag does.

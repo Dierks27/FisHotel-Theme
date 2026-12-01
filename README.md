@@ -72,6 +72,98 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### Local pickup (v1.33.0 — needs FisHotel Batch Manager 10.39, switched off until the owner ticks it)
+Files: `inc/order-fulfillment/pickup.php` (new), `functions.php`,
+`inc/order-fulfillment/reorder-helpers.php`, `class-fishotel-checkout-reuse.php`,
+`class-fishotel-fulfillment.php`, `class-fishotel-order-fulfillment.php`,
+`class-fishotel-shipments-metabox.php`, `templates/shipments-metabox.php`,
+`woocommerce/cart/cart.php`, `woocommerce/checkout/review-order.php`,
+`woocommerce/checkout/form-checkout.php`, `woocommerce/myaccount/orders.php`,
+`assets/css/woocommerce.css`, `assets/js/admin-shipments.js`.
+
+Customers in Minnesota, Wisconsin, South Dakota, North Dakota and Iowa can choose to collect
+their order at the shop. The Batch plugin (10.39) offers it, keeps the pickup day and the
+settings (Batch HQ → Delivery → Local pickup, off until ticked), and writes every customer text.
+The theme only has to know a pickup when it meets one. A pickup is an order with order meta
+`_fishotel_pickup = '1'`, or — made before that existed — a shipping line with WooCommerce's
+`local_pickup` or `pickup_location` method; its day is `_fishotel_pickup_date` (YYYY-MM-DD) and
+it never has a delivery date. With the Batch plugin there, its `fishotel_is_pickup_order()` and
+`fishotel_pickup_date()` answer; without it the theme reads the order the same way
+(`fishotel_theme_is_pickup_order()`, `fishotel_theme_pickup_date()`). The theme defines
+`FISHOTEL_THEME_PICKUP_AWARE`; the Batch plugin offers no pickup without it.
+
+Nothing below changes an order that is not a pickup, and no pickup exists until the owner
+switches pickup on.
+
+- **A pickup is never an open order another checkout rides on.** The open-order list
+  (`fishotel_get_open_unshipped_orders_for_customer()`) leaves pickups out, so a pickup never
+  locks the next checkout's address, never makes its shipping $0, never lends it a delivery
+  date, and is not re-addressed when the customer changes their address in My Account.
+- **The newest open order is looked up behind a pickup.** `fishotel_get_open_unshipped_order_for_customer()`
+  asks the list for 10 and takes the first; it asked for 1, so a newest pickup — or a newest
+  order whose box has already left — hid an older open order that the $0 rule (which scans 10)
+  still found. That second case is a small change for shipped orders too: the lock card now
+  shows the older open order the $0 line already named.
+- **The $0 rule never touches a pickup rate**, and `FisHotel_Checkout_Reuse::host_order_for_cart( $destination )`
+  (new, public) gives the Batch plugin the order the $0 rule rides on, so pickup is offered only
+  to a cart that rides on nothing. A new pickup order is never marked as riding with another.
+- **A pickup is never folded into a combined box** — not on payment (auto-combine skips it, and
+  raises no "address differs" flag against it), not by Combine into this order (refused: `Order
+  #N is a local pickup. Untick Local pickup on it first if it is going in a box.`), not by
+  Force combine anyway (refused with the same line and an order note), not by Scan for
+  Combinable Orders (left out of every group). `create_fulfillment()` and `add_source()` refuse
+  a pickup whoever calls them.
+- **Cart and checkout say "Local pickup · Free"** in the shipping row when pickup is chosen
+  (`fishotel_theme_pickup_ledger_row()`), and the cart says `Local pickup is available at
+  checkout — free.` under the shipping row when the Batch plugin offers this cart pickup and
+  shipping is still chosen (`fishotel_theme_cart_pickup_hint()`). The theme draws no chooser of
+  its own: the Batch plugin draws "Ship to me / Local pickup" inside the date block.
+- **The date-and-notes card follows the choice without a page load.** With the Batch plugin's
+  block wrapper (`#fishotel-date-zone`) in it, WooCommerce swaps the block when the address or
+  the choice changes; the card prints its three titles and the stylesheet shows `DELIVERY OR
+  PICKUP DATE & NOTES` while the choice is there, the date title while only the date is, `ORDER
+  NOTES` otherwise, and hides the card while it holds no field (`fishotel_theme_notes_card()`,
+  CSS `:has()`; an older browser keeps the title of page load). Without the wrapper (Batch 10.38
+  or off) the card is to the character the card of v1.32.1.
+- **My Account → orders** shows `Pickup · Dec 5, 2026` in the date column of a pickup with its day.
+- **The Shipments box opens on "Local pickup".** On a pickup with no shipment and nothing marked,
+  "How it went out" shows "Local pickup — no label" (shown, not stored), the bags the box already
+  suggests, `Pickup day: Saturday, December 5, 2026` (or `not chosen yet — set it in the date
+  box.`) and one button, **Collected — complete the order** (off, with `Not paid yet`, while
+  the order is On hold). It asks ShipTracker's own service
+  (`FisHotel_ShipTracker::instance()->order->set_ship_mode()`, ShipTracker 1.9.18 and 1.10.x
+  alike) for the "Local pickup" mark with those bags and no date — ShipTracker stamps today in
+  the site's time zone — then sets the order Completed with the note `Local pickup collected.`
+  If ShipTracker refuses (the order has a label, other orders went in its box, an unknown
+  supply) its message is shown and the order is not completed. Without ShipTracker the order is
+  completed and nothing is marked. Above Add Shipment: `This order is a local pickup. To ship it
+  instead, see the date box.`
+- **Completed any other way** (the orders list, the status box): the same mark is asked for
+  without bags; a mark already stored is kept; if ShipTracker refuses, one order note says why.
+- **ShipTracker's "FisHotel Pickup" side box is hidden on pickup orders.** Its "Send Pickup Ready
+  Email" button sends the carrier-style "available for pickup" e-mail, with no day and no
+  address; customers now choose their day.
+- **Holidays** (Batch 10.39 closes UPS holidays): the customer's own date change reads the
+  blocked dates through `get_option( 'fishotel_shipping_blacklist' )`
+  (`inc/customer/shipping-days-helper.php`), which the Batch plugin extends with the closed
+  delivery dates — no theme change.
+
+Tests: `php tests/pickup-open-orders-test.php` (the list, the look-up behind a pickup and behind
+a box that left, the $0 rule and `host_order_for_cart()` case by case, every combine door),
+`php tests/pickup-collected-test.php` (Collected with packing and no date, ShipTracker's
+refusals, who it is for, ShipTracker off or older, the request's nonce and rights, the completed
+hook, the hidden side box; it runs itself again with the Batch plugin's helpers stubbed),
+`php tests/pickup-checkout-wording-test.php` (ledger row, cart line, notes card and its CSS,
+My Account), `php tests/shipments-pickup-render-test.php` (the real box: paid, unpaid, no day,
+collected; a shipped order's box to the character the same with and without the pickup code),
+`node tests/admin-shipments-pickup.test.js` (what Collected posts, when Save hides). Shared
+stand-ins: `tests/lib/pickup-stubs.php` (not a test; CI runs `tests/*.php` only).
+
+By hand, on a copy with Batch 10.39 and pickup ticked: an MN checkout shows "Ship to me / Local
+pickup", the card title follows the choice, the ledger reads "Local pickup · Free"; the paid
+order's Shipments box opens on Local pickup with the button; Collected completes it and
+ShipTracker's "Local pickup" mark carries today's date; no "FisHotel Pickup" box on the order.
+
 ### A sticker that went by letter is not left to ship (v1.32.1 — ShipTracker v1.10.0)
 Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php`,
 `inc/order-fulfillment/templates/shipments-metabox.php`,

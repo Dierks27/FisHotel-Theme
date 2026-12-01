@@ -291,9 +291,14 @@ if ( $from_packing && null !== $packing_data ) {
 	</div>
 
 	<div class="fhsm-add-shipment">
-		<?php if ( $letters_closed ) : ?>
-			<p><strong><?php esc_html_e( 'Items on this order:', 'fishotel' ); ?></strong></p>
-		<?php else : ?>
+<?php
+// The v1.32.1 conditions in this form start in the first column, so that
+// where they do not apply the form is, to the character, the one of
+// v1.32.0 (a tag's own indent would be printed).
+?>
+<?php if ( $letters_closed ) : ?>
+		<p><strong><?php esc_html_e( 'Items on this order:', 'fishotel' ); ?></strong></p>
+<?php else : ?>
 		<h3><?php esc_html_e( 'Add Shipment', 'fishotel' ); ?></h3>
 
 		<p>
@@ -310,7 +315,7 @@ if ( $from_packing && null !== $packing_data ) {
 		</p>
 
 		<p><strong><?php esc_html_e( 'Items in this shipment:', 'fishotel' ); ?></strong></p>
-		<?php endif; ?>
+<?php endif; ?>
 
 		<?php
 		$any_uncovered = false;
@@ -430,30 +435,23 @@ if ( $from_packing && null !== $packing_data ) {
 		<?php endforeach; ?>
 
 		<?php if ( $any_uncovered ) : ?>
-			<?php if ( ! $any_waiting ) : ?>
+<?php if ( $any_selectable ) : ?>
 			<p>
 				<label>
 					<input type="checkbox" id="fhsm-select-all-uncovered">
 					<?php esc_html_e( 'Select all unshipped items', 'fishotel' ); ?>
 				</label>
 			</p>
-			<?php else : ?>
-				<?php if ( $any_selectable ) : ?>
-					<p>
-						<label>
-							<input type="checkbox" id="fhsm-select-all-uncovered">
-							<?php esc_html_e( 'Select all unshipped items', 'fishotel' ); ?>
-						</label>
-					</p>
-				<?php endif; ?>
-				<p class="description fhsm-letter-waiting-hint">
-					<?php
-					echo $is_fulfillment
-						? esc_html__( 'A sticker that goes by letter is left out of "Select all": its letter label is printed on the order it was bought on, in the USPS Letter Tracking box there. Tick it here only if it really went in this box.', 'fishotel' )
-						: esc_html__( 'A sticker that goes by letter is left out of "Select all": print its letter label in the USPS Letter Tracking box. Tick it here only if it really went in this box.', 'fishotel' );
-					?>
-				</p>
-			<?php endif; ?>
+<?php endif; ?>
+<?php if ( $any_waiting ) : ?>
+			<p class="description fhsm-letter-waiting-hint">
+				<?php
+				echo $is_fulfillment
+					? esc_html__( 'A sticker that goes by letter is left out of "Select all": its letter label is printed on the order it was bought on, in the USPS Letter Tracking box there. Tick it here only if it really went in this box.', 'fishotel' )
+					: esc_html__( 'A sticker that goes by letter is left out of "Select all": print its letter label in the USPS Letter Tracking box. Tick it here only if it really went in this box.', 'fishotel' );
+				?>
+			</p>
+<?php endif; ?>
 			<?php // Label cost — only when ShipTracker records it, and only when a shipment can be added. ?>
 			<?php if ( $cost_supported ) : ?>
 				<div class="fhsm-new-cost">
@@ -515,16 +513,15 @@ if ( $from_packing && null !== $packing_data ) {
 			</p>
 		<?php else : ?>
 			<p class="fhsm-all-covered"><em><?php echo esc_html( $all_done ); ?></em></p>
-			<?php if ( $line_counts['printed'] > 0 ) : ?>
-				<?php // "Nothing left to ship" is not "done" while a letter is still on the desk. ?>
-				<p class="fhsm-letter-todo">
-					<?php
-					echo $is_fulfillment
-						? esc_html__( 'The letter is not mailed yet. Once it is in the mail, click Mark mailed in the USPS Letter Tracking box on the letter\'s own order.', 'fishotel' )
-						: esc_html__( 'The letter is not mailed yet. Once it is in the mail, click Mark mailed in the USPS Letter Tracking box.', 'fishotel' );
-					?>
-				</p>
-			<?php endif; ?>
+<?php if ( $line_counts['printed'] > 0 ) : // "Nothing left to ship" is not "done" while a letter is still on the desk. ?>
+			<p class="fhsm-letter-todo">
+				<?php
+				echo $is_fulfillment
+					? esc_html__( 'The letter is not mailed yet. Once it is in the mail, click Mark mailed in the USPS Letter Tracking box on the letter\'s own order.', 'fishotel' )
+					: esc_html__( 'The letter is not mailed yet. Once it is in the mail, click Mark mailed in the USPS Letter Tracking box.', 'fishotel' );
+				?>
+			</p>
+<?php endif; ?>
 		<?php endif; ?>
 	</div>
 

@@ -58,6 +58,10 @@ class FisHotel_Date_Unlock_Metabox {
 		if ( function_exists( 'fishotel_is_fulfillment' ) && fishotel_is_fulfillment( $order ) ) {
 			return;
 		}
+		// A local pickup (v1.33.0) has no delivery date for the customer to change.
+		if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order ) ) {
+			return;
+		}
 		add_meta_box(
 			'fishotel-date-change-unlock',
 			__( 'Date Change Override', 'fishotel' ),

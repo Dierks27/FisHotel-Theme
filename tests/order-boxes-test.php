@@ -33,6 +33,8 @@ function wc_get_page_screen_id( $s ) { return 'woocommerce_page_wc-orders'; }
 function get_current_screen() { return (object) [ 'id' => $GLOBALS['screen'] ?? 'shop_order' ]; }
 function wc_get_order( $id ) { return $GLOBALS['orders'][ (int) $id ] ?? false; }
 function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['pmeta'][ $id ][ $key ] ?? ''; }
+/** The theme's pickup answer (inc/order-fulfillment/pickup.php), as far as these boxes ask it. */
+function fishotel_theme_is_pickup_order( $order ) { return '1' === (string) $order->get_meta( '_fishotel_pickup' ); }
 class WP_Post {
 	public $ID; public $post_type;
 	public function __construct( $id, $type ) { $this->ID = $id; $this->post_type = $type; }
@@ -150,6 +152,8 @@ $unlock = function ( $order ) {
 check( 'normal order: box', 1 === count( $unlock( $fish_only ) ) );
 check( 'folded source: box stays (self-serve reads the override from it)', 1 === count( $unlock( $src_fish ) ) );
 check( 'combined box: no box (as before)', [] === $unlock( $box_ea ) );
+$pickup_order = new WC_Order( 9901, [ '_fishotel_pickup' => '1', '_fishotel_pickup_date' => '2026-12-04' ] );
+check( 'a local pickup: no box (it has no delivery date to change; review: owner eyes, finding 11)', [] === $unlock( $pickup_order ) );
 
 echo "Combined-box item meta\n";
 $hidden = FisHotel_Fulfillment::hide_source_line_item_meta( [ '_qty', '_line_total' ] );

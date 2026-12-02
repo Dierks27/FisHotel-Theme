@@ -37,11 +37,15 @@ do_action( 'woocommerce_before_account_orders', $has_orders );
 					</td>
 					<td class="col-delivery" data-title="<?php esc_attr_e( 'Delivery Date', 'fishotel' ); ?>">
 						<?php
-						$delivery_date = function_exists( 'fishotel_get_effective_delivery_date' )
+						// A local pickup with its day (v1.33.0): "Pickup · Dec 5, 2026".
+						$pickup_text   = function_exists( 'fishotel_theme_account_pickup_text' ) ? fishotel_theme_account_pickup_text( $order ) : '';
+						$delivery_date = '' !== $pickup_text ? '' : ( function_exists( 'fishotel_get_effective_delivery_date' )
 							? fishotel_get_effective_delivery_date( $order )
-							: (string) $order->get_meta( '_fishotel_shipping_date' );
+							: (string) $order->get_meta( '_fishotel_shipping_date' ) );
 						$delivery_ts   = '' !== $delivery_date ? strtotime( $delivery_date ) : false;
-						if ( $delivery_ts ) {
+						if ( '' !== $pickup_text ) {
+							echo esc_html( $pickup_text );
+						} elseif ( $delivery_ts ) {
 							echo esc_html( date_i18n( 'M j, Y', $delivery_ts ) );
 							if ( class_exists( 'FisHotel_Self_Serve_Date' ) && FisHotel_Self_Serve_Date::can_change( $order ) ) {
 								printf(

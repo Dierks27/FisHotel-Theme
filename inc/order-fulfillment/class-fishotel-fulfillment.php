@@ -298,6 +298,17 @@ class FisHotel_Fulfillment {
 	 * Blocks both reduce (on Processing/Completed) and restore (on Cancelled/
 	 * Refunded) so the wrapper is transparent to WC's stock system.
 	 */
+	/**
+	 * True when the order is a local pickup (v1.33.0, inc/order-fulfillment/pickup.php):
+	 * the customer collects it, so it never goes in a combined box.
+	 *
+	 * @param int|WC_Order $order
+	 * @return bool
+	 */
+	public static function is_pickup( $order ) {
+		return function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order );
+	}
+
 	public static function skip_stock_for_fulfillment( $can, $order ) {
 		if ( $order instanceof WC_Order && self::is_fulfillment( $order ) ) {
 			return false;
@@ -387,6 +398,14 @@ class FisHotel_Fulfillment {
 		$sources = [];
 		foreach ( array_unique( array_map( 'intval', $source_ids ) ) as $sid ) {
 			$o = wc_get_order( $sid );
+			// A local pickup (v1.33.0) never goes in a box: refuse the whole
+			// box rather than make one the caller did not ask for.
+			if ( $o instanceof WC_Order && self::is_pickup( $o ) ) {
+				if ( function_exists( 'wc_get_logger' ) ) {
+					wc_get_logger()->warning( sprintf( 'Fulfillment create refused: order #%d is a local pickup.', (int) $sid ), [ 'source' => 'fishotel-fulfillment' ] );
+				}
+				return null;
+			}
 			if ( $o instanceof WC_Order
 				&& 'shop_order' === $o->get_type()
 				&& ! self::is_fulfillment( $o )
@@ -474,6 +493,10 @@ class FisHotel_Fulfillment {
 			return false;
 		}
 		if ( ! $o instanceof WC_Order || 'shop_order' !== $o->get_type() || self::is_fulfillment( $o ) || self::get_fulfillment( $o ) ) {
+			return false;
+		}
+		// A local pickup (v1.33.0) never goes in a box.
+		if ( self::is_pickup( $o ) ) {
 			return false;
 		}
 		try {
@@ -726,6 +749,11 @@ class FisHotel_Fulfillment {
 			if ( self::is_fulfillment( $order ) || self::get_fulfillment( $order ) ) {
 				return;
 			}
+			// A local pickup (v1.33.0) is collected by the customer: it is
+			// never folded, and never flagged against another order.
+			if ( self::is_pickup( $order ) ) {
+				return;
+			}
 
 			$others = self::customer_open_orders( $order );
 			if ( empty( $others ) ) {
@@ -817,6 +845,10 @@ class FisHotel_Fulfillment {
 		$out = [];
 		foreach ( array_keys( $found ) as $id ) {
 			if ( self::is_fulfillment( $id ) || self::get_fulfillment( $id ) ) {
+				continue;
+			}
+			// A local pickup (v1.33.0) has no box to share.
+			if ( self::is_pickup( $id ) ) {
 				continue;
 			}
 			// A box that already left can't host the new order — the lock
@@ -2064,7 +2096,21 @@ class FisHotel_Fulfillment {
 		if ( $order instanceof WC_Order ) {
 			$cand_id   = (int) $order->get_meta( self::META_COMBINE_SKIPPED_WITH );
 			$candidate = wc_get_order( $cand_id );
-			if ( $candidate instanceof WC_Order && ! self::is_fulfillment( $order ) && ! self::get_fulfillment( $order ) ) {
+			$pickup = 0;
+			if ( $candidate instanceof WC_Order && self::is_pickup( $candidate ) ) {
+				$pickup = $candidate;
+			} elseif ( self::is_pickup( $order ) ) {
+				$pickup = $order;
+			}
+			if ( $pickup instanceof WC_Order ) {
+				// A local pickup (v1.33.0) never goes in a box.
+				$order->add_order_note( sprintf(
+					/* translators: %s = order number */
+					__( 'Force combine refused: order #%s is a local pickup. Flag cleared.', 'fishotel' ),
+					$pickup->get_order_number()
+				) );
+				$redirect = add_query_arg( [ 'fishotel_combine_msg' => 'err_pickup', 'fishotel_combine_order' => $pickup->get_order_number() ], $redirect );
+			} elseif ( $candidate instanceof WC_Order && ! self::is_fulfillment( $order ) && ! self::get_fulfillment( $order ) ) {
 				// The flag may be days old: by now the candidate (or its
 				// fulfillment) may have shipped. Combining into a closed box
 				// would hide this order from the orders list for good, so
@@ -2390,6 +2436,10 @@ class FisHotel_Fulfillment {
 				continue;
 			}
 			if ( self::is_fulfillment( $o ) || self::get_fulfillment( $o ) ) {
+				continue;
+			}
+			// A local pickup (v1.33.0) is never offered for a box.
+			if ( self::is_pickup( $o ) ) {
 				continue;
 			}
 			$cid = (int) $o->get_customer_id();

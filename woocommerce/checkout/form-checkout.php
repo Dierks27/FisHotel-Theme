@@ -210,10 +210,16 @@ $show_coupon_form    = wc_coupons_enabled() && WC()->cart && ! WC()->cart->is_em
 				// #fishotel-shipping-date-field wraps the picker (and its "no
 				// dates" notice) but NOT the reorder lock's bare hidden input.
 				$has_date_picker   = false !== strpos( $notes_fields_html, 'id="fishotel-shipping-date-field"' );
+				// Local pickup (v1.33.0): with the Batch plugin's block wrapper
+				// (id="fishotel-date-zone") in the card, WooCommerce swaps its
+				// content when the address or "Ship to me / Local pickup"
+				// changes, so the title and an empty card are left to the
+				// stylesheet. Without the wrapper the card is the one of v1.32.1.
+				$notes_card        = fishotel_theme_notes_card( $notes_fields_html, $has_notes_fields, $has_date_picker, $section_notes, $section_notes_plain );
 				?>
-				<div class="fh-checkout-card fh-checkout-notes"<?php echo $has_notes_fields ? '' : ' hidden'; ?>>
+				<div class="fh-checkout-card fh-checkout-notes<?php echo esc_attr( $notes_card['class'] ); ?>"<?php echo $notes_card['hidden'] ? ' hidden' : ''; ?>>
 					<header class="fh-checkout-card__header">
-						<span class="fh-checkout-card__eyebrow"><?php echo esc_html( $has_date_picker ? $section_notes : $section_notes_plain ); ?></span>
+						<span class="fh-checkout-card__eyebrow"><?php echo $notes_card['title_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in fishotel_theme_notes_card(). ?></span>
 					</header>
 					<div class="woocommerce-additional-fields">
 						<?php echo $notes_fields_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- buffered WC form fields + plugin hook output, already escaped at source. ?>

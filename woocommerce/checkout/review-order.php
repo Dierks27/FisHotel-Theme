@@ -39,6 +39,12 @@ $shipping_total  = $cart->get_shipping_total();
 // not "not calculated yet" — only fall back to the placeholder when no rate
 // has been resolved.
 $shipping_rate   = function_exists( 'fishotel_cart_chosen_shipping_rate' ) ? fishotel_cart_chosen_shipping_rate() : null;
+// Local pickup chosen (v1.33.0): the row reads "Local pickup · Free".
+$pickup_row      = function_exists( 'fishotel_theme_pickup_ledger_row' ) ? fishotel_theme_pickup_ledger_row( $shipping_rate ) : null;
+if ( $pickup_row ) {
+	$shipping_label  = $pickup_row['label'];
+	$shipping_subtxt = '';
+}
 $noun            = function_exists( 'fishotel_cart_preset_noun' )
 	? fishotel_cart_preset_noun( $preset, $cart_count )
 	: ( $cart_count === 1 ? __( 'item', 'fishotel' ) : __( 'items', 'fishotel' ) );
@@ -215,7 +221,9 @@ if ( function_exists( 'WC_GC' ) ) {
 				<?php endif; ?>
 			</td>
 			<td class="fh-statement-ledger__value">
-				<?php if ( $shipping_total > 0 ) : ?>
+				<?php if ( $pickup_row ) : ?>
+					<?php echo esc_html( $pickup_row['price'] ); ?>
+				<?php elseif ( $shipping_total > 0 ) : ?>
 					<?php echo wc_price( $shipping_total ); ?>
 				<?php elseif ( $shipping_rate ) : ?>
 					<?php echo wc_price( $shipping_rate->get_cost() ); ?>

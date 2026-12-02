@@ -368,6 +368,11 @@ class FisHotel_Checkout_Reuse {
 			if ( ! $rate instanceof WC_Shipping_Rate ) {
 				continue;
 			}
+			// A local pickup rate (v1.33.0) is free already and rides on
+			// nothing: its price, taxes and "Local pickup" label stay.
+			if ( function_exists( 'fishotel_theme_is_pickup_rate' ) && fishotel_theme_is_pickup_rate( $rate ) ) {
+				continue;
+			}
 			$rate->set_cost( 0 );
 			$rate->set_taxes( [] );
 			// Suffix the label so the $0 line reads as a piggyback, not free
@@ -384,12 +389,45 @@ class FisHotel_Checkout_Reuse {
 	}
 
 	/**
+	 * The open order this cart rides on for free at this destination — the
+	 * order the $0 rule names on the shipping line — or null when the cart
+	 * pays its own shipping (no open order, another address, an open order
+	 * that cannot carry this cart, or the rule switched off).
+	 *
+	 * Public for the Batch plugin (10.39), which offers local pickup only
+	 * to a cart that rides on nothing: it asks this same answer the $0 rule
+	 * acts on, so its "travels with your open order" line is never untrue.
+	 *
+	 * @param array|null $destination A shipping package's destination; null
+	 *                                reads the customer's shipping address.
+	 * @return WC_Order|null
+	 */
+	public static function host_order_for_cart( $destination = null ) {
+		if ( self::disabled() ) {
+			return null;
+		}
+		$state = self::reuse_state( is_array( $destination ) ? $destination : null );
+		if ( 'match' !== $state['state'] ) {
+			return null;
+		}
+		$source = self::piggyback_source_order();
+		if ( $source instanceof WC_Order ) {
+			return $source;
+		}
+		return $state['order'] instanceof WC_Order ? $state['order'] : null;
+	}
+
+	/**
 	 * Record _fishotel_piggyback_of on the new order when it piggybacks on an
 	 * existing open order, giving admin a visible backlink (and a hook to
 	 * reverse the piggyback if the orders ultimately can't be combined).
+	 * A local pickup (v1.33.0) rides with nothing and is never marked.
 	 */
 	public static function mark_piggyback( $order, $data ) {
 		if ( self::disabled() || ! $order instanceof WC_Order ) {
+			return;
+		}
+		if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order ) ) {
 			return;
 		}
 		$source = self::piggyback_source_order();

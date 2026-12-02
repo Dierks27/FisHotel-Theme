@@ -10,8 +10,9 @@
  * so such a fish can still be on the grid (a size marked in stock with an
  * empty price box). Its card printed an empty price row and the cards did
  * not line up. Now its footer says "Unavailable" and, when a price is
- * still known, "Last price $X" — muted, nothing to click but the card
- * itself, never "Add to cart".
+ * still known, "Last listed $X" — muted, nothing to click but the card
+ * itself, never "Add to cart". ("Last price" was not used: in shop talk
+ * it can read as a final, lowest offer.)
  *
  * The last price, in this order:
  *   1. the lowest regular price still stored on the product (simple) or on
@@ -21,7 +22,12 @@
  *      (product meta _fh_last_price, written from v1.34.0 on: a size's or a
  *      simple product's "Regular price" box emptied, or a priced size
  *      deleted);
- *   3. else nothing: "Unavailable" alone.
+ *   3. else the Selling Price the FisHotel Batch plugin keeps on the
+ *      product (_fishotel_selling_price): Batch copies it into Regular
+ *      price, and when Regular price is emptied it keeps its own copy —
+ *      so a fish whose box was emptied before 1.34.0 still has a price;
+ *   4. else nothing: "Unavailable" alone.
+ * The regular price is shown, not a sale price: it is what was listed.
  * No order is read: a price agreed with one customer is never shown.
  *
  * The rules (last_price(), pick(), footer_html(), should_remember()) are
@@ -36,6 +42,12 @@ final class FisHotel_Card_Price {
 
 	/** Product meta: the last price a price box held before it was emptied. */
 	const META_LAST = '_fh_last_price';
+
+	/** Product meta the FisHotel Batch plugin keeps (read only). */
+	const META_SELLING = '_fishotel_selling_price';
+
+	/** Product ids being deleted for good right now (their meta is going too). */
+	private static $deleting = [];
 
 	/* ───────────── pure ───────────── */
 
@@ -59,15 +71,21 @@ final class FisHotel_Card_Price {
 	}
 
 	/**
-	 * Stored prices first, else the remembered one.
+	 * Stored prices first, else the remembered one, else Batch's Selling Price.
 	 *
 	 * @param array $stored     The product's / its sizes' regular prices.
 	 * @param mixed $remembered _fh_last_price.
+	 * @param mixed $selling    _fishotel_selling_price (FisHotel Batch).
 	 * @return array|null As last_price().
 	 */
-	public static function pick( array $stored, $remembered ) {
-		$last = self::last_price( $stored );
-		return null !== $last ? $last : self::last_price( [ $remembered ] );
+	public static function pick( array $stored, $remembered, $selling = null ) {
+		foreach ( [ $stored, [ $remembered ], [ $selling ] ] as $values ) {
+			$last = self::last_price( $values );
+			if ( null !== $last ) {
+				return $last;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -82,7 +100,7 @@ final class FisHotel_Card_Price {
 			. '<span class="fh-fish-card__unavailable">' . esc_html__( 'Unavailable', 'fishotel' ) . '</span>';
 		if ( is_array( $last ) ) {
 			$html .= ' <span class="fh-fish-card__last">'
-				. ( ! empty( $last['many'] ) ? esc_html__( 'Last price from', 'fishotel' ) : esc_html__( 'Last price', 'fishotel' ) )
+				. ( ! empty( $last['many'] ) ? esc_html__( 'Last listed from', 'fishotel' ) : esc_html__( 'Last listed', 'fishotel' ) )
 				. ' ' . $price_html . '</span>';
 		}
 		return $html . '</span>';
@@ -113,6 +131,18 @@ final class FisHotel_Card_Price {
 	/** Hooks. */
 	public static function init() {
 		add_action( 'delete_post_meta', [ __CLASS__, 'remember' ], 10, 4 );
+		add_action( 'before_delete_post', [ __CLASS__, 'deleting_start' ], 1 );
+		add_action( 'deleted_post', [ __CLASS__, 'deleting_end' ], 99 );
+	}
+
+	/** before_delete_post: this post's meta is about to go with it — remember nothing for it. */
+	public static function deleting_start( $post_id ) {
+		self::$deleting[ (int) $post_id ] = true;
+	}
+
+	/** deleted_post: done. */
+	public static function deleting_end( $post_id ) {
+		unset( self::$deleting[ (int) $post_id ] );
 	}
 
 	/**
@@ -160,7 +190,7 @@ final class FisHotel_Card_Price {
 		} else {
 			$stored[] = $product->get_regular_price( 'edit' );
 		}
-		$last = self::pick( $stored, $product->get_meta( self::META_LAST ) );
+		$last = self::pick( $stored, $product->get_meta( self::META_LAST ), $product->get_meta( self::META_SELLING ) );
 		return self::footer_html( $last, $last ? wc_price( $last['amount'] ) : '' );
 	}
 
@@ -192,6 +222,9 @@ final class FisHotel_Card_Price {
 			return;
 		}
 		$product_id = 'product_variation' === $post_type ? (int) wp_get_post_parent_id( $object_id ) : $object_id;
+		if ( isset( self::$deleting[ $product_id ] ) ) {
+			return; // the product itself is being deleted: a row written now would be left behind
+		}
 		if ( $product_id > 0 ) {
 			update_post_meta( $product_id, self::META_LAST, wc_format_decimal( $value ) );
 		}

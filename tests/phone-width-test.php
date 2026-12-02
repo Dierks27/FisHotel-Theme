@@ -82,6 +82,8 @@ check( 'the cart column may shrink below its widest line', 'minmax(0, 1fr)' === 
 check( 'and so may each card in it', '0' === ( rule( $phone, '.fh-cart-layout > *' )['min-width'] ?? '' ) );
 check( 'the cart\'s shipping note wraps', 'normal' === ( rule( $phone, '.fh-cart-ledger__sub' )['white-space'] ?? '' ) );
 check( 'the checkout\'s shipping note wraps', 'normal' === ( rule( $phone, '.fh-statement-ledger__label-sub' )['white-space'] ?? '' ) );
+$title = rule( $phone, '.fh-cart-item__title' );
+check( 'a long fish name in the cart breaks inside a word rather than push the page wider ("Yellowbanded Butterflyfish" at 320px)', 'anywhere' === ( $title['overflow-wrap'] ?? '' ) && '0' === ( $title['min-width'] ?? '' ), json_encode( $title ) );
 check( 'wider screens keep the notes on one line as before', false === strpos( without_phone( $woo ), 'minmax(0, 1fr)' ) );
 
 echo "My Account\n";

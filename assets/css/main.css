@@ -885,7 +885,7 @@ h1, h2, h3, h4, h5 {
 }
 
 /* A product that cannot be bought (v1.34.0, inc/card-price.php):
-   "UNAVAILABLE  Last price $129.00", muted, on the same line as the other
+   "UNAVAILABLE  Last listed $129.00", muted, on the same line as the other
    cards' prices. --fh-text-2 on the tile is 5.0:1. */
 .fh-fish-card__price--unavailable {
   font-family: var(--fh-font);

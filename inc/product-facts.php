@@ -69,12 +69,13 @@ class FisHotel_Product_Facts {
 	 * (v1.34.0, the owner's choice): "Aquarium Suitability: Hardy" — any
 	 * capitalisation, after an optional bullet, bold marks around the label
 	 * ("** Aquarium Suitability:** Hardy"), "Index" / "Rating" / "Level"
-	 * after it, then : - – — | a tab or the end of the line. It has no
-	 * field: it is left out of what is printed, the stored text is not
-	 * changed. A sentence that only starts with the words ("Aquarium
-	 * suitability is good …") has no separator and stays.
+	 * after it, then : – — | a tab, a "-" followed by a space, or the end
+	 * of the line. It has no field: it is left out of what is printed, the
+	 * stored text is not changed. A sentence that only starts with the
+	 * words ("Aquarium suitability is good …", "Aquarium suitability-wise,
+	 * …") has no separator and stays.
 	 */
-	const ALWAYS_HIDDEN_REGEX = '/^[\s*•\-]*Aquarium\s+Suitability(?:\s+(?:Index|Rating|Level))?\s*\**\s*(?<sep>[:\-–—|]|\t|$)(?<rest>.*)$/iu';
+	const ALWAYS_HIDDEN_REGEX = '/^[\s*•\-]*Aquarium\s+Suitability(?:\s+(?:Index|Rating|Level))?\s*\**\s*(?<sep>[:–—|]|-(?=\s|$)|\t|$)(?<rest>.*)$/iu';
 
 	/** The answer typed under a label that stands alone: at most this many words / characters. */
 	const HIDDEN_ANSWER_WORDS = 4;
@@ -121,12 +122,20 @@ class FisHotel_Product_Facts {
 	 * always-hidden line, and the short answer under a label that stands
 	 * alone.
 	 *
-	 * @param string[] $texts Lines of text, in order.
+	 * With $shapes (rich(): where each line came from — para, list, quote,
+	 * heading), the answer is taken only from the same kind of block as the
+	 * label: never a heading, never a line of another quote, and never a
+	 * paragraph after a list item or a list item after a paragraph
+	 * ("Aquarium Suitability:" then a heading "Diet": the heading stays).
+	 *
+	 * @param string[] $texts  Lines of text, in order.
+	 * @param array[]  $shapes Optional, same order: para, list (array|null), quote, heading.
 	 * @return array<int,true>
 	 */
-	public static function always_hidden_lines( array $texts ) {
-		$texts = array_values( $texts );
-		$skip  = [];
+	public static function always_hidden_lines( array $texts, array $shapes = [] ) {
+		$texts  = array_values( $texts );
+		$shapes = array_values( $shapes );
+		$skip   = [];
 		foreach ( $texts as $i => $text ) {
 			if ( isset( $skip[ $i ] ) || ! self::always_hidden( $text ) ) {
 				continue;
@@ -136,11 +145,79 @@ class FisHotel_Product_Facts {
 			while ( isset( $texts[ $next ] ) && '' === trim( (string) $texts[ $next ] ) ) {
 				$next++; // the blank line between two paragraphs of the plain text
 			}
-			if ( isset( $texts[ $next ] ) && self::hidden_answer_follows( $text, $texts[ $next ] ) ) {
-				$skip[ $next ] = true;
+			if ( ! isset( $texts[ $next ] ) || ! self::hidden_answer_follows( $text, $texts[ $next ] ) ) {
+				continue;
 			}
+			if ( isset( $shapes[ $i ], $shapes[ $next ] ) && ! self::same_block_kind( $shapes[ $i ], $shapes[ $next ] ) ) {
+				continue;
+			}
+			$skip[ $next ] = true;
 		}
 		return $skip;
+	}
+
+	/**
+	 * May the line $b (rich_lines() shape) be the answer under the label
+	 * line $a? Not a heading; the same quote; and the same paragraph, or
+	 * both outside lists, or both items of one list.
+	 *
+	 * @param array $a The label's line.
+	 * @param array $b The line after it.
+	 * @return bool
+	 */
+	public static function same_block_kind( array $a, array $b ) {
+		if ( ! empty( $b['heading'] ) || (int) ( $a['quote'] ?? 0 ) !== (int) ( $b['quote'] ?? 0 ) ) {
+			return false;
+		}
+		if ( isset( $a['para'], $b['para'] ) && $a['para'] === $b['para'] ) {
+			return true;
+		}
+		$la = isset( $a['list']['id'] ) ? (int) $a['list']['id'] : 0;
+		$lb = isset( $b['list']['id'] ) ? (int) $b['list']['id'] : 0;
+		return $la === $lb;
+	}
+
+	/**
+	 * A "Fun Facts" label typed alone whose very next line is a hidden
+	 * line: once that line is gone, a label left over nothing is no
+	 * heading (rich() keeps it only when other facts are found under it).
+	 *
+	 * @param string[]        $texts Lines of text, in order.
+	 * @param array<int,true> $skip  always_hidden_lines().
+	 * @param int             $i     The label's index.
+	 * @return bool
+	 */
+	public static function fun_label_over_hidden( array $texts, array $skip, $i ) {
+		$texts = array_values( $texts );
+		$fun   = isset( $texts[ $i ] ) ? self::fun_label( (string) $texts[ $i ] ) : null;
+		if ( null === $fun || '' !== $fun['rest'] ) {
+			return false;
+		}
+		$next = $i + 1;
+		while ( isset( $texts[ $next ] ) && '' === trim( (string) $texts[ $next ] ) ) {
+			$next++;
+		}
+		return isset( $skip[ $next ] );
+	}
+
+	/**
+	 * prose(): is the first kept line after a label shaped "Lead-in:
+	 * sentence" (a fun fact rich() would take)?
+	 *
+	 * @param string[]        $texts Lines.
+	 * @param array<int,true> $skip  always_hidden_lines().
+	 * @param int             $i     The label's index.
+	 * @return bool
+	 */
+	private static function fact_line_after( array $texts, array $skip, $i ) {
+		$texts = array_values( $texts );
+		for ( $k = $i + 1; isset( $texts[ $k ] ); $k++ ) {
+			if ( isset( $skip[ $k ] ) || '' === trim( (string) $texts[ $k ] ) ) {
+				continue;
+			}
+			return '' !== self::split_fact( htmlspecialchars( (string) $texts[ $k ], ENT_NOQUOTES, 'UTF-8' ) )['lead'];
+		}
+		return false;
 	}
 
 	/**
@@ -309,6 +386,9 @@ class FisHotel_Product_Facts {
 		foreach ( $lines as $i => $line ) {
 			if ( isset( $skip[ $i ] ) ) {
 				continue; // "Aquarium Suitability: …" (v1.34.0)
+			}
+			if ( $skip && self::fun_label_over_hidden( $lines, $skip, $i ) && ! self::fact_line_after( $lines, $skip, $i ) ) {
+				continue; // a "Fun Facts" label left over nothing (v1.34.0)
 			}
 			$field = self::line_field( $line );
 			if ( '' !== $field && in_array( $field, $filled, true ) ) {
@@ -946,8 +1026,12 @@ class FisHotel_Product_Facts {
 		// Step 1b — the lines the page never prints ("Aquarium Suitability:
 		// …", v1.34.0) go first, so they can never become a fun fact or
 		// end a block. The text around them is untouched.
-		$skip = self::always_hidden_lines( array_column( $lines, 'text' ) );
+		$texts = array_column( $lines, 'text' );
+		$skip  = self::always_hidden_lines( $texts, $lines );
 		if ( $skip ) {
+			foreach ( $lines as $i => $line ) {
+				$lines[ $i ]['over_hidden'] = self::fun_label_over_hidden( $texts, $skip, $i );
+			}
 			$lines = array_values( array_diff_key( $lines, $skip ) );
 		}
 		$n         = count( $lines );
@@ -1041,6 +1125,8 @@ class FisHotel_Product_Facts {
 				foreach ( array_merge( [ $at ], $take ) as $i ) {
 					unset( $lines[ $i ] );
 				}
+			} elseif ( ! empty( $label['over_hidden'] ) ) {
+				unset( $lines[ $at ] ); // its only fact was a hidden line (v1.34.0): no label over nothing
 			} // otherwise the label stays where it was typed — unless step 3 leaves nothing under it
 		}
 

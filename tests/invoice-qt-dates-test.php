@@ -34,6 +34,9 @@ if ( ! defined( 'ABSPATH' ) ) define( 'ABSPATH', __DIR__ . '/' );
 // ── Stubs ───────────────────────────────────────────────────────────────
 function add_action() {}
 function add_filter() {}
+// The invoice dates' own gate (parked, v1.34.0): off unless a filter turns it on.
+$GLOBALS['gate'] = null; // null = no filter added
+function apply_filters( $hook, $value ) { return ( 'fishotel_invoice_qt_dates' === $hook && null !== $GLOBALS['gate'] ) ? $GLOBALS['gate'] : $value; }
 function esc_html( $t ) { return htmlspecialchars( (string) $t, ENT_QUOTES ); }
 function esc_attr( $t ) { return htmlspecialchars( (string) $t, ENT_QUOTES ); }
 function __( $t, $d = '' ) { return $t; }
@@ -53,6 +56,12 @@ $GLOBALS['facts']  = [
 	104 => [ 'all' => [ 'state' => 'released', 'checkin_from' => '2026-10-16', 'checkin_to' => '2026-10-30', 'release_from' => '2026-11-13', 'release_to' => '2026-11-27' ],
 		'sizes' => [ '1-2' => [ 'state' => 'released', 'checkin_from' => '2026-10-16', 'checkin_to' => '2026-10-16', 'release_from' => '2026-11-13', 'release_to' => '2026-11-13' ],
 			'2-3-5' => [ 'state' => 'released', 'checkin_from' => '2026-10-30', 'checkin_to' => '2026-10-30', 'release_from' => '2026-11-27', 'release_to' => '2026-11-27' ] ], 'unsized' => false ],
+	// Twin Example Goby (two products share the name) and Example Coral Frag (not a fish): dated, never shown.
+	107 => [ 'all' => [ 'state' => 'released', 'checkin_from' => '2026-09-01', 'checkin_to' => '2026-09-01', 'release_from' => '2026-10-01', 'release_to' => '2026-10-01' ], 'sizes' => [], 'unsized' => false ],
+	108 => [ 'all' => [ 'state' => 'released', 'checkin_from' => '2026-09-02', 'checkin_to' => '2026-09-02', 'release_from' => '2026-10-02', 'release_to' => '2026-10-02' ], 'sizes' => [], 'unsized' => false ],
+	109 => [ 'all' => [ 'state' => 'released', 'checkin_from' => '2026-09-03', 'checkin_to' => '2026-09-03', 'release_from' => '2026-10-03', 'release_to' => '2026-10-03' ], 'sizes' => [], 'unsized' => false ],
+	// Example Pair & Goby: a name with "&" in it.
+	110 => [ 'all' => [ 'state' => 'released', 'checkin_from' => '2026-10-30', 'checkin_to' => '2026-10-30', 'release_from' => '2026-11-27', 'release_to' => '2026-11-27' ], 'sizes' => [], 'unsized' => false ],
 	// A record that breaks the contract (a cost in it, a bad date): nothing.
 	106 => [ 'all' => [ 'state' => 'released', 'checkin_from' => 'soon', 'checkin_to' => '2026-10-30', 'release_from' => '2026-11-27', 'release_to' => '2026-11-27', 'cost' => 12 ], 'sizes' => [], 'unsized' => false ],
 ];
@@ -69,6 +78,7 @@ $GLOBALS['titles'] = [
 	'twin example goby'   => [ 107, 108 ],  // two fish with one name: cannot tell which
 	'example coral frag'  => [ 109 ],       // not a fish
 	'broken example fish' => [ 106 ],
+	'example pair & goby' => [ 110 ],
 ];
 $GLOBALS['queries'] = 0;
 function get_posts( $args ) {
@@ -77,8 +87,8 @@ function get_posts( $args ) {
 	return isset( $GLOBALS['titles'][ $key ] ) ? array_slice( $GLOBALS['titles'][ $key ], 0, (int) ( $args['numberposts'] ?? 5 ) ) : [];
 }
 function get_post_type( $id ) { return in_array( (int) $id, [ 201, 202 ], true ) ? 'product_variation' : 'product'; }
-function fishotel_is_quarantined_fish( $id ) { return in_array( (int) $id, [ 101, 102, 103, 104, 106, 107, 108 ], true ); }
-function get_the_terms( $id, $tax ) { return 900 === (int) $id ? [ (object) [ 'slug' => 'invoices' ] ] : [ (object) [ 'slug' => 'quarantined-fish' ] ]; }
+function fishotel_is_quarantined_fish( $id ) { return in_array( (int) $id, [ 101, 102, 103, 104, 106, 107, 108, 110 ], true ); }
+function get_the_terms( $id, $tax ) { return in_array( (int) $id, [ 900, 901 ], true ) ? [ (object) [ 'slug' => 'invoices' ] ] : [ (object) [ 'slug' => 'quarantined-fish' ] ]; }
 
 class WC_Data {}
 class WC_Product extends WC_Data {
@@ -98,6 +108,7 @@ $GLOBALS['products'] = [
 	202 => new WC_Product( 202, 'Sized Example Angel - 2-3.5"', 'variation', 104, [], '', [ 'pa_size' => '2-3-5' ] ),
 	104 => new WC_Product( 104, 'Sized Example Angel', 'variable' ),
 	101 => new WC_Product( 101, 'Blue Example Tang' ),
+	901 => new WC_Product( 901, 'examp Invoice (11/21/26)', 'simple', 0, [], "<ul>\n<li>Example Pair &amp; Goby x1 — \$20</li>\n</ul>" ),
 ];
 function wc_get_product( $id ) { return $GLOBALS['products'][ (int) $id ] ?? null; }
 class WC_Order_Item extends WC_Data {
@@ -172,8 +183,9 @@ $got  = $D::annotate_list( $list, function ( $name ) { return 'Blue Example Tang
 check( 'a fish line gets its dates inside its own item; the others are untouched', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D</span></li><li>Invented Basslet x1 — \$15</li><li>Credit: lost fish — -\$34</li></ul>" === $got, $got );
 check( 'no dates for any line: the same bytes', $list === $D::annotate_list( $list, function () { return ''; } ) );
 
-echo "switch OFF (as on the live site today): nothing new anywhere\n";
+echo "switch OFF (as on the live site today): nothing new anywhere, even with the invoice gate on\n";
 $GLOBALS['switch'] = false;
+$GLOBALS['gate']   = true;
 $inv   = $GLOBALS['products'][900];
 $rich  = "<ul><li>Blue Example Tang x1 — \$90</li><li>Example Firefish x2 — \$12</li></ul>";
 check( 'invoice page: the description unchanged', $rich === $D::product_description( $rich, $inv ) );
@@ -183,7 +195,24 @@ check( 'order page / e-mail: nothing printed', '' === out( function () use ( $D,
 check( 'plain-text e-mail: nothing printed', '' === out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), true ); } ) );
 check( 'PDF invoice: nothing printed', '' === out( function () use ( $D, $fish ) { $D::pdf_item( 'invoice', [ 'item_id' => 11, 'item' => $fish ], new WC_Order() ); } ) );
 
-echo "switch ON\n";
+echo "fish-page switch ON, invoice dates not turned on (the default while parked)\n";
+$GLOBALS['gate'] = null;
+check( 'the invoice dates have a gate of their own, off by default', method_exists( $D, 'enabled' ) && false === $D::enabled() );
+check( '… a filter, never the fish-page switch alone', false !== strpos( (string) @file_get_contents( $file ), "apply_filters( 'fishotel_invoice_qt_dates', false )" ) );
+$GLOBALS['switch']  = true;
+$GLOBALS['asked']   = 0;
+$GLOBALS['queries'] = 0;
+$Q::forget();
+$D::forget();
+check( 'invoice page: the description unchanged', $rich === $D::product_description( $rich, $inv ) );
+check( 'cart / checkout: no row added', [ [ 'key' => 'Includes', 'value' => 'x' ] ] === $D::cart_item( [ [ 'key' => 'Includes', 'value' => 'x' ] ], [ 'data' => $inv ] ) );
+check( 'order page / e-mail: nothing printed', '' === out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), false ); } ) );
+check( 'plain-text e-mail: nothing printed', '' === out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), true ); } ) );
+check( 'PDF invoice: nothing printed', '' === out( function () use ( $D, $fish ) { $D::pdf_item( 'invoice', [ 'item_id' => 11, 'item' => $fish ], new WC_Order() ); } ) );
+check( 'nothing looked up: no name search, no question to Misc', 0 === $GLOBALS['queries'] && 0 === $GLOBALS['asked'], $GLOBALS['queries'] . ' / ' . $GLOBALS['asked'] );
+
+echo "switch ON and the invoice dates turned on (how it will look once Misc answers per line)\n";
+$GLOBALS['gate'] = true;
 $GLOBALS['switch'] = true;
 $Q::forget();
 $D::forget();
@@ -196,6 +225,8 @@ check( 'cart / checkout: one "Quarantine dates" row after Includes', 2 === count
 $v = $rows[1]['value'] ?? '';
 check( '… naming each dated fish, one per line', false !== strpos( $v, '<span class="fh-inv-qt__name">Blue Example Tang</span> <span class="fh-inv-qt">' ) && false !== strpos( $v, '</span></span><span class="fh-inv-qt-line"><span class="fh-inv-qt__name">Example Firefish</span>' ), $v );
 check( '… and no line for a fish without dates or without a product', false === strpos( $v, 'Wrasse' ) && false === strpos( $v, 'Basslet' ) && false === strpos( $v, 'Credit' ) );
+$amp = $D::cart_item( [], [ 'data' => $GLOBALS['products'][901] ] );
+check( 'a fish name is escaped in the cart row', isset( $amp[0]['value'] ) && false !== strpos( $amp[0]['value'], 'Example Pair &amp; Goby</span>' ) && false === strpos( $amp[0]['value'], 'Pair & Goby' ), j( $amp ) );
 check( 'a cart line that is no invoice: untouched', [] === $D::cart_item( [], [ 'data' => $GLOBALS['products'][101] ] ) );
 
 $page = out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), false ); } );
@@ -206,6 +237,9 @@ check( 'HTML e-mail: the same words, styled inline (e-mails carry no stylesheet)
 $plain = out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), true ); } );
 check( 'plain-text e-mail: one plain line', "\nChecked in 10-30-26 · Released 11-27-26" === $plain, j( $plain ) );
 $GLOBALS['doing'] = [];
+$GLOBALS['gate'] = null;
+check( 'the gate off again: the order page prints nothing', '' === out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), false ); } ) );
+$GLOBALS['gate'] = true;
 
 $sized = new WC_Order_Item_Product( 12, 'Sized Example Angel', 104, 201, [ '_fh_invoice_fish' => 1, '_fh_invoice_product_id' => 900 ] );
 check( 'a line with a product and size of its own (written by the invoice\'s lines): that size\'s days', false !== strpos( out( function () use ( $D, $sized ) { $D::order_item( 12, $sized, new WC_Order(), true ); } ), 'Checked in 10-16-26 · Released 11-13-26' ) );
@@ -241,6 +275,7 @@ $src = file_get_contents( $file );
 check( 'Misc is reached only through FisHotel_QT_Record::answer()', false === strpos( $src, 'fishotel_cleanroom_public_facts(' ) && false !== strpos( $src, 'FisHotel_QT_Record::answer(' ) );
 check( 'the module is loaded', false !== strpos( file_get_contents( $root . '/functions.php' ), "'/inc/invoice-qt-dates.php'" ) );
 $pdp = file_get_contents( $root . '/woocommerce/single-product.php' );
+check( '<span> is allowed in a description only when dates were added to it', 1 === preg_match( "/if \\( ! empty\\( \\\$pdp_desc_dated \\) \\) \\{\\s*\\\$pdp_rich_tags\\['span'\\]/", $pdp ) && 1 === substr_count( $pdp, "\$pdp_rich_tags['span']" ) );
 check( 'the invoice page passes its description through product_description()', false !== strpos( $pdp, 'FisHotel_Invoice_QT_Dates::product_description( $pdp_desc_html, $product )' ) );
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";

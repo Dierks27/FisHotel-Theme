@@ -1436,10 +1436,12 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 /* Phones (v1.34.0): nothing wider than the screen. The shipping line's note
    ("Shipping — Piggybacking on order #…") wraps instead of pushing the cart
    and the checkout statement past the right edge, and the cart's one column
-   may be narrower than its widest line. 768px and wider: unchanged
-   (tests/phone-width-test.php). */
+   may be narrower than its widest line. A fish name longer than the line
+   ("Yellowbanded Butterflyfish" at 320px) breaks inside the word.
+   768px and wider: unchanged (tests/phone-width-test.php). */
 @media (max-width: 767px) {
   .fh-cart-layout { grid-template-columns: minmax(0, 1fr); }
+  .fh-cart-item__title { overflow-wrap: anywhere; min-width: 0; }
   .fh-cart-layout > * { min-width: 0; }
   .fh-cart-ledger__sub { white-space: normal; }
   .fh-statement-ledger__label-sub { white-space: normal; }
@@ -2630,8 +2632,9 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 /* ─────────────────────────────────────────
    Quarantine dates beside an invoice's fish lines (v1.34.0,
    inc/invoice-qt-dates.php): the invoice's page, the cart and checkout row,
-   the order confirmation and My Account order view. Only printed while the
-   fish pages show real quarantine dates. #a09890 (--fh-text-2) on the dark
+   the order confirmation and My Account order view. Parked: printed only
+   when its own gate is turned on and the fish pages show real quarantine
+   dates. #a09890 (--fh-text-2) on the dark
    cards is at least 5:1.
 ───────────────────────────────────────── */
 .fh-inv-qt-line {

@@ -67,6 +67,8 @@ $kept = [
 	'Suitability: Hardy',
 	'Temperament: Peaceful',
 	'Hardy in the aquarium.',
+	'Aquarium suitability-wise, this fish is a superb first fish.',
+	'Aquarium Suitability-wise: a superb first fish',
 	'',
 ];
 foreach ( $kept as $line ) {
@@ -109,6 +111,39 @@ $r = $F::rich( "<blockquote><p>Fun Facts:</p><p>Night Owl: sleeps in a cocoon.</
 check( 'not turned into a fun fact', 1 === count( $r['fun_facts'] ) && false === strpos( j( $r ), 'Suitability' ), j( $r ) );
 $r = $F::rich( "<p>Aquarium suitability is good for a first fish.</p>", [] );
 check( 'a sentence that only starts with the words stays', $r['html'] === '<p>Aquarium suitability is good for a first fish.</p>', j( $r['html'] ) );
+
+
+echo "review fixes: what is around the hidden line\n";
+// Hiding the line must read exactly as if it had never been typed.
+$same = [
+	'a heading after the label alone stays'                 => [ "<p>Aquarium Suitability:</p><h3>Diet</h3><p>Feeds on mysis.</p>", "<h3>Diet</h3><p>Feeds on mysis.</p>" ],
+	'a paragraph after a list that ends with the label stays' => [ "<ul><li>Reef safe: Yes</li><li>Aquarium Suitability</li></ul><p>Great fish overall</p>", "<ul><li>Reef safe: Yes</li></ul><p>Great fish overall</p>" ],
+	'a list after a label in a paragraph stays'              => [ "<p>Aquarium Suitability:</p><ul><li>Grows slowly</li></ul>", "<ul><li>Grows slowly</li></ul>" ],
+	'an answer of five words stays'                          => [ "<p>Aquarium Suitability:</p><p>Good for most reef tanks</p>", "<p>Good for most reef tanks</p>" ],
+	'an answer longer than 40 characters stays'              => [ "<p>Aquarium Suitability:</p><p>Hardy-and-forgiving-for-new-reefkeepers-everywhere</p>", "<p>Hardy-and-forgiving-for-new-reefkeepers-everywhere</p>" ],
+	'a Fun Facts label whose only fact was the line goes too' => [ "<p>Intro.</p><p>Fun Facts:</p><ul><li>Aquarium Suitability: Hardy</li></ul><p>End.</p>", "<p>Intro.</p><p>End.</p>" ],
+	'a sentence "Aquarium suitability-wise, …" stays'        => [ "<p>Aquarium suitability-wise, this fish is a superb first fish.</p>", "<p>Aquarium suitability-wise, this fish is a superb first fish.</p>" ],
+];
+foreach ( $same as $label => $c ) {
+	$got  = $F::rich( $c[0], [] );
+	$want = $F::rich( $c[1], [] );
+	check( 'rich: ' . $label, $got === $want, 'got ' . j( $got ) . ' want ' . j( $want ) );
+}
+$r = $F::rich( "<p>Intro.</p><p>Fun Facts:</p><ul><li>Aquarium Suitability: Hardy</li></ul><p>End.</p>", [] );
+check( '… no bare "Fun Facts:" left in the text', false === strpos( $r['html'], 'Fun Facts' ) && '' === $r['fun_title'], j( $r ) );
+$got = $F::prose( "<p>Intro.</p><p>Fun Facts:</p><ul><li>Aquarium Suitability: Hardy</li></ul><p>End.</p>", [] );
+check( 'prose: the same Fun Facts label goes too', $F::prose( "<p>Intro.</p><p>End.</p>", [] ) === $got, j( $got ) );
+$got = $F::prose( "<p>Fun Facts:</p><p>Aquarium Suitability: Hardy</p><p>Name: from Greek.</p>", [] );
+check( 'prose: a Fun Facts label with a fact after the hidden line stays', "Fun Facts:\nName: from Greek." === $got, j( $got ) );
+// Unchanged from 1.33.0 next to it.
+$r = $F::rich( "<p>Fun Facts:</p><ul><li>Aquarium Suitability: Hardy</li><li>Name: from Greek.</li></ul>", [] );
+check( 'a Fun Facts box with another fact keeps that fact', 'Fun Facts' === $r['fun_title'] && 1 === count( $r['fun_facts'] ) && 'Name' === $r['fun_facts'][0]['lead'], j( $r ) );
+$r = $F::rich( "<p>Fun Facts:</p><p>End.</p>", [] );
+check( 'a Fun Facts label typed over plain text stays as typed (as in 1.33.0)', false !== strpos( $r['html'], 'Fun Facts:' ), j( $r ) );
+$r = $F::rich( "<h4>Aquarium Suitability</h4><p>Hardy</p><p>Very nice fish to keep.</p>", [] );
+check( 'a heading label and its one-word answer under it both go', '<p>Very nice fish to keep.</p>' === $r['html'], j( $r['html'] ) );
+$r = $F::rich( "<table><tr><td>Aquarium Suitability</td><td>Hardy</td></tr><tr><td>Temperament</td><td>Peaceful</td></tr></table>", [] );
+check( 'a table row: the label cell and its answer cell go', false === strpos( $r['html'], 'Hardy' ) && false !== strpos( $r['html'], 'Peaceful' ), j( $r['html'] ) );
 
 echo "the stored text is never changed\n";
 $src = file_get_contents( dirname( __DIR__ ) . '/inc/product-facts.php' );

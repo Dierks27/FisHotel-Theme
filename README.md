@@ -72,14 +72,15 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
-### Shop polish: suitability lines, unavailable cards, solid tags, phone widths, invoice dates (v1.34.0)
+### Shop polish: suitability lines, unavailable cards, solid tags, phone widths (v1.34.0; invoice dates parked)
 Files: `inc/product-facts.php`, `inc/card-price.php` (new), `inc/invoice-qt-dates.php` (new),
 `inc/qt-record.php`, `template-parts/product/fish-card.php`, `woocommerce/single-product.php`,
 `assets/css/main.css`, `assets/css/woocommerce.css`, `assets/css/my-account.css`, `functions.php`.
 Tests: `tests/suitability-lines-test.php`, `tests/card-unavailable-test.php`,
 `tests/card-tags-contrast-test.php`, `tests/phone-width-test.php`, `tests/invoice-qt-dates-test.php`.
 
-Five small fixes the owner approved on 2 Dec 2026.
+Five small fixes the owner approved on 2 Dec 2026. Four are live; the fifth (invoice dates) is built
+but parked behind a gate of its own, off, until it can be true for each customer (see the last point).
 
 - **"Aquarium Suitability" lines are no longer printed.** A line typed in a fish's description such
   as `Aquarium Suitability: Hardy` (any capitalisation, after a bullet, in bold, with "Index",
@@ -88,18 +89,25 @@ Five small fixes the owner approved on 2 Dec 2026.
   used by `prose()` and `rich()`). When the label stands alone on its line, a short answer on the
   next line ("Hardy", at most 4 words, no full stop) goes with it; a longer line stays. The stored
   description is not changed: nothing is lost, and the line is not a fact the copy tools offer.
-  A sentence that only starts with the words ("Aquarium suitability is good …") stays.
+  A sentence that only starts with the words ("Aquarium suitability is good …", "Aquarium
+  suitability-wise, …") stays. On the page (`rich()`) the short answer is taken only from the same
+  kind of block as the label: a heading, a paragraph after a list item or a list after a paragraph
+  stays. A "Fun Facts" label whose only fact was the suitability line goes with it (no bare
+  "Fun Facts:" left over). (`prose()`, the plain fallback, cannot see headings: there a one-word
+  heading right under a label typed alone would go with it.)
 - **A card that cannot be bought says so.** WooCommerce puts a product on the grid by its stock, not
   its price, so a fish whose in-stock size has an empty price box shows on the grid while its page
   says "Not available right now". Its card printed an empty price row; now the row says
-  `UNAVAILABLE  Last price $129.00` in muted grey (`Last price from …` when its sizes had different
-  prices), or `UNAVAILABLE` alone when no price is known, on the same line as the other cards'
+  `UNAVAILABLE  Last listed $129.00` in muted grey (`Last listed from …` when its sizes had different
+  prices; not "Last price", which can read as a final offer), or `UNAVAILABLE` alone when no price is known, on the same line as the other cards'
   prices. Nothing on it can be bought. The rule is the product page's own (simple or variable, not
   purchasable; not a gift card, a Coming Soon product or an Amazon medication). The last price is the
   lowest regular price still stored on the product or on any of its sizes (a switched-off or sold-out
   size keeps its price box), else the price the theme remembered when a price box was emptied
-  (product meta `_fh_last_price`, kept from 1.34.0 on). Orders are never read. The product page is
-  unchanged.
+  (product meta `_fh_last_price`, kept from 1.34.0 on; not written while the product itself is being
+  deleted), else the Selling Price the FisHotel Batch plugin keeps on the product
+  (`_fishotel_selling_price`, read only: Batch keeps it when Regular price is emptied). The regular
+  price is shown, not a sale price. Orders are never read. The product page is unchanged.
 - **Solid tags on card photos.** "In stock — Ready to ship", "Only 3 left", "Last one", "Sold out",
   the older status tags and "Arriving Soon" now sit on a solid dark background instead of a
   see-through tint, so they read the same over a light photo and a dark one. Each text is at least
@@ -109,9 +117,19 @@ Five small fixes the owner approved on 2 Dec 2026.
   sideways because the sort drop-down shared one row with the count and the category buttons; now
   the count and the drop-down share a row and the buttons wrap below. The cart and checkout scrolled
   because the shipping line's note ("Shipping — Piggybacking on order #…") could not wrap, and My
-  Account at 320px because its column was as wide as the menu button. Every new rule is inside
+  Account at 320px because its column was as wide as the menu button. A long fish name in the cart
+  ("Yellowbanded Butterflyfish" at 320px) breaks inside the word. Every new rule is inside
   `@media (max-width: 767px)`: 768px and wider look exactly as before.
-- **Quarantine dates beside an invoice's fish lines** (`FisHotel_Invoice_QT_Dates`). Each fish line of
+- **Quarantine dates beside an invoice's fish lines — PARKED** (`FisHotel_Invoice_QT_Dates`). Off
+  unless `add_filter( 'fishotel_invoice_qt_dates', '__return_true' )`; ticking "Show real quarantine
+  dates on fish pages" does not turn it on, and with the gate off nothing is looked up. Why: Misc's
+  stored answer describes the fish of a product still for sale (groups with a fish nobody holds).
+  Once a customer's invoice is in an order their own fish are held, so the answer would describe
+  other fish of the same kind (or nothing), and the customer would read another group's days as
+  their own. It needs a Misc answer per invoice line, from the group the line is reserved in. Before
+  turning it on: no page cache for an invoice page with dates, e-mails and the PDF only past days,
+  a "Quarantine" word on the order view / e-mail / PDF lines, `<br>`-split invoice pages, and the
+  checkout's narrow item column on phones. As built, behind the gate, each fish line of
   an invoice shows `Checked in 10-30-26 · Released 11-27-26` (or `Checked in on different days · All
   released by …`, or `Expected release 12-05-26` while the fish is in observation), from the same
   stored answer the fish pages use (`FisHotel_QT_Record::answer()`, new, the one door to Misc) — so
@@ -127,8 +145,8 @@ Five small fixes the owner approved on 2 Dec 2026.
     slip is unchanged;
   - not changed: the wp-admin order screen, an ordinary shop order (its fish were bought on the fish
     page), ShipTracker's shipping e-mails (ShipTracker draws its own order summary).
-  With the switch off an invoice page, cart or order view still looks each fish name up once (one
-  small query per name per page, cached for the request) and prints nothing.
+  With the gate on and the switch off an invoice page, cart or order view looks each fish name up
+  once (one small query per name per page, cached for the request) and prints nothing.
 
 ### Local pickup (v1.33.0 — needs FisHotel Batch Manager 10.39, switched off until the owner ticks it)
 Files: `inc/order-fulfillment/pickup.php` (new), `functions.php`,

@@ -1,7 +1,24 @@
 <?php
 /**
  * FisHotel_Invoice_QT_Dates — quarantine dates beside the fish lines of an
- * invoice (v1.34.0).
+ * invoice (v1.34.0) — PARKED: off unless turned on by a filter.
+ *
+ * Why parked: the Clean Room's stored answer describes the fish of a
+ * product that are still FOR SALE (groups with a fish nobody holds). Once a
+ * customer's invoice is in an order, the customer's own fish are held, so
+ * that answer describes OTHER fish of the same kind, or nothing — and a
+ * customer would read another group's days as their own fish's. Until the
+ * FisHotel Misc plugin can answer for each invoice line from the group it is
+ * reserved in, nothing here prints. Ticking "Show real quarantine dates on
+ * fish pages" does NOT turn this on: it needs
+ *     add_filter( 'fishotel_invoice_qt_dates', '__return_true' );
+ * as well (enabled()). With the gate off nothing is looked up at all.
+ * Before turning it on, also: an invoice page with dates must not be kept
+ * in the page cache (Breeze/Varnish), e-mails and the PDF should print only
+ * past days (never an "Expected release" that cannot be updated), the
+ * order view / e-mail / PDF lines should say "Quarantine", lines split by
+ * <br> on the invoice page are not marked, and the checkout's narrow item
+ * column on a phone wraps the words one by one.
  *
  * A customer who pre-bought a fish looks at the invoice, not the shop. Each
  * fish line of an invoice shows that fish's check-in day and its release
@@ -162,6 +179,17 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
+	 * The invoice dates' own gate: off unless the filter
+	 * 'fishotel_invoice_qt_dates' returns true. The fish-page switch alone
+	 * never turns them on (see the top of this file).
+	 *
+	 * @return bool
+	 */
+	public static function enabled() {
+		return function_exists( 'apply_filters' ) && true === apply_filters( 'fishotel_invoice_qt_dates', false );
+	}
+
+	/**
 	 * The words for one invoice line, or null.
 	 *
 	 * @param string $name         The line's fish name.
@@ -170,8 +198,8 @@ final class FisHotel_Invoice_QT_Dates {
 	 * @return array|null
 	 */
 	public static function dates( $name, $product_id = 0, $variation_id = 0 ) {
-		if ( ! class_exists( 'FisHotel_QT_Record' ) || ! FisHotel_QT_Record::available() ) {
-			return null; // Misc missing or older: nothing, and nothing looked up
+		if ( ! self::enabled() || ! class_exists( 'FisHotel_QT_Record' ) || ! FisHotel_QT_Record::available() ) {
+			return null; // parked, or Misc missing or older: nothing, and nothing looked up
 		}
 		$product_id   = (int) $product_id;
 		$variation_id = (int) $variation_id;
@@ -198,6 +226,9 @@ final class FisHotel_Invoice_QT_Dates {
 	 * under an invoice, naming each fish line that has dates.
 	 */
 	public static function cart_item( $item_data, $cart_item ) {
+		if ( ! self::enabled() ) {
+			return $item_data;
+		}
 		$product = ( is_array( $cart_item ) && isset( $cart_item['data'] ) ) ? $cart_item['data'] : null;
 		if ( ! $product instanceof WC_Product || ! class_exists( 'FisHotel_Invoice_Lines' ) || ! FisHotel_Invoice_Lines::is_invoice_product( $product ) ) {
 			return $item_data;
@@ -229,6 +260,9 @@ final class FisHotel_Invoice_QT_Dates {
 	 * under an invoice kept as one line, one row per dated fish.
 	 */
 	public static function order_item( $item_id, $item, $order = null, $plain_text = false ) {
+		if ( ! self::enabled() ) {
+			return;
+		}
 		$rows = self::item_rows( $item );
 		if ( ! $rows ) {
 			return;
@@ -245,7 +279,7 @@ final class FisHotel_Invoice_QT_Dates {
 
 	/** wpo_wcpdf_after_item_meta (PDF invoice only). */
 	public static function pdf_item( $document_type, $item, $order = null ) {
-		if ( 'invoice' !== $document_type || ! is_array( $item ) ) {
+		if ( ! self::enabled() || 'invoice' !== $document_type || ! is_array( $item ) ) {
 			return;
 		}
 		$object = ( isset( $item['item'] ) && $item['item'] instanceof WC_Order_Item_Product ) ? $item['item'] : null;
@@ -267,6 +301,9 @@ final class FisHotel_Invoice_QT_Dates {
 	 * @return string
 	 */
 	public static function product_description( $html, $product ) {
+		if ( ! self::enabled() ) {
+			return $html;
+		}
 		if ( ! $product instanceof WC_Product || ! class_exists( 'FisHotel_Invoice_Lines' ) || ! FisHotel_Invoice_Lines::is_invoice_product( $product ) ) {
 			return $html;
 		}

@@ -61,7 +61,7 @@ function rule( $block, $selector ) {
 /** The same stylesheet with its phone blocks taken out. */
 function without_phone( $css ) {
 	$css = preg_replace( '~/\*.*?\*/~s', '', $css );
-	return preg_replace( '/@media\s*\(\s*max-width:\s*767px\s*\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/', '', $css );
+	return preg_replace( '/@media\s*\(\s*max-width:\s*(?:767|480)px\s*\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/', '', $css );
 }
 
 echo "shop, category, tag and search: the header row\n";
@@ -83,7 +83,13 @@ check( 'and so may each card in it', '0' === ( rule( $phone, '.fh-cart-layout > 
 check( 'the cart\'s shipping note wraps', 'normal' === ( rule( $phone, '.fh-cart-ledger__sub' )['white-space'] ?? '' ) );
 check( 'the checkout\'s shipping note wraps', 'normal' === ( rule( $phone, '.fh-statement-ledger__label-sub' )['white-space'] ?? '' ) );
 $title = rule( $phone, '.fh-cart-item__title' );
-check( 'a long fish name in the cart breaks inside a word rather than push the page wider ("Yellowbanded Butterflyfish" at 320px)', 'anywhere' === ( $title['overflow-wrap'] ?? '' ) && '0' === ( $title['min-width'] ?? '' ), json_encode( $title ) );
+check( 'a long fish name in the cart breaks inside a word only when it must, rather than push the page wider ("Yellowbanded Butterflyfish" at 320px)', 'break-word' === ( $title['overflow-wrap'] ?? '' ) && '0' === ( $title['min-width'] ?? '' ), json_encode( $title ) );
+// "anywhere" let the name column shrink to a letter: "QTDEM / O INVOIC / E" in a 96px column at 320px.
+check( 'never "anywhere" (it broke names letter by letter in the narrow column)', false === strpos( $phone, 'overflow-wrap: anywhere' ) );
+preg_match_all( '/@media\s*\(\s*max-width:\s*480px\s*\)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/', preg_replace( '~/\*.*?\*/~s', '', $woo ), $small );
+$small = implode( "\n", $small[1] );
+check( 'small phones (480px and narrower): the cart card is not inset twice, so a name gets 176px instead of 96px at 320px', '0' === ( rule( $small, '.fh-cart-wrap' )['padding-left'] ?? '' ) && '0' === ( rule( $small, '.fh-cart-wrap' )['padding-right'] ?? '' ) && '16px' === ( rule( $small, '.fh-cart-card' )['padding-left'] ?? '' ) );
+check( '… a smaller photo and name there', '56px minmax(0, 1fr)' === ( rule( $small, '.fh-cart-item' )['grid-template-columns'] ?? '' ) && '17px' === ( rule( $small, '.fh-cart-item__title' )['font-size'] ?? '' ) );
 check( 'wider screens keep the notes on one line as before', false === strpos( without_phone( $woo ), 'minmax(0, 1fr)' ) );
 
 echo "My Account\n";

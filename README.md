@@ -118,7 +118,9 @@ but parked behind a gate of its own, off, until it can be true for each customer
   the count and the drop-down share a row and the buttons wrap below. The cart and checkout scrolled
   because the shipping line's note ("Shipping — Piggybacking on order #…") could not wrap, and My
   Account at 320px because its column was as wide as the menu button. A long fish name in the cart
-  ("Yellowbanded Butterflyfish" at 320px) breaks inside the word. Every new rule is inside
+  ("Yellowbanded Butterflyfish" at 320px) breaks inside the word only when it must, and at 480px and
+  narrower the cart and checkout card is no longer inset twice (the name had 96px at 320px; now 176px),
+  with a slightly smaller photo and name. Every new rule is inside
   `@media (max-width: 767px)`: 768px and wider look exactly as before.
 - **Quarantine dates beside an invoice's fish lines — PARKED** (`FisHotel_Invoice_QT_Dates`). Off
   unless `add_filter( 'fishotel_invoice_qt_dates', '__return_true' )`; ticking "Show real quarantine

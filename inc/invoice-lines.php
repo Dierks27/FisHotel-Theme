@@ -360,6 +360,36 @@ class FisHotel_Invoice_Lines {
 		return $out;
 	}
 
+	/**
+	 * The fish rows of a `_fh_invoice_lines` JSON, each under its RAW index:
+	 * the row's position in the decoded list (array_values), counting rows
+	 * lines_from_json() drops (no name) and credits and notes. The FisHotel
+	 * Misc plugin keys its per-line quarantine dates by this index
+	 * (`_fh_stay_<n>`, fishotel_cleanroom_invoice_dates(); v1.35.0).
+	 *
+	 * @param string|array|null $json
+	 * @return array<int,array> raw index => line (lines_from_json() shape), fish only.
+	 */
+	public static function raw_fish_rows( $json ) {
+		if ( ! is_array( $json ) ) {
+			if ( ! is_string( $json ) || '' === trim( $json ) ) {
+				return [];
+			}
+			$json = json_decode( $json, true );
+			if ( ! is_array( $json ) ) {
+				return [];
+			}
+		}
+		$out = [];
+		foreach ( array_values( $json ) as $n => $row ) {
+			$one = self::lines_from_json( [ $row ] );
+			if ( 1 === count( $one ) && 'fish' === $one[0]['kind'] ) {
+				$out[ $n ] = $one[0];
+			}
+		}
+		return $out;
+	}
+
 	/** "Blue Tang × 2, Firefish × 1, Credit: lost Cleaner Wrasse". */
 	public static function summary( array $lines ) {
 		$parts = [];

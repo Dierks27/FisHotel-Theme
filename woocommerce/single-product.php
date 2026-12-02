@@ -267,10 +267,10 @@ while ( have_posts() ) :
         } elseif ( ! $pdp_is_med_page ) {
             $pdp_rich      = FisHotel_Product_Facts::rich( $desc_raw, $facts_shown );
             $pdp_desc_html = $pdp_rich['html'];
-            // An invoice's page: each fish line with its quarantine dates
-            // (v1.34.0, inc/invoice-qt-dates.php) — parked: off unless its own
-            // gate is turned on. Any other page, the gate or the switch off:
-            // the same bytes.
+            // An invoice's page: each fish line with the customer's own fish's
+            // quarantine dates (v1.35.0, inc/invoice-qt-dates.php; Misc
+            // 0.46.28+). Any other page, the Misc switch off or an older
+            // Misc: the same bytes.
             if ( '' !== $pdp_desc_html && class_exists( 'FisHotel_Invoice_QT_Dates' ) ) {
                 $pdp_desc_undated = $pdp_desc_html;
                 $pdp_desc_html    = FisHotel_Invoice_QT_Dates::product_description( $pdp_desc_html, $product );

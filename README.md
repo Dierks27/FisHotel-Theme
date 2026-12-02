@@ -72,6 +72,64 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### Your own fish's quarantine dates on your invoice (v1.35.0 — needs FisHotel Misc 0.46.28, follows its switch)
+Files: `inc/invoice-qt-dates.php` (rewritten), `inc/invoice-lines.php` (`raw_fish_rows()`),
+`woocommerce/checkout/review-order.php` (a dates row), `woocommerce/single-product.php` (comment),
+`inc/qt-record.php` (comment), `assets/css/woocommerce.css`, `functions.php`, `style.css`.
+Test: `tests/invoice-qt-dates-test.php` (rewritten).
+
+Customers who pre-bought a fish look at their invoice, not the shop. Beside each fish line of an
+invoice the customer now sees **that customer's own fish's** days:
+
+| The fish | Web pages (invoice page, cart, checkout, order received, My Account) | E-mails (HTML and plain) and the PDF invoice |
+|---|---|---|
+| out of quarantine | Quarantine: Checked in 10-30-26 · Released 11-27-26 | Quarantine: checked in 10-30-26 · released 11-27-26 |
+| in quarantine, release day known | Quarantine: Checked in 11-07-26 · Expected release 12-05-26 | Quarantine: checked in 11-07-26 |
+| in quarantine, no day yet / records cannot vouch for more | Quarantine: Checked in 11-07-26 | Quarantine: checked in 11-07-26 |
+
+Two check-in days read "Checked in 10-20-26 and 10-30-26", three or more "Checked in 10-20-26 to
+11-07-26"; a line whose fish came in on more than one day says "All released by …". E-mails and the
+PDF never print an expected day: they cannot be updated, and a printed invoice goes in the box. An
+expected day that has passed is not printed anywhere. Only dates and these plain words are shown:
+never a group, tank, batch, supplier, count or cost, and never anyone else's fish.
+
+**Where the days come from.** The FisHotel Misc plugin (0.46.28) answers per line, from the Clean
+Room group(s) that line itself is reserved in, or, before that, the group the invoice was built from
+in Misc's Invoices section: `fishotel_cleanroom_order_dates( order id )` (keys `"<item id>"`, or
+`"<item id>:<n>"` for a fish row of an invoice kept as one line) and
+`fishotel_cleanroom_invoice_dates( invoice product id )` (keys `"<n>"`, the row's raw index in the
+invoice's `_fh_invoice_lines`, as `FisHotel_Invoice_Lines::raw_fish_rows()` gives it). The theme asks
+once per order or invoice per page, checks each answer (exact keys, real dates, nothing after today,
+the answer's name equal to the line's name) and prints nothing on any doubt. It no longer looks
+products up by name and no longer reads the fish-page answer (`FisHotel_QT_Record::answer()`), which
+only knows fish nobody holds: that is why 1.34.0 was parked. Days are worked out at each page view,
+so a swapped fish, an edited date or a release shows at once.
+
+**The switch.** Misc's "Show real quarantine dates on fish pages" (Clean Room settings). Off (as on
+the live site): Misc answers null and runs no query, and nothing new appears anywhere, with no page
+header changed. Misc 0.46.27 or older (the two functions missing): nothing, nothing looked up. The
+filter `fishotel_invoice_qt_dates` now defaults to on and stays as an emergency off switch
+(`add_filter( 'fishotel_invoice_qt_dates', '__return_false' );`).
+
+**Where it shows.**
+- The invoice's own page: under each fish line of its description, whether the lines are a list,
+  lines split by `<br>`, or paragraphs. The k-th fish line pairs with the k-th fish row of the
+  invoice's lines, and only when the names agree. A hand-made invoice (no lines from the Invoices
+  section) shows dates only after payment, once the Clean Room has placed the fish.
+- Page cache: an invoice page, while the switch is on with Misc 0.46.28, sends `nocache_headers()`
+  and defines `DONOTCACHEPAGE` (template_redirect), so Breeze or Varnish does not keep yesterday's
+  "Expected release". Not provable on a copy without a page cache: the owner's cache check covers it.
+- The cart page: one "Quarantine dates" row, each dated fish on its own line. Never in the mini-cart
+  or the cart fragments (kept in the browser, they would go stale).
+- The checkout: a full-width row of its own under the invoice (`tr.fh-statement-item__qt`), printed
+  only when there are dates, so the words are no longer squeezed into the narrow item column on a
+  phone. At 480px and narrower each "label date" pair takes its own line; a pair never breaks inside.
+- Order received, My Account order view, customer e-mails, the PDF invoice (WP Overnight): under each
+  fish line (`woocommerce_order_item_meta_end`, `wpo_wcpdf_after_item_meta`); an invoice kept as one
+  line says "Quarantine (Blue Tang): …" for each dated fish.
+- Unchanged: the packing slip, the wp-admin order screen, ShipTracker e-mails, a combined-box
+  fulfillment copy (never asked), ordinary shop orders (their fish were bought on the fish page).
+
 ### Shop polish: suitability lines, unavailable cards, solid tags, phone widths (v1.34.0; invoice dates parked)
 Files: `inc/product-facts.php`, `inc/card-price.php` (new), `inc/invoice-qt-dates.php` (new),
 `inc/qt-record.php`, `template-parts/product/fish-card.php`, `woocommerce/single-product.php`,
@@ -123,33 +181,9 @@ but parked behind a gate of its own, off, until it can be true for each customer
   narrower the cart and checkout card is no longer inset twice (the name had 96px at 320px; now 176px),
   with a slightly smaller photo and name. Every new rule is inside
   `@media (max-width: 767px)`: 768px and wider look exactly as before.
-- **Quarantine dates beside an invoice's fish lines — PARKED** (`FisHotel_Invoice_QT_Dates`). Off
-  unless `add_filter( 'fishotel_invoice_qt_dates', '__return_true' )`; ticking "Show real quarantine
-  dates on fish pages" does not turn it on, and with the gate off nothing is looked up. Why: Misc's
-  stored answer describes the fish of a product still for sale (groups with a fish nobody holds).
-  Once a customer's invoice is in an order their own fish are held, so the answer would describe
-  other fish of the same kind (or nothing), and the customer would read another group's days as
-  their own. It needs a Misc answer per invoice line, from the group the line is reserved in. Before
-  turning it on: no page cache for an invoice page with dates, e-mails and the PDF only past days,
-  a "Quarantine" word on the order view / e-mail / PDF lines, `<br>`-split invoice pages, and the
-  checkout's narrow item column on phones. As built, behind the gate, each fish line of
-  an invoice shows `Checked in 10-30-26 · Released 11-27-26` (or `Checked in on different days · All
-  released by …`, or `Expected release 12-05-26` while the fish is in observation), from the same
-  stored answer the fish pages use (`FisHotel_QT_Record::answer()`, new, the one door to Misc) — so
-  it obeys the same switch, "Show real quarantine dates on fish pages" in the Misc plugin's Clean
-  Room settings. **Switch off: nothing new anywhere.** A fish in a QT tank, waiting or mixed, a line
-  with no matching fish (the one published Quarantined Fish product of that name, or the product the
-  invoice's own lines name), two fish with one name: nothing. Only the days are shown. Where:
-  - the invoice's own page: under each fish line of its list;
-  - cart and checkout: one "Quarantine dates" row under the invoice;
-  - order confirmation, My Account order view, customer e-mails (HTML and plain text): under each
-    fish line (`woocommerce_order_item_meta_end`); an invoice kept as one line lists each dated fish;
-  - the PDF invoice (WP Overnight, `wpo_wcpdf_after_item_meta`): under each fish line; the packing
-    slip is unchanged;
-  - not changed: the wp-admin order screen, an ordinary shop order (its fish were bought on the fish
-    page), ShipTracker's shipping e-mails (ShipTracker draws its own order summary).
-  With the gate on and the switch off an invoice page, cart or order view looks each fish name up
-  once (one small query per name per page, cached for the request) and prints nothing.
+- **Quarantine dates beside an invoice's fish lines — PARKED in 1.34.0**, built properly in 1.35.0
+  (see "Your own fish's quarantine dates on your invoice" above). 1.34.0 read the fish-page answer,
+  which only knows fish nobody holds, so after payment a line could show another group's days.
 
 ### Local pickup (v1.33.0 — needs FisHotel Batch Manager 10.39, switched off until the owner ticks it)
 Files: `inc/order-fulfillment/pickup.php` (new), `functions.php`,

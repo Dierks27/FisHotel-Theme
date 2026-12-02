@@ -140,8 +140,14 @@ if ( function_exists( 'WC_GC' ) ) {
 				$cart_item,
 				$cart_item_key
 			);
+
+			// An invoice's quarantine dates (v1.35.0, inc/invoice-qt-dates.php):
+			// a full-width row of their own under the item, not the narrow
+			// body column. '' (switch off, older Misc, no dates): no row and
+			// the item row exactly as before.
+			$qt_row = class_exists( 'FisHotel_Invoice_QT_Dates' ) ? FisHotel_Invoice_QT_Dates::checkout_row( $cart_item ) : '';
 			?>
-			<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_cart_item_class', 'cart_item fh-statement-item', $cart_item, $cart_item_key ) ); ?>">
+			<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_cart_item_class', 'cart_item fh-statement-item', $cart_item, $cart_item_key ) . ( '' !== $qt_row ? ' fh-statement-item--qt' : '' ) ); ?>">
 				<td class="fh-statement-item__thumb"><?php echo $thumb_html; ?></td>
 				<td class="fh-statement-item__body">
 					<div class="fh-statement-item__title"><?php echo wp_kses_post( $item_name ); ?></div>
@@ -189,6 +195,11 @@ if ( function_exists( 'WC_GC' ) ) {
 				</td>
 				<td class="fh-statement-item__price"><?php echo $subtotal; ?></td>
 			</tr>
+			<?php if ( '' !== $qt_row ) : ?>
+			<tr class="fh-statement-item__qt">
+				<td colspan="3"><?php echo wp_kses_post( $qt_row ); ?></td>
+			</tr>
+			<?php endif; ?>
 		<?php endforeach;
 
 		do_action( 'woocommerce_review_order_after_cart_contents' );

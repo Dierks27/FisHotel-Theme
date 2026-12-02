@@ -448,8 +448,10 @@ final class FisHotel_QT_Record {
 	/**
 	 * Misc's answer for a product, as the fish page reads it (null when the
 	 * switch is off, Misc is missing, or there is no record). For other
-	 * theme modules (inc/invoice-qt-dates.php, v1.34.0), so that every page
-	 * reaches Misc through this one door and obeys the same switch.
+	 * theme modules, so that every page reaches Misc through this one door
+	 * and obeys the same switch. (Invoices no longer use it since v1.35.0:
+	 * this answer only knows fish nobody holds; inc/invoice-qt-dates.php
+	 * asks Misc's per-line answer instead.)
 	 *
 	 * @param int $product_id The parent product.
 	 * @return mixed

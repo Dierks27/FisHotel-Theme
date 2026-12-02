@@ -2641,12 +2641,13 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 }
 
 /* ─────────────────────────────────────────
-   Quarantine dates beside an invoice's fish lines (v1.34.0,
-   inc/invoice-qt-dates.php): the invoice's page, the cart and checkout row,
-   the order confirmation and My Account order view. Parked: printed only
-   when its own gate is turned on and the fish pages show real quarantine
-   dates. #a09890 (--fh-text-2) on the dark
-   cards is at least 5:1.
+   Quarantine dates beside an invoice's fish lines (v1.34.0; v1.35.0 the
+   customer's own fish, inc/invoice-qt-dates.php): the invoice's page, the
+   cart row, the checkout's full-width row, the order confirmation and My
+   Account order view. Printed only while Misc's switch "Show real
+   quarantine dates on fish pages" is on. #a09890 (--fh-text-2) on the dark
+   cards is at least 5:1. Each "label date" pair never breaks inside; pairs
+   wrap between each other, and stack one per line at 480px and narrower.
 ───────────────────────────────────────── */
 .fh-inv-qt-line {
   display: block;
@@ -2655,12 +2656,30 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   line-height: 1.5;
   color: #a09890;
 }
-.fh-inv-qt__k { font-weight: 600; }
-.fh-inv-qt__d { white-space: nowrap; }
-.fh-inv-qt__name { color: #d8cfc2; font-weight: 600; }
-.fh-story__prose li .fh-inv-qt {
+.fh-inv-qt__q { font-weight: 600; color: #d8cfc2; }
+.fh-inv-qt__pair { white-space: nowrap; }
+.fh-story__prose li .fh-inv-qt,
+.fh-story__prose p .fh-inv-qt {
   display: block;
   margin-top: 2px;
   font-size: 13px;
   color: #a09890;
+}
+/* Checkout: the dates row spans the whole card under the invoice. */
+.fh-statement-item--qt { border-bottom: 0; }
+.fh-statement-item--qt td { padding-bottom: 6px; }
+.fh-statement-item__qt { border-bottom: 1px solid var(--fh-border); }
+.fh-statement-item__qt td { padding: 0 0 14px; }
+.fh-inv-qt-block__title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--fh-text-3);
+}
+@media (max-width: 480px) {
+  .fh-statement-item__qt .fh-inv-qt__pair,
+  .fh-cart-item__meta .fh-inv-qt__pair { display: block; }
+  .fh-statement-item__qt .fh-inv-qt__sep,
+  .fh-cart-item__meta .fh-inv-qt__sep { display: none; }
 }

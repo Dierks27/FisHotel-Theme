@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FISHOTEL_THEME_VERSION', '1.33.0' );
+define( 'FISHOTEL_THEME_VERSION', '1.34.0' );
 define( 'FISHOTEL_THEME_DIR', get_template_directory() );
 define( 'FISHOTEL_THEME_URI', get_template_directory_uri() );
 
@@ -287,6 +287,7 @@ $includes = [
 	'/inc/product-layout.php',   // Product page: which fact goes where, what is printed when a field is empty
 	'/inc/care-notes.php',       // Care notes by fish category: the ladder own → category → site default, the settings table (v1.31.0)
 	'/inc/card-facts.php',       // Shop card: "Grows to 8"" and "Reef safe" on a fish's card (v1.31.0)
+	'/inc/card-price.php',       // Shop card of a product that cannot be bought: "Unavailable" + its last price (v1.34.0)
 	'/inc/hotel-data.php',       // Fish facts box + Staff notes box (product screen)
 	'/inc/fish-notes.php',       // One-time list of fish whose Notes the product page showed (Notes are private since 1.28.0)
 	'/inc/admin-product-screen.php', // Product screen: Medication & food tab only on meds/food, Copy-facts button script
@@ -299,6 +300,7 @@ $includes = [
 	'/inc/cart-presets.php',     // Category-aware cart copy presets
 	'/inc/coming-soon.php',      // Coming Soon (Arriving Soon) UI helpers
 	'/inc/qt-record.php',        // Real quarantine dates on a fish page, from the Clean Room's stored answer (v1.32.0)
+	'/inc/invoice-qt-dates.php', // The same dates beside an invoice's fish lines: invoice page, cart, checkout, order pages, e-mails, PDF (v1.34.0)
 	'/inc/contact-form.php',     // Native /contacts/ form handler
 	'/inc/compatibility-guide-bootstrap.php',    // /compatibility-guide/ template assignment
 	'/inc/compatibility-guide-data.php',         // JSON loaders + volume modifier helpers

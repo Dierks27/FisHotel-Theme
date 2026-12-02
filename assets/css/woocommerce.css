@@ -562,7 +562,7 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   position: absolute;
   top: 12px;
   right: 12px;
-  background: rgba(13, 26, 31, 0.85);
+  background: #0d1a1f; /* solid (v1.34.0): reads the same over any photo */
   border: 1px solid rgba(74, 157, 184, 0.5);
   color: var(--fh-blue);
   font-family: var(--fh-font);
@@ -1431,6 +1431,18 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
     padding-top: 10px;
   }
   .fh-cart-item__total { font-size: 20px; }
+}
+
+/* Phones (v1.34.0): nothing wider than the screen. The shipping line's note
+   ("Shipping — Piggybacking on order #…") wraps instead of pushing the cart
+   and the checkout statement past the right edge, and the cart's one column
+   may be narrower than its widest line. 768px and wider: unchanged
+   (tests/phone-width-test.php). */
+@media (max-width: 767px) {
+  .fh-cart-layout { grid-template-columns: minmax(0, 1fr); }
+  .fh-cart-layout > * { min-width: 0; }
+  .fh-cart-ledger__sub { white-space: normal; }
+  .fh-statement-ledger__label-sub { white-space: normal; }
 }
 
 /* ─────────────────────────────────────────
@@ -2613,4 +2625,27 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 }
 @media (max-width: 600px) {
   .fishotel-load-more-btn { width: 100%; min-width: 0; padding: 18px 24px; }
+}
+
+/* ─────────────────────────────────────────
+   Quarantine dates beside an invoice's fish lines (v1.34.0,
+   inc/invoice-qt-dates.php): the invoice's page, the cart and checkout row,
+   the order confirmation and My Account order view. Only printed while the
+   fish pages show real quarantine dates. #a09890 (--fh-text-2) on the dark
+   cards is at least 5:1.
+───────────────────────────────────────── */
+.fh-inv-qt-line {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a09890;
+}
+.fh-inv-qt__k { font-weight: 600; }
+.fh-inv-qt__name { color: #d8cfc2; font-weight: 600; }
+.fh-story__prose li .fh-inv-qt {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: #a09890;
 }

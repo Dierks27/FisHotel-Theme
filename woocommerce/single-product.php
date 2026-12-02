@@ -267,6 +267,14 @@ while ( have_posts() ) :
         } elseif ( ! $pdp_is_med_page ) {
             $pdp_rich      = FisHotel_Product_Facts::rich( $desc_raw, $facts_shown );
             $pdp_desc_html = $pdp_rich['html'];
+            // An invoice's page: each fish line with its quarantine dates,
+            // while the fish pages show them (v1.34.0, inc/invoice-qt-dates.php).
+            // Any other page, or the switch off: the same bytes.
+            if ( '' !== $pdp_desc_html && class_exists( 'FisHotel_Invoice_QT_Dates' ) ) {
+                $pdp_desc_undated = $pdp_desc_html;
+                $pdp_desc_html    = FisHotel_Invoice_QT_Dates::product_description( $pdp_desc_html, $product );
+                $pdp_desc_dated   = $pdp_desc_html !== $pdp_desc_undated;
+            }
             $pdp_fun_title = $pdp_rich['fun_title'];
             $pdp_fun_facts = $pdp_rich['fun_facts'];
         } else {
@@ -889,6 +897,9 @@ while ( have_posts() ) :
 <?php if ( ! empty( $pdp_body['band'] ) ) :
     $pdp_entry_tag = $pdp_body['entry_tag'];
     $pdp_rich_tags = class_exists( 'FisHotel_Product_Facts' ) ? FisHotel_Product_Facts::rich_allowed_html() : [];
+    if ( ! empty( $pdp_desc_dated ) ) {
+        $pdp_rich_tags['span'] = [ 'class' => true ]; // the dates' own spans (inc/invoice-qt-dates.php); rich() never writes a span
+    }
     $pdp_fact_tags = array_intersect_key( $pdp_rich_tags, [ 'strong' => 1, 'b' => 1, 'em' => 1, 'i' => 1, 'a' => 1 ] );
 
     // Every entry, in print order: the longer facts, the care notes, then

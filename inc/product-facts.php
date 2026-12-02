@@ -64,7 +64,84 @@ class FisHotel_Product_Facts {
 	 */
 	const LABEL_REGEX = '/^[\s*•\-]*(?<label>Scientific\s+Name|Common\s+Names?|Max(?:imum)?\.?\s+Lengths?|Min(?:imum)?\.?\s+(?:Aquarium|Tank)\s+Sizes?|Temperament|Reef[\s\-]?Safe(?:ty)?|Region|Foods?\s+(?:and|&)\s+Feeding(?:\s+Habits)?|Habitat\s+(?:and|&)\s+Behaviou?r|Habitat|Habits|Fun\s+Facts?)\s*(?:[:\-–—|]|\t|$)/imu';
 
+	/**
+	 * A labelled line the product page never prints, whatever is filled
+	 * (v1.34.0, the owner's choice): "Aquarium Suitability: Hardy" — any
+	 * capitalisation, after an optional bullet, bold marks around the label
+	 * ("** Aquarium Suitability:** Hardy"), "Index" / "Rating" / "Level"
+	 * after it, then : - – — | a tab or the end of the line. It has no
+	 * field: it is left out of what is printed, the stored text is not
+	 * changed. A sentence that only starts with the words ("Aquarium
+	 * suitability is good …") has no separator and stays.
+	 */
+	const ALWAYS_HIDDEN_REGEX = '/^[\s*•\-]*Aquarium\s+Suitability(?:\s+(?:Index|Rating|Level))?\s*\**\s*(?<sep>[:\-–—|]|\t|$)(?<rest>.*)$/iu';
+
+	/** The answer typed under a label that stands alone: at most this many words / characters. */
+	const HIDDEN_ANSWER_WORDS = 4;
+	const HIDDEN_ANSWER_CHARS = 40;
+
 	// ── Pure rules ─────────────────────────────────────────────────────
+
+	/**
+	 * Is this one line a labelled line the page never prints (see
+	 * ALWAYS_HIDDEN_REGEX)?
+	 *
+	 * @param string $line A line of text (tags stripped).
+	 * @return bool
+	 */
+	public static function always_hidden( $line ) {
+		return (bool) preg_match( self::ALWAYS_HIDDEN_REGEX, (string) $line );
+	}
+
+	/**
+	 * The label typed on a line of its own ("Aquarium Suitability:" and
+	 * nothing after it): its answer is then the next line when that is a
+	 * short value ("Hardy", "Expert only") — at most HIDDEN_ANSWER_WORDS
+	 * words and HIDDEN_ANSWER_CHARS characters, no sentence end, not a
+	 * label of its own. A longer line is text and stays.
+	 *
+	 * @param string $line      The hidden line.
+	 * @param string $next_line The line after it ('' for none).
+	 * @return bool True when the next line goes with it.
+	 */
+	public static function hidden_answer_follows( $line, $next_line ) {
+		if ( ! preg_match( self::ALWAYS_HIDDEN_REGEX, (string) $line, $m ) || '' !== trim( (string) $m['rest'] ) ) {
+			return false;
+		}
+		$next = trim( (string) $next_line );
+		if ( '' === $next || preg_match( '/[.!?]$/u', $next ) || '' !== self::line_field( $next ) || self::always_hidden( $next ) ) {
+			return false;
+		}
+		return preg_match_all( '/./su', $next ) <= self::HIDDEN_ANSWER_CHARS
+			&& count( preg_split( '/\s+/u', $next ) ) <= self::HIDDEN_ANSWER_WORDS;
+	}
+
+	/**
+	 * Indexes (into $texts) of the lines the page never prints: each
+	 * always-hidden line, and the short answer under a label that stands
+	 * alone.
+	 *
+	 * @param string[] $texts Lines of text, in order.
+	 * @return array<int,true>
+	 */
+	public static function always_hidden_lines( array $texts ) {
+		$texts = array_values( $texts );
+		$skip  = [];
+		foreach ( $texts as $i => $text ) {
+			if ( isset( $skip[ $i ] ) || ! self::always_hidden( $text ) ) {
+				continue;
+			}
+			$skip[ $i ] = true;
+			$next       = $i + 1;
+			while ( isset( $texts[ $next ] ) && '' === trim( (string) $texts[ $next ] ) ) {
+				$next++; // the blank line between two paragraphs of the plain text
+			}
+			if ( isset( $texts[ $next ] ) && self::hidden_answer_follows( $text, $texts[ $next ] ) ) {
+				$skip[ $next ] = true;
+			}
+		}
+		return $skip;
+	}
 
 	/**
 	 * Description HTML → plain text with one line per paragraph / line
@@ -226,8 +303,13 @@ class FisHotel_Product_Facts {
 	 * @return string Plain text (escape before printing).
 	 */
 	public static function prose( $html, array $filled ) {
-		$keep = [];
-		foreach ( explode( "\n", self::normalise( $html ) ) as $line ) {
+		$keep  = [];
+		$lines = explode( "\n", self::normalise( $html ) );
+		$skip  = self::always_hidden_lines( $lines );
+		foreach ( $lines as $i => $line ) {
+			if ( isset( $skip[ $i ] ) ) {
+				continue; // "Aquarium Suitability: …" (v1.34.0)
+			}
 			$field = self::line_field( $line );
 			if ( '' !== $field && in_array( $field, $filled, true ) ) {
 				continue;
@@ -860,6 +942,13 @@ class FisHotel_Product_Facts {
 		$lines = self::rich_lines( $raw );
 		if ( null === $lines ) {
 			return null;
+		}
+		// Step 1b — the lines the page never prints ("Aquarium Suitability:
+		// …", v1.34.0) go first, so they can never become a fun fact or
+		// end a block. The text around them is untouched.
+		$skip = self::always_hidden_lines( array_column( $lines, 'text' ) );
+		if ( $skip ) {
+			$lines = array_values( array_diff_key( $lines, $skip ) );
 		}
 		$n         = count( $lines );
 		$fun_title = '';

@@ -445,6 +445,29 @@ final class FisHotel_QT_Record {
 		return self::not_released( self::ask( $product_id ), $key, self::today() );
 	}
 
+	/**
+	 * Misc's answer for a product, as the fish page reads it (null when the
+	 * switch is off, Misc is missing, or there is no record). For other
+	 * theme modules (inc/invoice-qt-dates.php, v1.34.0), so that every page
+	 * reaches Misc through this one door and obeys the same switch.
+	 *
+	 * @param int $product_id The parent product.
+	 * @return mixed
+	 */
+	public static function answer( $product_id ) {
+		return self::ask( $product_id );
+	}
+
+	/** Whether Misc can answer at all (0.46.24 and later active). Asks nothing. */
+	public static function available() {
+		return function_exists( 'fishotel_cleanroom_public_facts' );
+	}
+
+	/** Forget the answers asked during this request (a long-running request, the tests). */
+	public static function forget() {
+		self::$asked = [];
+	}
+
 	/* ───────────── inside ───────────── */
 
 	/**

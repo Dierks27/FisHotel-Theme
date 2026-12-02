@@ -86,6 +86,8 @@ $cs_release_ts = function_exists( 'fishotel_cs_release_ts' ) ? fishotel_cs_relea
             <div class="fh-fish-card__footer">
                 <?php if ( $cs_release_ts ) : ?>
                     <?php fishotel_cs_render_card_line( $pid ); ?>
+                <?php elseif ( class_exists( 'FisHotel_Card_Price' ) && FisHotel_Card_Price::is_unavailable( $product ) ) : /* Cannot be bought (v1.34.0, inc/card-price.php): "Unavailable" + the last price, muted — the row is no longer empty. */ ?>
+                    <?php echo FisHotel_Card_Price::render( $product ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_html__() and wc_price(). ?>
                 <?php else : ?>
                     <span class="fh-fish-card__price"><?php echo $product->get_price_html(); ?></span>
                 <?php endif; ?>

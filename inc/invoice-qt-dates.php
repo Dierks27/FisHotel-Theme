@@ -100,12 +100,12 @@ final class FisHotel_Invoice_QT_Dates {
 		return implode( ' · ', $parts );
 	}
 
-	/** The same words as HTML: each label in its own span. */
+	/** The same words as HTML: each label and each date in its own span (a date never breaks at its dashes). */
 	public static function html( array $lines ) {
 		$parts = [];
 		foreach ( $lines as $line ) {
 			$parts[] = '<span class="fh-inv-qt__k">' . esc_html( $line[0] ) . '</span>'
-				. ( isset( $line[1] ) && null !== $line[1] ? ' ' . esc_html( FisHotel_Theme_US_Dates::show( $line[1] ) ) : '' );
+				. ( isset( $line[1] ) && null !== $line[1] ? ' <span class="fh-inv-qt__d">' . esc_html( FisHotel_Theme_US_Dates::show( $line[1] ) ) . '</span>' : '' );
 		}
 		return '<span class="fh-inv-qt">' . implode( ' · ', $parts ) . '</span>';
 	}

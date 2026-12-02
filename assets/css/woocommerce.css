@@ -2642,6 +2642,7 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   color: #a09890;
 }
 .fh-inv-qt__k { font-weight: 600; }
+.fh-inv-qt__d { white-space: nowrap; }
 .fh-inv-qt__name { color: #d8cfc2; font-weight: 600; }
 .fh-story__prose li .fh-inv-qt {
   display: block;

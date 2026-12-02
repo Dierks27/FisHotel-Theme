@@ -149,7 +149,7 @@ echo "the words, pure\n";
 $l = $D::lines_for( $GLOBALS['facts'][101], '', $today );
 check( 'released: check-in day and release day', [ [ 'Checked in', '2026-10-30' ], [ 'Released', '2026-11-27' ] ] === $l, j( $l ) );
 check( 'as text, MM-DD-YY', 'Checked in 10-30-26 · Released 11-27-26' === $D::text( $l ), $D::text( $l ) );
-check( 'as HTML', '<span class="fh-inv-qt"><span class="fh-inv-qt__k">Checked in</span> 10-30-26 · <span class="fh-inv-qt__k">Released</span> 11-27-26</span>' === $D::html( $l ), $D::html( $l ) );
+check( 'as HTML', '<span class="fh-inv-qt"><span class="fh-inv-qt__k">Checked in</span> <span class="fh-inv-qt__d">10-30-26</span> · <span class="fh-inv-qt__k">Released</span> <span class="fh-inv-qt__d">11-27-26</span></span>' === $D::html( $l ), $D::html( $l ) );
 $l = $D::lines_for( $GLOBALS['facts'][102], '', $today );
 check( 'in observation: "Expected release"', 'Checked in 11-07-26 · Expected release 12-05-26' === $D::text( (array) $l ), j( $l ) );
 check( 'in a QT tank (no dates in the record): nothing', null === $D::lines_for( $GLOBALS['facts'][103], '', $today ) );
@@ -188,7 +188,7 @@ $GLOBALS['switch'] = true;
 $Q::forget();
 $D::forget();
 $html = $D::product_description( $rich, $inv );
-check( 'invoice page: each fish line with its dates', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\"><span class=\"fh-inv-qt__k\">Checked in</span> 10-30-26 · <span class=\"fh-inv-qt__k\">Released</span> 11-27-26</span></li><li>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\"><span class=\"fh-inv-qt__k\">Checked in</span> 11-07-26 · <span class=\"fh-inv-qt__k\">Expected release</span> 12-05-26</span></li></ul>" === $html, $html );
+check( 'invoice page: each fish line with its dates', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\"><span class=\"fh-inv-qt__k\">Checked in</span> <span class=\"fh-inv-qt__d\">10-30-26</span> · <span class=\"fh-inv-qt__k\">Released</span> <span class=\"fh-inv-qt__d\">11-27-26</span></span></li><li>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\"><span class=\"fh-inv-qt__k\">Checked in</span> <span class=\"fh-inv-qt__d\">11-07-26</span> · <span class=\"fh-inv-qt__k\">Expected release</span> <span class=\"fh-inv-qt__d\">12-05-26</span></span></li></ul>" === $html, $html );
 check( 'a page that is no invoice is never touched', $rich === $D::product_description( $rich, $GLOBALS['products'][101] ) );
 
 $rows = $D::cart_item( [ [ 'key' => 'Includes', 'value' => 'x' ] ], [ 'data' => $inv ] );
@@ -199,7 +199,7 @@ check( '… and no line for a fish without dates or without a product', false ==
 check( 'a cart line that is no invoice: untouched', [] === $D::cart_item( [], [ 'data' => $GLOBALS['products'][101] ] ) );
 
 $page = out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), false ); } );
-check( 'order page: the dates under the fish line', '<div class="fh-inv-qt-line"><span class="fh-inv-qt"><span class="fh-inv-qt__k">Checked in</span> 10-30-26 · <span class="fh-inv-qt__k">Released</span> 11-27-26</span></div>' === $page, $page );
+check( 'order page: the dates under the fish line', '<div class="fh-inv-qt-line"><span class="fh-inv-qt"><span class="fh-inv-qt__k">Checked in</span> <span class="fh-inv-qt__d">10-30-26</span> · <span class="fh-inv-qt__k">Released</span> <span class="fh-inv-qt__d">11-27-26</span></span></div>' === $page, $page );
 $GLOBALS['doing'] = [ 'woocommerce_email_order_details' ];
 $mail = out( function () use ( $D, $fish ) { $D::order_item( 11, $fish, new WC_Order(), false ); } );
 check( 'HTML e-mail: the same words, styled inline (e-mails carry no stylesheet)', false !== strpos( $mail, 'style="' ) && false !== strpos( $mail, '10-30-26' ) && false !== strpos( $mail, '11-27-26' ), $mail );

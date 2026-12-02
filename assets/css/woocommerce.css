@@ -2647,7 +2647,9 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    Account order view. Printed only while Misc's switch "Show real
    quarantine dates on fish pages" is on. #a09890 (--fh-text-2) on the dark
    cards is at least 5:1. Each "label date" pair never breaks inside; pairs
-   wrap between each other, and stack one per line at 480px and narrower.
+   wrap between each other, and stack one per line at 480px and narrower
+   (checkout, cart, the invoice's page and the order pages: no " · " left
+   hanging at a line's end or start).
 ───────────────────────────────────────── */
 .fh-inv-qt-line {
   display: block;
@@ -2679,7 +2681,11 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 }
 @media (max-width: 480px) {
   .fh-statement-item__qt .fh-inv-qt__pair,
-  .fh-cart-item__meta .fh-inv-qt__pair { display: block; }
+  .fh-cart-item__meta .fh-inv-qt__pair,
+  .fh-story__prose .fh-inv-qt__pair,
+  .woocommerce-table--order-details .fh-inv-qt__pair { display: block; }
   .fh-statement-item__qt .fh-inv-qt__sep,
-  .fh-cart-item__meta .fh-inv-qt__sep { display: none; }
+  .fh-cart-item__meta .fh-inv-qt__sep,
+  .fh-story__prose .fh-inv-qt__sep,
+  .woocommerce-table--order-details .fh-inv-qt__sep { display: none; }
 }

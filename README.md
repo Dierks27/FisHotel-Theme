@@ -115,7 +115,9 @@ filter `fishotel_invoice_qt_dates` now defaults to on and stays as an emergency 
 - The invoice's own page: under each fish line of its description, whether the lines are a list,
   lines split by `<br>`, or paragraphs. The k-th fish line pairs with the k-th fish row of the
   invoice's lines, and only when the names agree. A hand-made invoice (no lines from the Invoices
-  section) shows dates only after payment, once the Clean Room has placed the fish.
+  section) shows dates only after payment, once the Clean Room has placed the fish. Once an invoice
+  is bought, Misc answers its page from the order, so the owner's picks and splits show there exactly
+  as on the order page (needs the Misc 0.46.28 review fix).
 - Page cache: an invoice page, while the switch is on with Misc 0.46.28, sends `nocache_headers()`
   and defines `DONOTCACHEPAGE` (template_redirect), so Breeze or Varnish does not keep yesterday's
   "Expected release". Not provable on a copy without a page cache: the owner's cache check covers it.
@@ -126,7 +128,9 @@ filter `fishotel_invoice_qt_dates` now defaults to on and stays as an emergency 
   phone. At 480px and narrower each "label date" pair takes its own line; a pair never breaks inside.
 - Order received, My Account order view, customer e-mails, the PDF invoice (WP Overnight): under each
   fish line (`woocommerce_order_item_meta_end`, `wpo_wcpdf_after_item_meta`); an invoice kept as one
-  line says "Quarantine (Blue Tang): …" for each dated fish.
+  line says "Quarantine (Blue Tang): …" for each dated fish. An e-mail sent by a scheduled run gets
+  e-mail words too. On a phone (480px and narrower) the pairs stack one per line here and on the
+  invoice's page as well, so no " · " is left hanging at a line's end or start.
 - Unchanged: the packing slip, the wp-admin order screen, ShipTracker e-mails, a combined-box
   fulfillment copy (never asked), ordinary shop orders (their fish were bought on the fish page).
 

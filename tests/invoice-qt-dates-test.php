@@ -50,7 +50,7 @@ $GLOBALS['did'] = [];
 function did_action( $h ) { return $GLOBALS['did'][ $h ] ?? 0; }
 $GLOBALS['ajax'] = false;
 function wp_doing_ajax() { return $GLOBALS['ajax']; }
-function wp_doing_cron() { return false; }
+function wp_doing_cron() { return ! empty( $GLOBALS['cron'] ); }
 $GLOBALS['is_cart'] = true;
 function is_cart() { return $GLOBALS['is_cart']; }
 $GLOBALS['is_product'] = false;
@@ -160,6 +160,8 @@ $GLOBALS['order_answers'] = [
 		'18'   => a( 'Example Hawk', 'released', '2026-10-30', null, '2026-12-20' ),       // "released" in the future: broken
 		'19'   => array_merge( a( 'Example Clown', 'released', '2026-10-30', null, '2026-11-27' ), [ 'tank' => 'QT-3' ] ), // outside the contract
 		'20'   => a( 'Example Chromis', 'released', 'soon', null, '2026-11-27' ),          // a bad date
+		'21:0' => a( 'Example Tang & <Co>', 'released', '2026-10-30', null, '2026-11-27' ), // a name to escape
+		'21:1' => a( 'Another Wrasse', 'released', '2026-10-30', null, '2026-11-27' ),      // not row 1's name
 	],
 	501 => [ '11' => a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ) ],
 ];
@@ -450,6 +452,25 @@ $kp = out( function () use ( $D, $kept, $o500 ) { $D::order_item( 15, $kept, $o5
 check( 'an invoice kept as one line: each fish by "item:n" (a credit before it counts), named', false !== strpos( seen( $kp ), 'Quarantine (Blue Example Tang): Checked in 10-20-26 and 10-30-26 · All released by 11-27-26' ) && false !== strpos( seen( $kp ), 'Quarantine (Example Wrasse): Checked in 10-20-26 to 11-07-26 · Expected release 12-05-26' ), seen( $kp ) );
 check( '… the credit gets nothing', false === strpos( $kp, 'Credit' ) );
 
+echo "   review fixes: a scheduled run, escaping, a kept-whole row's name\n";
+$GLOBALS['cron'] = true;
+$cr = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, false ); } );
+check( 'an e-mail sent by a scheduled run: e-mail words, never "Expected release"', 'Quarantine: checked in 11-07-26' === seen( $cr ) && false === stripos( $cr, 'expected' ) && false !== strpos( $cr, 'style="' ), $cr );
+$GLOBALS['cron'] = false;
+$esc = new WC_Order_Item_Product( 21, 'exhandle Invoice (11/21/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
+	[ 'name' => 'Example Tang &amp; &lt;Co&gt;', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
+	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
+] ) ] );
+$GLOBALS['doing'] = [ 'woocommerce_email_order_details' ];
+$em = out( function () use ( $D, $esc, $o500 ) { $D::order_item( 21, $esc, $o500, false ); } );
+$GLOBALS['doing'] = [];
+$pe = out( function () use ( $D, $esc, $o500 ) { $D::pdf_item( 'invoice', [ 'item_id' => 21, 'item' => $esc ], $o500 ); } );
+$wp = out( function () use ( $D, $esc, $o500 ) { $D::order_item( 21, $esc, $o500, false ); } );
+check( 'HTML e-mail: a fish name with & and < > is escaped', false !== strpos( $em, 'Quarantine (Example Tang &amp; &lt;Co&gt;):' ) && false === strpos( $em, '<Co>' ), $em );
+check( 'PDF: the same name escaped', false !== strpos( $pe, 'Example Tang &amp; &lt;Co&gt;' ) && false === strpos( $pe, '<Co>' ), $pe );
+check( 'web page: the same name escaped', false !== strpos( $wp, 'Example Tang &amp; &lt;Co&gt;' ) && false === strpos( $wp, '<Co>' ), $wp );
+check( 'kept as one line: an answer whose name is not its row\'s gets nothing (row 1)', false === strpos( seen( $em . $pe . $wp ), 'Wrasse' ) && 1 === substr_count( seen( $wp ), 'Quarantine' ), seen( $wp ) );
+
 echo "9. one question per order / invoice, never a fulfillment copy\n";
 $D::forget();
 $GLOBALS['order_asked'] = $GLOBALS['invoice_asked'] = [];
@@ -513,6 +534,13 @@ foreach ( $rules as $r ) {
 }
 check( 'a "label date" pair never breaks inside (white-space: nowrap)', $pair_nowrap, j( $rules ) );
 check( 'pairs stack one per line only at 480px and narrower', $stack && ! $bad, j( $bad ) );
+$phone = '';
+foreach ( $rules as $r ) {
+	if ( false !== strpos( $r[0], 'max-width: 480px' ) ) { $phone .= $r[1] . ' {' . $r[2] . '} '; }
+}
+foreach ( [ '.fh-story__prose', '.woocommerce-table--order-details' ] as $place ) {
+	check( "at 480px and narrower the pairs stack (no dangling \" · \") on $place", 1 === preg_match( '/' . preg_quote( $place, '/' ) . ' \.fh-inv-qt__pair[^{]*\{[^}]*display: block/', $phone ) && 1 === preg_match( '/' . preg_quote( $place, '/' ) . ' \.fh-inv-qt__sep[^{]*\{[^}]*display: none/', $phone ), $phone );
+}
 check( 'the checkout dates row has rules of its own', (bool) array_filter( $rules, function ( $r ) { return false !== strpos( $r[1], 'fh-statement-item__qt' ); } ) );
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";

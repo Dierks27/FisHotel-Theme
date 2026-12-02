@@ -330,7 +330,8 @@ echo "5. the pill as HTML: aria, title\n";
 $h = $D::pill( (array) $c, $today );
 check( 'a span with the tone class', 0 === strpos( $h, '<span class="fh-inv-qt-pill fh-inv-qt-pill--released"' ), $h );
 check( 'title: the full words', false !== strpos( $h, 'title="Checked in 10-30-26 · released 11-27-26"' ), $h );
-check( 'the short words are hidden from screen readers …', false !== strpos( $h, '<span class="fh-inv-qt-pill__text" aria-hidden="true">✓ Released 11-27</span>' ), $h );
+check( 'the short words are hidden from screen readers, in two parts that never break inside (the state, the day) …', false !== strpos( $h, '<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__p">✓ Released</span> <span class="fh-inv-qt-pill__p">11-27</span></span>' ), $h );
+check( '… in quarantine: "In QT ·" then "out 12-05" (a narrow cell wraps the pill between them, never inside a date)', false !== strpos( $D::pill( $q, $today ), '<span class="fh-inv-qt-pill__p">In QT ·</span> <span class="fh-inv-qt-pill__p">out 12-05</span>' ), $D::pill( $q, $today ) );
 check( '… which read the whole sentence instead', false !== strpos( $h, '<span class="fh-sr-only">Quarantine: checked in 10-30-26, released 11-27-26</span>' ), $h );
 check( 'what a sighted reader sees: "✓ Released 11-27"', '✓ Released 11-27' === seen( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), $h );
 check( 'no "Quarantine:" label line, no bold', false === strpos( $h, 'fh-inv-qt__q' ) && false === stripos( $h, '<strong' ) );
@@ -574,9 +575,13 @@ function decl( array $rules, $sel ) {
 	return [];
 }
 $pill = decl( $rules, '.fh-inv-qt-pill' );
-check( 'the pill: inline-block, rounded, 11px', 'inline-block' === ( $pill['display'] ?? '' ) && '999px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ), j( $pill ) );
+check( 'the pill: inline-block, a capsule on one line (radius = half its 18px height), 11px', 'inline-block' === ( $pill['display'] ?? '' ) && '9px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ), j( $pill ) );
 check( 'the pill: not bold (500), a 16px line', '500' === ( $pill['font-weight'] ?? '' ) && '16px' === ( $pill['line-height'] ?? '' ), j( $pill ) );
-check( 'a pill never breaks, so a date never splits at its dashes (white-space: nowrap)', 'nowrap' === ( $pill['white-space'] ?? '' ) );
+check( 'a pill is never wider than its cell: it may wrap, but only between its two parts', '100%' === ( $pill['max-width'] ?? '' ) && 'normal' === ( $pill['white-space'] ?? '' ), j( $pill ) );
+check( 'a part never breaks, so a date never splits at its dashes (white-space: nowrap)', 'nowrap' === ( decl( $rules, '.fh-inv-qt-pill__p' )['white-space'] ?? '' ), j( decl( $rules, '.fh-inv-qt-pill__p' ) ) );
+$contained = decl( $rules, '.woocommerce-table--order-details .fh-inv-qt' );
+check( 'order confirmation and My Account: a pill never makes the product column wider, so the price column stays where it is with no dates (contain: inline-size)', 'inline-size' === ( $contained['contain'] ?? '' ) && 'inline-size' === ( decl( $rules, '.woocommerce-table--order-details .fh-inv-qt-list' )['contain'] ?? '' ), j( $contained ) );
+check( 'an invoice written with <br> lines: the <br> right after a pill is hidden (the pill already ends the line), so no empty line follows it', 'none' === ( decl( $rules, '.fh-story__prose .fh-inv-qt + br' )['display'] ?? '' ) );
 check( 'the block under the name: a small gap only', 'block' === ( decl( $rules, '.fh-inv-qt' )['display'] ?? '' ) && '3px' === ( decl( $rules, '.fh-inv-qt' )['margin-top'] ?? '' ), j( decl( $rules, '.fh-inv-qt' ) ) );
 $list = decl( $rules, '.fh-inv-qt-list' );
 check( 'the list: two columns, the names give way, the pills are never broken (never pushes the price)', 'grid' === ( $list['display'] ?? '' ) && 'minmax(0, max-content) max-content' === ( $list['grid-template-columns'] ?? '' ), j( $list ) );

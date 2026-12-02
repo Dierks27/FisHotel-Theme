@@ -2651,9 +2651,14 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    its tint is at least 5.3:1 even over #383838, lighter than any card
    (gold 5.39, blue 5.35, grey 5.41; on #2e2e2e about 6.2; the test
    tests/invoice-qt-dates-test.php works it out).
-   A pill never breaks (a date never splits at its dashes): it is at most
-   about 125px wide, so in a narrow table column the column grows by a few
-   pixels instead (My Account at 360px: about 18px).
+   A pill has two parts, the state and the day ("✓ Released" "11-27"); a
+   part never breaks, so a date never splits at its dashes. A pill is never
+   wider than its cell: in a cell too narrow for it (My Account on a phone)
+   it wraps between its two parts into a small rounded box, and in the
+   order tables it never makes the product column wider (contain:
+   inline-size), so the price column stays exactly where it is with no
+   dates. On an invoice written with <br> lines the <br> after a pill is
+   hidden: the pill already ends the line, so no empty line follows it.
 ───────────────────────────────────────── */
 .fh-inv-qt {
   display: block;
@@ -2665,7 +2670,9 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   display: inline-block;
   padding: 0 7px;
   border: 1px solid;
-  border-radius: 999px;
+  border-radius: 9px;
+  max-width: 100%;
+  box-sizing: border-box;
   font-family: var(--fh-font);
   font-size: 11px;
   font-weight: 500;
@@ -2673,10 +2680,14 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   line-height: 16px;
   letter-spacing: 0.2px;
   text-transform: none;
-  white-space: nowrap;
+  white-space: normal;
   vertical-align: top;
   cursor: default;
 }
+.fh-inv-qt-pill__p { white-space: nowrap; }
+.fh-story__prose .fh-inv-qt + br { display: none; }
+.woocommerce-table--order-details .fh-inv-qt,
+.woocommerce-table--order-details .fh-inv-qt-list { contain: inline-size; }
 .fh-inv-qt-pill--released {
   color: #deb96a;
   background: rgba(201, 150, 58, 0.10);

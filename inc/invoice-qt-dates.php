@@ -234,19 +234,25 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * One line's pill as HTML: the short words (hidden from screen readers;
-	 * the pill never breaks, woocommerce.css), the full words as its title
-	 * and as screen-reader text.
+	 * One line's pill as HTML: the short words in two parts, the state and
+	 * the day (hidden from screen readers; a part never breaks, so a date
+	 * never splits; in a cell too narrow for the whole pill it wraps between
+	 * the two parts, woocommerce.css), the full words as its title and as
+	 * screen-reader text.
 	 *
 	 * @param array  $clean From clean().
 	 * @param string $today The site's day, Y-m-d.
 	 * @return string
 	 */
 	public static function pill( array $clean, $today ) {
-		$w    = self::pill_words( $clean, $today );
-		$said = 'Quarantine: ' . str_replace( ' · ', ', ', lcfirst( $w['long'] ) );
+		$w     = self::pill_words( $clean, $today );
+		$said  = 'Quarantine: ' . str_replace( ' · ', ', ', lcfirst( $w['long'] ) );
+		$parts = [];
+		foreach ( $w['short'] as $part ) {
+			$parts[] = '<span class="fh-inv-qt-pill__p">' . esc_html( $part ) . '</span>';
+		}
 		return '<span class="fh-inv-qt-pill fh-inv-qt-pill--' . esc_attr( $w['tone'] ) . '" title="' . esc_attr( $w['long'] ) . '">'
-			. '<span class="fh-inv-qt-pill__text" aria-hidden="true">' . esc_html( implode( ' ', $w['short'] ) ) . '</span>'
+			. '<span class="fh-inv-qt-pill__text" aria-hidden="true">' . implode( ' ', $parts ) . '</span>'
 			. '<span class="fh-sr-only">' . esc_html( $said ) . '</span></span>';
 	}
 

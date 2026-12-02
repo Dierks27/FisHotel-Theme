@@ -827,6 +827,15 @@ body.woocommerce-account { background: var(--fha-bg); }
 	.fh-orders-row__view + .fh-orders-row__view { margin-left: 0; } /* td gap handles spacing */
 }
 
+/* Phones (v1.34.0): the account column may be narrower than its widest row
+   (the menu's "Concierge directory" button made it 31px wider than a 320px
+   screen and the page scrolled sideways). 768px and wider: unchanged
+   (tests/phone-width-test.php). */
+@media (max-width: 767px) {
+	.fh-account-shell { grid-template-columns: minmax(0, 1fr); }
+	.fh-account-shell > * { min-width: 0; }
+}
+
 /* ─────────────────────────────────────────
    GIFT CARDS ENDPOINT (WooCommerce Gift Cards plugin)
    Content is wrapped in .fh-account-plugin-wrap (a .fh-card) by the

@@ -562,7 +562,7 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   position: absolute;
   top: 12px;
   right: 12px;
-  background: rgba(13, 26, 31, 0.85);
+  background: #0d1a1f; /* solid (v1.34.0): reads the same over any photo */
   border: 1px solid rgba(74, 157, 184, 0.5);
   color: var(--fh-blue);
   font-family: var(--fh-font);
@@ -1431,6 +1431,31 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
     padding-top: 10px;
   }
   .fh-cart-item__total { font-size: 20px; }
+}
+
+/* Phones (v1.34.0): nothing wider than the screen. The shipping line's note
+   ("Shipping — Piggybacking on order #…") wraps instead of pushing the cart
+   and the checkout statement past the right edge, and the cart's one column
+   may be narrower than its widest line. A fish name longer than the line
+   ("Yellowbanded Butterflyfish" at 320px) breaks inside the word, only when
+   it must. 768px and wider: unchanged (tests/phone-width-test.php). */
+@media (max-width: 767px) {
+  .fh-cart-layout { grid-template-columns: minmax(0, 1fr); }
+  .fh-cart-item__title { overflow-wrap: break-word; min-width: 0; }
+  .fh-cart-layout > * { min-width: 0; }
+  .fh-cart-ledger__sub { white-space: normal; }
+  .fh-statement-ledger__label-sub { white-space: normal; }
+}
+/* Small phones (480px and narrower, v1.34.0): the cart card was inset twice
+   (page 20px + cart 20px + card 26px a side), leaving a fish name 96px at
+   320px. The card now lines up with the notices above it, and the photo and
+   the name are a little smaller: 176px for the name at 320px. */
+@media (max-width: 480px) {
+  .fh-cart-wrap { padding-left: 0; padding-right: 0; }
+  .fh-cart-card { padding-left: 16px; padding-right: 16px; }
+  .fh-cart-item { grid-template-columns: 56px minmax(0, 1fr); gap: 14px; }
+  .fh-cart-item__thumb { width: 56px; height: 56px; }
+  .fh-cart-item__title { font-size: 17px; }
 }
 
 /* ─────────────────────────────────────────
@@ -2613,4 +2638,29 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 }
 @media (max-width: 600px) {
   .fishotel-load-more-btn { width: 100%; min-width: 0; padding: 18px 24px; }
+}
+
+/* ─────────────────────────────────────────
+   Quarantine dates beside an invoice's fish lines (v1.34.0,
+   inc/invoice-qt-dates.php): the invoice's page, the cart and checkout row,
+   the order confirmation and My Account order view. Parked: printed only
+   when its own gate is turned on and the fish pages show real quarantine
+   dates. #a09890 (--fh-text-2) on the dark
+   cards is at least 5:1.
+───────────────────────────────────────── */
+.fh-inv-qt-line {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a09890;
+}
+.fh-inv-qt__k { font-weight: 600; }
+.fh-inv-qt__d { white-space: nowrap; }
+.fh-inv-qt__name { color: #d8cfc2; font-weight: 600; }
+.fh-story__prose li .fh-inv-qt {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: #a09890;
 }

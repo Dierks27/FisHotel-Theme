@@ -612,7 +612,13 @@ final class FisHotel_Invoice_QT_Dates {
 			}
 			if ( 'email' === $mode || 'pdf' === $mode ) {
 				$style = 'email' === $mode ? 'margin-top:4px;font-size:12px;line-height:1.5;color:#636363;' : 'margin-top:2px;font-size:7pt;color:#555555;';
-				$out  .= '<div class="fh-inv-qt-line" style="' . $style . '">' . esc_html( self::text( $pairs, $lead ) ) . '</div>';
+				// Each "label date" pair on one line (inline style: e-mail programs drop stylesheets), so a
+				// narrow column never breaks a date at its dashes ("11-17-" / "26").
+				$kept = [];
+				foreach ( $pairs as $pair ) {
+					$kept[] = '<span style="white-space:nowrap">' . esc_html( $pair ) . '</span>';
+				}
+				$out .= '<div class="fh-inv-qt-line" style="' . $style . '">' . esc_html( $lead ) . ' ' . implode( ' · ', $kept ) . '</div>';
 				continue;
 			}
 			$out .= '<div class="fh-inv-qt-line">' . self::html( $pairs, $lead ) . '</div>';

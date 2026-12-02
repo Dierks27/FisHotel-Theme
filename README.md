@@ -129,7 +129,8 @@ filter `fishotel_invoice_qt_dates` now defaults to on and stays as an emergency 
 - Order received, My Account order view, customer e-mails, the PDF invoice (WP Overnight): under each
   fish line (`woocommerce_order_item_meta_end`, `wpo_wcpdf_after_item_meta`); an invoice kept as one
   line says "Quarantine (Blue Tang): …" for each dated fish. An e-mail sent by a scheduled run gets
-  e-mail words too. On a phone (480px and narrower) the pairs stack one per line here and on the
+  e-mail words too, and in e-mails and the PDF each "label date" pair is kept on one line, so a narrow
+  column never splits a date at its dashes. On a phone (480px and narrower) the pairs stack one per line here and on the
   invoice's page as well, so no " · " is left hanging at a line's end or start.
 - Unchanged: the packing slip, the wp-admin order screen, ShipTracker e-mails, a combined-box
   fulfillment copy (never asked), ordinary shop orders (their fish were bought on the fish page).

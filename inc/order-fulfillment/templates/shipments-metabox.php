@@ -296,7 +296,7 @@ if ( $from_packing && null !== $packing_data ) {
 // where they do not apply the form is, to the character, the one of
 // v1.32.0 (a tag's own indent would be printed).
 ?>
-<?php if ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && null !== FisHotel_Theme_Pickup::box_view( $order ) ) : // Local pickup (v1.33.0). ?>
+<?php if ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && ! empty( FisHotel_Theme_Pickup::box_view( $order )['open'] ) ) : // Local pickup (v1.33.0), not yet finished. ?>
 		<p class="description fhsm-pickup-note"><?php esc_html_e( 'This order is a local pickup. To ship it instead, see the date box.', 'fishotel' ); ?></p>
 <?php endif; ?>
 <?php if ( $letters_closed ) : ?>

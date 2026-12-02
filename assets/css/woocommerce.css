@@ -1467,7 +1467,7 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    (#fishotel-date-zone) WooCommerce swaps the card's content when the
    address or "Ship to me / Local pickup" changes, without a page load. The
    card then prints all three titles and the rules below show the one that
-   fits, and hide the card while it holds no field. A browser without :has()
+   fits, and hide the card while it holds no field and no message. A browser without :has()
    keeps the title of page load, and hides a card that was empty then. */
 .fh-checkout-notes--zone .fh-notes-title { display: none; }
 .fh-checkout-notes--zone .fh-notes-title--initial { display: inline; }
@@ -1479,8 +1479,13 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   .fh-checkout-notes--zone:has(.fh-pickup-choice) .fh-notes-title--pickup { display: inline; }
   .fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):has(#fishotel-shipping-date-field) .fh-notes-title--date { display: inline; }
   .fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):not(:has(#fishotel-shipping-date-field)) .fh-notes-title--plain { display: inline; }
-  .fh-checkout-notes--zone:not(:has(select, textarea, input:not([type="hidden"]))) { display: none; }
+  /* A card that holds only a message ("No delivery dates are currently available…", "This order will
+     travel with your open order…") stays visible, as the card of v1.32.1 does. */
+  .fh-checkout-notes--zone:not(:has(select, textarea, input:not([type="hidden"]), #fishotel-shipping-date-field, .fh-pickup-unavailable)) { display: none; }
 }
+/* The "Ship to me / Local pickup" choice reads at body size, not as a small heading. */
+.fh-pickup-choice label { font-size: 15px; text-transform: none; letter-spacing: normal; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.fh-pickup-choice input[type="radio"] { width: 18px; height: 18px; margin: 0; }
 
 .fh-checkout-card__header {
   padding-bottom: 14px;

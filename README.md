@@ -85,11 +85,13 @@ Customers in Minnesota, Wisconsin, South Dakota, North Dakota and Iowa can choos
 their order at the shop. The Batch plugin (10.39) offers it, keeps the pickup day and the
 settings (Batch HQ → Delivery → Local pickup, off until ticked), and writes every customer text.
 The theme only has to know a pickup when it meets one. A pickup is an order with order meta
-`_fishotel_pickup = '1'`, or — made before that existed — a shipping line with WooCommerce's
-`local_pickup` or `pickup_location` method; its day is `_fishotel_pickup_date` (YYYY-MM-DD) and
-it never has a delivery date. With the Batch plugin there, its `fishotel_is_pickup_order()` and
-`fishotel_pickup_date()` answer; without it the theme reads the order the same way
-(`fishotel_theme_is_pickup_order()`, `fishotel_theme_pickup_date()`). The theme defines
+`_fishotel_pickup = '1'`; its day is `_fishotel_pickup_date` (YYYY-MM-DD) and it never has a
+delivery date. With the Batch plugin there, its `fishotel_is_pickup_order()` and
+`fishotel_pickup_date()` answer (Batch 10.39 also counts an order with only a WooCommerce
+`local_pickup` / `pickup_location` shipping line, but only while its pickup switch is on, and then
+marks it); without it, or with Batch 10.38, the theme reads the marker only
+(`fishotel_theme_is_pickup_order()`, `fishotel_theme_pickup_date()`), so an order that only has
+such a line is treated exactly as by 1.32.1. The theme defines
 `FISHOTEL_THEME_PICKUP_AWARE`; the Batch plugin offers no pickup without it.
 
 Nothing below changes an order that is not a pickup, and no pickup exists until the owner
@@ -100,10 +102,10 @@ switches pickup on.
   locks the next checkout's address, never makes its shipping $0, never lends it a delivery
   date, and is not re-addressed when the customer changes their address in My Account.
 - **The newest open order is looked up behind a pickup.** `fishotel_get_open_unshipped_order_for_customer()`
-  asks the list for 10 and takes the first; it asked for 1, so a newest pickup — or a newest
-  order whose box has already left — hid an older open order that the $0 rule (which scans 10)
-  still found. That second case is a small change for shipped orders too: the lock card now
-  shows the older open order the $0 line already named.
+  passes over pickups, newest first; the first order that is not a pickup decides exactly as the
+  newest order did in 1.32.1 (box gone, fully shipped or a combined box: no open order). So a
+  newest pickup never hides the shipped order behind it, and a customer with no pickup gets
+  exactly what 1.32.1 gave.
 - **The $0 rule never touches a pickup rate**, and `FisHotel_Checkout_Reuse::host_order_for_cart( $destination )`
   (new, public) gives the Batch plugin the order the $0 rule rides on, so pickup is offered only
   to a cart that rides on nothing. A new pickup order is never marked as riding with another.
@@ -116,13 +118,16 @@ switches pickup on.
 - **Cart and checkout say "Local pickup · Free"** in the shipping row when pickup is chosen
   (`fishotel_theme_pickup_ledger_row()`), and the cart says `Local pickup is available at
   checkout — free.` under the shipping row when the Batch plugin offers this cart pickup and
-  shipping is still chosen (`fishotel_theme_cart_pickup_hint()`). The theme draws no chooser of
+  shipping is still chosen (`fishotel_theme_cart_pickup_hint()`) — and only once the customer has
+  given an address (WooCommerce places a new visitor in the shop's own state until then). The theme draws no chooser of
   its own: the Batch plugin draws "Ship to me / Local pickup" inside the date block.
 - **The date-and-notes card follows the choice without a page load.** With the Batch plugin's
   block wrapper (`#fishotel-date-zone`) in it, WooCommerce swaps the block when the address or
   the choice changes; the card prints its three titles and the stylesheet shows `DELIVERY OR
   PICKUP DATE & NOTES` while the choice is there, the date title while only the date is, `ORDER
-  NOTES` otherwise, and hides the card while it holds no field (`fishotel_theme_notes_card()`,
+  NOTES` otherwise, and hides the card while it holds no field and no message (a card holding only
+  "No delivery dates are currently available…" or "This order will travel with your open order…"
+  stays, as in 1.32.1). The choice's labels are body size (`.fh-pickup-choice label`) (`fishotel_theme_notes_card()`,
   CSS `:has()`; an older browser keeps the title of page load). Without the wrapper (Batch 10.38
   or off) the card is to the character the card of v1.32.1.
 - **My Account → orders** shows `Pickup · Dec 5, 2026` in the date column of a pickup with its day.
@@ -136,13 +141,14 @@ switches pickup on.
   the site's time zone — then sets the order Completed with the note `Local pickup collected.`
   If ShipTracker refuses (the order has a label, other orders went in its box, an unknown
   supply) its message is shown and the order is not completed. Without ShipTracker the order is
-  completed and nothing is marked. Above Add Shipment: `This order is a local pickup. To ship it
-  instead, see the date box.`
+  completed and nothing is marked. Above Add Shipment, while the pickup is not finished:
+  `This order is a local pickup. To ship it instead, see the date box.`
 - **Completed any other way** (the orders list, the status box): the same mark is asked for
   without bags; a mark already stored is kept; if ShipTracker refuses, one order note says why.
 - **ShipTracker's "FisHotel Pickup" side box is hidden on pickup orders.** Its "Send Pickup Ready
   Email" button sends the carrier-style "available for pickup" e-mail, with no day and no
-  address; customers now choose their day.
+  address; customers now choose their day. The theme's own "Date Change Override" box is not shown
+  on a pickup either (it has no delivery date to change).
 - **Holidays** (Batch 10.39 closes UPS holidays): the customer's own date change reads the
   blocked dates through `get_option( 'fishotel_shipping_blacklist' )`
   (`inc/customer/shipping-days-helper.php`), which the Batch plugin extends with the closed

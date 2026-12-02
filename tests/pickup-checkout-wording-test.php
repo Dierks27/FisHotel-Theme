@@ -69,6 +69,8 @@ check( 'nothing chosen yet: the line', $hint === fishotel_theme_cart_pickup_hint
 check( 'pickup already chosen: no line (the row says Local pickup)', '' === fishotel_theme_cart_pickup_hint( $with, [ 'local_pickup:fishotel' ] ) );
 check( 'pickup not on offer: no line', '' === fishotel_theme_cart_pickup_hint( [ [ 'rates' => [ 'flat_rate:1' => $ups ] ] ], [ 'flat_rate:1' ] ) );
 check( 'a shipping zone\'s own Local pickup row is not the offer (nobody could choose it): no line', '' === fishotel_theme_cart_pickup_hint( [ [ 'rates' => [ 'flat_rate:1' => $ups, 'local_pickup:4' => $zone ] ] ], [ 'flat_rate:1' ] ) );
+check( 'the customer has not given an address yet (WooCommerce assumes the shop\'s state): no line', '' === fishotel_theme_cart_pickup_hint( $with, [ 'flat_rate:1' ], false ) );
+check( '... once they have: the line', $hint === fishotel_theme_cart_pickup_hint( $with, [ 'flat_rate:1' ], true ) );
 check( 'no rates worked out yet, or no packages: no line', '' === fishotel_theme_cart_pickup_hint( [ [ 'rates' => [] ] ], [] ) && '' === fishotel_theme_cart_pickup_hint( [], [] ) && '' === fishotel_theme_cart_pickup_hint( null, null ) );
 
 echo "\nThe checkout's date-and-notes card\n";
@@ -111,7 +113,12 @@ check( 'a title typed in settings is escaped', false === strpos( $card['title_ht
 
 echo "\nThe stylesheet picks the title and hides an empty card (no script)\n";
 $css = preg_replace( '/\s+/', ' ', (string) file_get_contents( $theme . '/assets/css/woocommerce.css' ) );
-check( 'the card is hidden while it holds no visible field', false !== strpos( $css, '.fh-checkout-notes--zone:not(:has(select, textarea, input:not([type="hidden"])))' ) );
+check( 'the card is hidden while it holds no visible field AND no message', false !== strpos( $css, '.fh-checkout-notes--zone:not(:has(select, textarea, input:not([type="hidden"]), #fishotel-shipping-date-field, .fh-pickup-unavailable))' ) );
+// Review (nothing else changed), finding 2: "No delivery dates are currently available…" and "This order will travel
+// with your open order…" are text only; with order notes off the card was hidden with them in it.
+check( 'the old rule that hid a card holding only a message is gone', false === strpos( $css, 'input:not([type="hidden"]))) { display: none; }' ) );
+// Review (owner and customer eyes), finding 9: the choice was small capitals beside small radio buttons.
+check( 'the "Ship to me / Local pickup" choice reads at body size', false !== strpos( $css, '.fh-pickup-choice label' ) && 1 === preg_match( '/\.fh-pickup-choice label \{[^}]*font-size: 15px[^}]*text-transform: none/', $css ) );
 check( 'the pickup title shows while the choice is in the card', false !== strpos( $css, '.fh-checkout-notes--zone:has(.fh-pickup-choice) .fh-notes-title--pickup' ) );
 check( 'the date title while the date field is there and the choice is not', false !== strpos( $css, '.fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):has(#fishotel-shipping-date-field) .fh-notes-title--date' ) );
 check( 'the plain title when neither is', false !== strpos( $css, '.fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):not(:has(#fishotel-shipping-date-field)) .fh-notes-title--plain' ) );

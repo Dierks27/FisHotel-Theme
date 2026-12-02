@@ -113,31 +113,43 @@ function private_call( $class, $method, array $args = [] ) {
 /* ---- 1. The open-order list ----------------------------------------- */
 
 echo "The open-order list\n";
-// Customer 11, oldest to newest: a shipped fish order, then four kinds of pickup.
+// Customer 11, oldest to newest: a shipped fish order, then two kinds of pickup.
 fh_order( 5101, 'ship', [ 'customer' => 11 ] );
 fh_order( 5102, 'pickup', [ 'customer' => 11 ] );
-fh_order( 5103, 'pickup-line', [ 'customer' => 11 ] );
-fh_order( 5104, 'pickup-block', [ 'customer' => 11 ] );
 fh_order( 5105, 'pickup-mark', [ 'customer' => 11, 'status' => 'on-hold' ] );
 $list = fh_ids( fishotel_get_open_unshipped_orders_for_customer( 11 ) );
 check( 'a pickup with the marker is not an open order', ! in_array( 5102, $list, true ), json_encode( $list ) );
-check( 'nor one known only by its Local pickup shipping line', ! in_array( 5103, $list, true ) );
-check( 'nor one with the block checkout\'s pickup method', ! in_array( 5104, $list, true ) );
 check( 'nor an unpaid (on-hold) one with the marker and no shipping line', ! in_array( 5105, $list, true ) );
 check( 'the shipped order is still open', [ 5101 ] === $list, json_encode( $list ) );
+// Customer 19: orders with only a Local pickup line and no marker. Without the Batch plugin's answer they stay open
+// orders exactly as on theme 1.32.1 (review: nothing else changed, finding 1); Batch 10.39, switched on, marks them.
+fh_order( 5106, 'ship', [ 'customer' => 19 ] );
+fh_order( 5103, 'pickup-line', [ 'customer' => 19 ] );
+fh_order( 5104, 'pickup-block', [ 'customer' => 19 ] );
+$list = fh_ids( fishotel_get_open_unshipped_orders_for_customer( 19 ) );
+sort( $list );
+check( 'without the Batch plugin, a bare Local pickup line (either id) is an open order, as before', [ 5103, 5104, 5106 ] === $list, json_encode( $list ) );
 
 echo "\nThe newest open order (what a new checkout is locked to)\n";
 $newest = fishotel_get_open_unshipped_order_for_customer( 11 );
-check( 'an older shipped order behind four pickups is found', $newest instanceof WC_Order && 5101 === $newest->get_id(), $newest instanceof WC_Order ? (string) $newest->get_id() : 'none' );
+check( 'an older shipped order behind two pickups is found', $newest instanceof WC_Order && 5101 === $newest->get_id(), $newest instanceof WC_Order ? (string) $newest->get_id() : 'none' );
 // Customer 12: only pickups.
 fh_order( 5111, 'pickup', [ 'customer' => 12 ] );
 check( 'a customer with only a pickup open has no open order', null === fishotel_get_open_unshipped_order_for_customer( 12 ) );
-// Customer 13: the newest order's box has left, an older one is still to go.
+// Customer 13: the newest order's box has left, an older one is still to go. Theme 1.32.1 looked at the newest
+// order only, found its box gone and gave no open order (full price, the customer picks a date); that stays so
+// (review: nothing else changed, finding 3). Only a PICKUP is passed over to look at the next one.
 fh_order( 5121, 'ship', [ 'customer' => 13 ] );
 fh_order( 5122, 'ship', [ 'customer' => 13 ] );
 $GLOBALS['fh_boxes_out'][5122] = true;
 $newest = fishotel_get_open_unshipped_order_for_customer( 13 );
-check( 'an older open order behind an order whose box has left is found', $newest instanceof WC_Order && 5121 === $newest->get_id(), $newest instanceof WC_Order ? (string) $newest->get_id() : 'none' );
+check( 'the newest order\'s box has left: no open order, exactly as theme 1.32.1', null === $newest, $newest instanceof WC_Order ? (string) $newest->get_id() : 'none' );
+// Customer 10: newest a pickup, then an order whose box has left, then an older open one.
+fh_order( 5125, 'ship', [ 'customer' => 10 ] );
+fh_order( 5126, 'ship', [ 'customer' => 10 ] );
+fh_order( 5127, 'pickup', [ 'customer' => 10 ] );
+$GLOBALS['fh_boxes_out'][5126] = true;
+check( 'a pickup is passed over; the order behind it decides as the newest did before (box gone: none)', null === fishotel_get_open_unshipped_order_for_customer( 10 ) );
 // Guests are looked up by e-mail.
 fh_order( 5131, 'ship', [ 'customer' => 0, 'email' => 'guest@example.test' ] );
 fh_order( 5132, 'pickup', [ 'customer' => 0, 'email' => 'guest@example.test' ] );
@@ -230,7 +242,7 @@ check( 'an open shipped order and a new pickup: nothing is folded', 0 === box_of
 check( 'no "address differs" flag is raised for it', '' === (string) wc_get_order( 5322 )->get_meta( '_fishotel_combine_skipped_reason' ) && [] === wc_get_order( 5322 )->notes );
 // Customer 34: two pickups stay two pickups.
 fh_order( 5331, 'pickup', [ 'customer' => 34 ] );
-fh_order( 5332, 'pickup-line', [ 'customer' => 34 ] );
+fh_order( 5332, 'pickup', [ 'customer' => 34 ] );
 FisHotel_Fulfillment::maybe_auto_create( 5332 );
 check( 'two pickups stay two separate pickups', 0 === box_of( 5331 ) && 0 === box_of( 5332 ) && count( $GLOBALS['fh_wrappers'] ) === $wrappers );
 // Customer 35: two shipped orders and a pickup: only the shipped ones fold.
@@ -289,7 +301,7 @@ function force_combine( $order_id ) {
 	return '';
 }
 // Customer 38: the new shipped order was flagged against an order that is a pickup.
-fh_order( 5371, 'pickup-line', [ 'customer' => 38 ] );
+fh_order( 5371, 'pickup', [ 'customer' => 38 ] );
 fh_order( 5372, 'ship', [ 'customer' => 38, 'address' => fh_address( '98 Other Road' ), 'meta' => [ '_fishotel_combine_skipped_reason' => 'shipping_mismatch', '_fishotel_combine_skipped_with_order_id' => 5371 ] ] );
 $wrappers = count( $GLOBALS['fh_wrappers'] );
 $to       = force_combine( 5372 );

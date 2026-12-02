@@ -35,29 +35,31 @@ defined( 'ABSPATH' ) || exit;
  * @return WC_Order|null
  */
 function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email ) {
-	// Ask for 10 and take the first that survives the filters (v1.33.0): the
-	// list drops orders after they are fetched, so asking for 1 let a newest
-	// pickup — or a newest order whose box has left — hide an older open
-	// order that the $0 rule (which scans 10) still found.
-	$orders = fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, 10 );
-	return $orders ? $orders[0] : null;
+	// The newest order that is not a local pickup decides, exactly as the
+	// newest order decided before v1.33.0: when it is filtered out (a box has
+	// left, fully shipped, a combined box) there is no open order. Only a
+	// pickup is passed over, so a newest pickup never hides the shipped order
+	// behind it — and nothing changes for a customer with no pickup.
+	foreach ( fishotel_open_order_candidates( $customer_id_or_email, 10 ) as $order ) {
+		if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order ) ) {
+			continue;
+		}
+		return fishotel_open_order_is_unshipped( $order ) ? $order : null;
+	}
+	return null;
 }
 
 /**
- * All open, unshipped orders for the customer, newest first.
- *
- * Same resolution and filtering as the singular helper; used by address
- * propagation (Piece 3), where every open order is updated.
+ * The customer's Processing and On hold orders, newest first, unfiltered.
  *
  * @param int|string $customer_id_or_email
- * @param int        $limit Max orders to scan/return (default 20).
+ * @param int        $limit
  * @return WC_Order[]
  */
-function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, $limit = 20 ) {
+function fishotel_open_order_candidates( $customer_id_or_email, $limit ) {
 	if ( ! function_exists( 'wc_get_orders' ) ) {
 		return [];
 	}
-
 	$customer_id = 0;
 	$email       = '';
 	if ( is_numeric( $customer_id_or_email ) ) {
@@ -83,27 +85,53 @@ function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email,
 	} else {
 		$args['billing_email'] = $email;
 	}
-
 	$out = [];
 	foreach ( (array) wc_get_orders( $args ) as $order ) {
-		if ( ! $order instanceof WC_Order ) {
-			continue;
+		if ( $order instanceof WC_Order ) {
+			$out[] = $order;
 		}
-		// A fulfillment entity aggregates sources — it is not the customer's
-		// own order, so it never anchors a checkout lock or piggyback.
-		if ( '1' === (string) $order->get_meta( '_fishotel_is_fulfillment' ) ) {
-			continue;
-		}
-		// Already fully shipped → not "in flight".
-		if ( fishotel_order_is_fully_shipped( $order ) ) {
-			continue;
-		}
-		// A ShipTracker shipment row means a box has already left for this
-		// order, even when the order is still wc-processing (e.g. a fully
-		// refunded line keeps ShipTracker's coverage check from ever
-		// auto-advancing it). Such an order must not anchor the checkout
-		// lock or the $0 piggyback — nothing can ride in a box that's gone.
-		if ( fishotel_order_has_shiptracker_shipment( $order ) ) {
+	}
+	return $out;
+}
+
+/**
+ * The filters of v1.32.1: not a combined box, not fully shipped, no box out.
+ *
+ * @param WC_Order $order
+ * @return bool
+ */
+function fishotel_open_order_is_unshipped( $order ) {
+	// A fulfillment entity aggregates sources — it is not the customer's
+	// own order, so it never anchors a checkout lock or piggyback.
+	if ( '1' === (string) $order->get_meta( '_fishotel_is_fulfillment' ) ) {
+		return false;
+	}
+	// Already fully shipped → not "in flight".
+	if ( fishotel_order_is_fully_shipped( $order ) ) {
+		return false;
+	}
+	// A ShipTracker shipment row means a box has already left for this
+	// order, even when the order is still wc-processing (e.g. a fully
+	// refunded line keeps ShipTracker's coverage check from ever
+	// auto-advancing it). Such an order must not anchor the checkout
+	// lock or the $0 piggyback — nothing can ride in a box that's gone.
+	return ! fishotel_order_has_shiptracker_shipment( $order );
+}
+
+/**
+ * All open, unshipped orders for the customer, newest first.
+ *
+ * Same resolution and filtering as the singular helper; used by address
+ * propagation (Piece 3), where every open order is updated.
+ *
+ * @param int|string $customer_id_or_email
+ * @param int        $limit Max orders to scan/return (default 20).
+ * @return WC_Order[]
+ */
+function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, $limit = 20 ) {
+	$out = [];
+	foreach ( fishotel_open_order_candidates( $customer_id_or_email, $limit ) as $order ) {
+		if ( ! fishotel_open_order_is_unshipped( $order ) ) {
 			continue;
 		}
 		// A local pickup (v1.33.0) is collected by the customer: no box

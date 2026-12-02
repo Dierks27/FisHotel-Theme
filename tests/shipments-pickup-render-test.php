@@ -122,7 +122,7 @@ if ( '' === $opts['scene'] ) {
 	check( 'the button is there but off', '' !== $button && false !== strpos( $button, 'disabled' ), $button );
 	check( 'and says "Not paid yet"', 1 === preg_match( '/<span class="fhsm-pickup-unpaid">Not paid yet<\/span>/', $html ) );
 
-	echo "\nA pickup with no day yet (known by its shipping line only)\n";
+	echo "\nA pickup with no day yet (marked, no day)\n";
 	$html = render( 'noday' );
 	check( 'opens on Local pickup', 'local' === picked( $html ) );
 	$day = words( part( $html, '<p class="fhsm-pickup-day">', '</p>' ) );
@@ -134,6 +134,12 @@ if ( '' === $opts['scene'] ) {
 	check( 'reads as a marked local pickup', false !== strpos( words( $html ), 'Local pickup — no label, so no label cost. Marked November 30, 2026.' ), words( part( $html, '<div class="fhsm-ship-mode"', '<p class="fhsm-ship-mode-pick">' ) ) );
 	check( 'no Collected button', '' === collected_button( $html ) );
 	check( 'no pickup day line', false === strpos( $html, 'fhsm-pickup-day' ) );
+	check( 'no "To ship it instead, see the date box" over the form of a finished order (review: owner eyes, finding 11)', false === strpos( $html, 'To ship it instead' ) );
+
+	echo "\nAn order with only a Local pickup line and no marker (no Batch answer): as theme 1.32.1\n";
+	$html = render( 'lineonly' );
+	check( 'not opened on Local pickup', 'local' !== picked( $html ), picked( $html ) );
+	check( 'no Collected button and no pickup line', '' === collected_button( $html ) && false === strpos( $html, 'This order is a local pickup' ) );
 
 	echo "\nA shipped order\n";
 	$on  = render( 'ship', 'on' );
@@ -246,13 +252,14 @@ $orders      = [
 	// The same, not paid yet.
 	6102 => new WC_Order( 6102, 'on-hold', 'local_pickup', [ 8102 => [ 'Royal Gramma', 1 ] ], $pickup_meta ),
 	// A pickup known by its shipping line only, with no day.
-	6103 => new WC_Order( 6103, 'processing', 'local_pickup', [ 8103 => [ 'Firefish Goby', 1 ] ], [ 'shipping' => '0.00' ] ),
+	6103 => new WC_Order( 6103, 'processing', 'local_pickup', [ 8103 => [ 'Firefish Goby', 1 ] ], [ 'shipping' => '0.00', '_fishotel_pickup' => '1' ] ),
 	// A collected pickup: Completed, marked by ShipTracker.
 	6104 => new WC_Order( 6104, 'completed', 'local_pickup', [ 8104 => [ 'Six Line Wrasse', 1 ] ], $pickup_meta + [ '_fst_ship_mode' => 'local', '_fst_ship_mode_date' => '2026-11-30 15:10:00' ] ),
 	// A shipped order.
 	6105 => new WC_Order( 6105, 'processing', 'flat_rate', [ 8105 => [ 'Coral Beauty Angelfish', 1 ] ], [ 'shipping' => '45.00', '_fishotel_shipping_date' => '2026-12-08' ] ),
+	6106 => new WC_Order( 6106, 'processing', 'local_pickup', [ 8106 => [ 'Banggai Cardinal', 1 ] ], [ 'shipping' => '0.00', '_fishotel_shipping_date' => '2026-12-08' ] ),
 ];
-const SCENES = [ 'pickup' => 6101, 'onhold' => 6102, 'noday' => 6103, 'done' => 6104, 'ship' => 6105 ];
+const SCENES = [ 'pickup' => 6101, 'onhold' => 6102, 'noday' => 6103, 'done' => 6104, 'ship' => 6105, 'lineonly' => 6106 ];
 
 function wc_get_order( $id ) {
 	global $orders;

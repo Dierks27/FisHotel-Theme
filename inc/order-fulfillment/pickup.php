@@ -22,13 +22,14 @@
  *     "FisHotel Pickup" side box is hidden on these orders.
  *
  * What a pickup is, agreed with the Batch plugin and FisHotel Misc: order
- * meta _fishotel_pickup = '1', or — for an order made before that marker
- * existed — a shipping line with one of WooCommerce's two pickup methods
- * (local_pickup, pickup_location). The pickup day is order meta
+ * meta _fishotel_pickup = '1'. The pickup day is order meta
  * _fishotel_pickup_date (YYYY-MM-DD); a pickup never carries
  * _fishotel_shipping_date. When the Batch plugin is active its own
- * fishotel_is_pickup_order() / fishotel_pickup_date() answer; without it
- * (or with an older one) the theme reads the order itself the same way.
+ * fishotel_is_pickup_order() / fishotel_pickup_date() answer (Batch 10.39
+ * also counts an order with only a WooCommerce "Local pickup" shipping line,
+ * but only once its pickup switch is on); without it, or with an older one,
+ * the theme reads the marker only, so an order with nothing but such a line
+ * is treated exactly as theme 1.32.1 treated it.
  *
  * FISHOTEL_THEME_PICKUP_AWARE (functions.php) tells the Batch plugin this
  * theme knows pickups; without it the plugin offers no pickup at all.
@@ -62,16 +63,11 @@ function fishotel_theme_is_pickup_order( $order ) {
 	if ( function_exists( 'fishotel_is_pickup_order' ) ) {
 		return (bool) fishotel_is_pickup_order( $order );
 	}
-	if ( '1' === (string) $order->get_meta( '_fishotel_pickup' ) ) {
-		return true;
-	}
-	foreach ( (array) $order->get_shipping_methods() as $line ) {
-		if ( is_object( $line ) && method_exists( $line, 'get_method_id' )
-			&& in_array( (string) $line->get_method_id(), fishotel_theme_pickup_method_ids(), true ) ) {
-			return true;
-		}
-	}
-	return false;
+	// Without the Batch plugin (or with one older than 10.39) only the marker
+	// counts: an order with nothing but a WooCommerce "Local pickup" shipping
+	// line is treated exactly as theme 1.32.1 treated it. Batch 10.39 decides
+	// about those (only once its pickup switch is on) and marks them.
+	return '1' === (string) $order->get_meta( '_fishotel_pickup' );
 }
 
 /**
@@ -142,10 +138,16 @@ function fishotel_theme_pickup_ledger_row( $rate ) {
  * @param array|null $chosen   The session's chosen_shipping_methods; read when not given.
  * @return string
  */
-function fishotel_theme_cart_pickup_hint( $packages = null, $chosen = null ) {
+function fishotel_theme_cart_pickup_hint( $packages = null, $chosen = null, $address_known = true ) {
 	if ( 0 === func_num_args() && function_exists( 'WC' ) && WC() ) {
-		$packages = WC()->shipping() ? WC()->shipping()->get_packages() : [];
-		$chosen   = WC()->session ? WC()->session->get( 'chosen_shipping_methods' ) : [];
+		$packages      = WC()->shipping() ? WC()->shipping()->get_packages() : [];
+		$chosen        = WC()->session ? WC()->session->get( 'chosen_shipping_methods' ) : [];
+		$address_known = fishotel_theme_customer_address_known();
+	}
+	// A new visitor is placed in the shop's own state by WooCommerce until they
+	// give an address: no promise of pickup to someone who may be elsewhere.
+	if ( ! $address_known ) {
+		return '';
 	}
 	$packages = is_array( $packages ) ? $packages : [];
 	$chosen   = is_array( $chosen ) ? $chosen : [];
@@ -156,6 +158,27 @@ function fishotel_theme_cart_pickup_hint( $packages = null, $chosen = null ) {
 		return '';
 	}
 	return __( 'Local pickup is available at checkout — free.', 'fishotel' );
+}
+
+/**
+ * The customer has given an address: worked out shipping (the cart's
+ * calculator or the checkout), or is signed in with a saved state.
+ *
+ * @return bool
+ */
+function fishotel_theme_customer_address_known() {
+	if ( ! function_exists( 'WC' ) || ! WC() || ! isset( WC()->customer ) || ! is_object( WC()->customer ) ) {
+		return false;
+	}
+	$customer = WC()->customer;
+	if ( method_exists( $customer, 'has_calculated_shipping' ) && $customer->has_calculated_shipping() ) {
+		return true;
+	}
+	$id = method_exists( $customer, 'get_id' ) ? (int) $customer->get_id() : 0;
+	if ( $id > 0 && function_exists( 'get_user_meta' ) ) {
+		return '' !== (string) get_user_meta( $id, 'shipping_state', true ) || '' !== (string) get_user_meta( $id, 'billing_state', true );
+	}
+	return false;
 }
 
 /**
@@ -430,6 +453,7 @@ class FisHotel_Theme_Pickup {
 				? sprintf( __( 'Pickup day: %s', 'fishotel' ), date_i18n( 'l, F j, Y', $ts ) )
 				: __( 'Pickup day: not chosen yet — set it in the date box.', 'fishotel' ),
 			'button'   => $open,
+			'open'     => $open,
 			'unpaid'   => $order->has_status( 'on-hold' ),
 			'nonce'    => $open && function_exists( 'wp_create_nonce' ) ? wp_create_nonce( self::nonce_action( $order->get_id() ) ) : '',
 		];

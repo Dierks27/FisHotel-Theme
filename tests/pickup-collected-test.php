@@ -158,8 +158,11 @@ if ( $with_batch ) {
 
 echo "Is it a pickup? (the theme's own reading, without the Batch plugin)\n";
 check( 'the marker _fishotel_pickup = 1', true === fishotel_theme_is_pickup_order( fh_order( 6001, 'pickup-mark' ) ) );
-check( 'a Local pickup shipping line', true === fishotel_theme_is_pickup_order( fh_order( 6002, 'pickup-line' ) ) );
-check( 'the block checkout\'s pickup line', true === fishotel_theme_is_pickup_order( fh_order( 6003, 'pickup-block' ) ) );
+// Review (nothing else changed), finding 1: without the Batch plugin (or with 10.38) a bare Local pickup line
+// made an existing order a pickup in the theme the moment it was installed. Only Batch 10.39, switched on,
+// says such an order is a pickup (its fishotel_is_pickup_order(), above); the theme alone reads the marker.
+check( 'a Local pickup shipping line alone: NOT a pickup without the Batch plugin (as theme 1.32.1)', false === fishotel_theme_is_pickup_order( fh_order( 6002, 'pickup-line' ) ) );
+check( 'the block checkout\'s pickup line alone: not either', false === fishotel_theme_is_pickup_order( fh_order( 6003, 'pickup-block' ) ) );
 check( 'a shipped order: no', false === fishotel_theme_is_pickup_order( fh_order( 6004, 'ship' ) ) );
 check( 'a marker of 0 or "yes" is not the marker', false === fishotel_theme_is_pickup_order( fh_order( 6005, 'ship', [ 'meta' => [ '_fishotel_pickup' => '0' ] ] ) ) && false === fishotel_theme_is_pickup_order( fh_order( 6006, 'ship', [ 'meta' => [ '_fishotel_pickup' => 'yes' ] ] ) ) );
 check( 'an order id is looked up', true === fishotel_theme_is_pickup_order( 6001 ) && false === fishotel_theme_is_pickup_order( 6004 ) );
@@ -187,8 +190,11 @@ fh_order( 6102, 'pickup' );
 FisHotel_Theme_Pickup::collect( 6102 );
 check( 'with no packing sent, none is passed (ShipTracker then leaves the packing alone)', 1 === count( $st->calls ) && [ 'mode' => 'local' ] === $st->calls[0][1], json_encode( $st->calls ) );
 $st = shiptracker();
-fh_order( 6103, 'pickup-line' );
-check( 'a pickup known only by its shipping line can be collected too', true === FisHotel_Theme_Pickup::collect( 6103 )['ok'] && 'completed' === status( 6103 ) && 'local' === mark( 6103 ) );
+fh_order( 6103, 'pickup-mark' );
+check( 'a pickup made by hand (the marker, no shipping line) can be collected too', true === FisHotel_Theme_Pickup::collect( 6103 )['ok'] && 'completed' === status( 6103 ) && 'local' === mark( 6103 ) );
+$st = shiptracker();
+fh_order( 6104, 'pickup-line' );
+check( 'an order with only a Local pickup line (no Batch answer) is not collected: nothing marked, not completed', false === FisHotel_Theme_Pickup::collect( 6104 )['ok'] && 'processing' === status( 6104 ) && [] === $st->calls );
 
 echo "\nShipTracker refuses\n";
 $st        = shiptracker();

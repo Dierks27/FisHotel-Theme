@@ -119,6 +119,10 @@ check( 'the card is hidden while it holds no visible field AND no message', fals
 check( 'the old rule that hid a card holding only a message is gone', false === strpos( $css, 'input:not([type="hidden"]))) { display: none; }' ) );
 // Review (owner and customer eyes), finding 9: the choice was small capitals beside small radio buttons.
 check( 'the "Ship to me / Local pickup" choice reads at body size', false !== strpos( $css, '.fh-pickup-choice label' ) && 1 === preg_match( '/\.fh-pickup-choice label \{[^}]*font-size: 15px[^}]*text-transform: none/', $css ) );
+// Fix-and-prove re-walk: in a browser the rule lost to the checkout form's own
+// ".fh-checkout-form label[for]" (11px gold capitals, one class and an attribute
+// more), so the labels stayed small. The choice's rule must be at least as specific.
+check( '... and wins over ".fh-checkout-form label[for]" (11px capitals) in the browser', false !== strpos( $css, '.fh-checkout-form .fh-pickup-choice label[for] {' ) && 1 === preg_match( '/\.fh-checkout-form \.fh-pickup-choice label\[for\] \{[^}]*font-size: 15px[^}]*text-transform: none[^}]*color:/', $css ) );
 check( 'the pickup title shows while the choice is in the card', false !== strpos( $css, '.fh-checkout-notes--zone:has(.fh-pickup-choice) .fh-notes-title--pickup' ) );
 check( 'the date title while the date field is there and the choice is not', false !== strpos( $css, '.fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):has(#fishotel-shipping-date-field) .fh-notes-title--date' ) );
 check( 'the plain title when neither is', false !== strpos( $css, '.fh-checkout-notes--zone:not(:has(.fh-pickup-choice)):not(:has(#fishotel-shipping-date-field)) .fh-notes-title--plain' ) );

@@ -188,7 +188,7 @@ final class FisHotel_Invoice_QT_Dates {
 	 * @param string $today The site's day, Y-m-d.
 	 * @return array{tone:string,short:string[],long:string}
 	 *         tone  'released' (gold) | 'qt' (blue) | 'in' (grey);
-	 *         short the pill's two halves, each kept on one line
+	 *         short the pill's words: the state, then the day
 	 *               ([ '✓ Released', '11-27' ], [ 'In QT ·', 'out 12-05' ]);
 	 *         long  the full words with full days, for the title.
 	 */
@@ -234,23 +234,19 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * One line's pill as HTML: the short words (hidden from screen readers,
-	 * two halves that never break inside), the full words as its title and
-	 * as screen-reader text.
+	 * One line's pill as HTML: the short words (hidden from screen readers;
+	 * the pill never breaks, woocommerce.css), the full words as its title
+	 * and as screen-reader text.
 	 *
 	 * @param array  $clean From clean().
 	 * @param string $today The site's day, Y-m-d.
 	 * @return string
 	 */
 	public static function pill( array $clean, $today ) {
-		$w      = self::pill_words( $clean, $today );
-		$halves = [];
-		foreach ( $w['short'] as $half ) {
-			$halves[] = '<span class="fh-inv-qt-pill__p">' . esc_html( $half ) . '</span>';
-		}
+		$w    = self::pill_words( $clean, $today );
 		$said = 'Quarantine: ' . str_replace( ' · ', ', ', lcfirst( $w['long'] ) );
 		return '<span class="fh-inv-qt-pill fh-inv-qt-pill--' . esc_attr( $w['tone'] ) . '" title="' . esc_attr( $w['long'] ) . '">'
-			. '<span class="fh-inv-qt-pill__text" aria-hidden="true">' . implode( ' ', $halves ) . '</span>'
+			. '<span class="fh-inv-qt-pill__text" aria-hidden="true">' . esc_html( implode( ' ', $w['short'] ) ) . '</span>'
 			. '<span class="fh-sr-only">' . esc_html( $said ) . '</span></span>';
 	}
 

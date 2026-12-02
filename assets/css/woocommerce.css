@@ -2651,8 +2651,9 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    its tint is at least 5.3:1 even over #383838, lighter than any card
    (gold 5.39, blue 5.35, grey 5.41; on #2e2e2e about 6.2; the test
    tests/invoice-qt-dates-test.php works it out).
-   A pill is never wider than its cell: it may break only between its two
-   halves, a date never at its dashes.
+   A pill never breaks (a date never splits at its dashes): it is at most
+   about 125px wide, so in a narrow table column the column grows by a few
+   pixels instead (My Account at 360px: about 18px).
 ───────────────────────────────────────── */
 .fh-inv-qt {
   display: block;
@@ -2662,7 +2663,6 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 .fh-inv-qt-pill {
   position: relative;
   display: inline-block;
-  max-width: 100%;
   padding: 0 7px;
   border: 1px solid;
   border-radius: 999px;
@@ -2673,10 +2673,10 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   line-height: 16px;
   letter-spacing: 0.2px;
   text-transform: none;
+  white-space: nowrap;
   vertical-align: top;
   cursor: default;
 }
-.fh-inv-qt-pill__p { white-space: nowrap; }
 .fh-inv-qt-pill--released {
   color: #deb96a;
   background: rgba(201, 150, 58, 0.10);
@@ -2694,10 +2694,13 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 }
 /* The invoice's lines one per row (checkout, cart; an invoice kept as one
    order line): names, then the pills in a column of their own so they line
-   up. Both columns can shrink, so the price column is never pushed. */
+   up. The pill column is as wide as its widest pill; the name column gives
+   way (a long name wraps), so the price column is
+   never pushed. On a phone (480px and narrower) each pill goes under its
+   name instead, as on the invoice's page and the order pages. */
 .fh-inv-qt-list {
   display: grid;
-  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, max-content) max-content;
   column-gap: 10px;
   row-gap: 5px;
   align-items: center;
@@ -2706,9 +2709,9 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   line-height: 1.4;
   color: var(--fh-text-2);
 }
-.fh-inv-qt-list__name { min-width: 0; overflow-wrap: anywhere; }
+.fh-inv-qt-list__name { min-width: 0; overflow-wrap: break-word; }
 .fh-inv-qt-list__name--full { grid-column: 1 / -1; }
-.fh-inv-qt-list__pill { min-width: 0; line-height: 16px; }
+.fh-inv-qt-list__pill { line-height: 16px; }
 .fh-cart-item__meta .fh-inv-qt-list { font-size: 13px; }
 /* Checkout: the list spans the whole card under the invoice. */
 .fh-statement-item--qt { border-bottom: 0; }
@@ -2716,3 +2719,10 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 .fh-statement-item__qt { border-bottom: 1px solid var(--fh-border); }
 .fh-statement-item__qt td { padding: 0 0 14px; }
 .fh-statement-item__qt .fh-inv-qt-list { margin-top: 0; }
+@media (max-width: 480px) {
+  .fh-inv-qt-list { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .fh-inv-qt-list__name { margin-top: 6px; }
+  .fh-inv-qt-list__name:first-child { margin-top: 0; }
+  .fh-inv-qt-list__pill { margin-top: 3px; }
+  .fh-inv-qt-list__pill:empty { display: none; }
+}

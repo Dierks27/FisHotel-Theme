@@ -326,13 +326,12 @@ check( 'three days: one pill, the title says first to last', [ 'In QT ·', 'out 
 $h = $D::pill( $three, $today );
 check( 'one pill, no check-in day on it (they are in the title)', 1 === substr_count( $h, 'class="fh-inv-qt-pill ' ) && false === strpos( strip_tags( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), '10-20' ), $h );
 
-echo "5. the pill as HTML: aria, title, wrapping\n";
+echo "5. the pill as HTML: aria, title\n";
 $h = $D::pill( (array) $c, $today );
 check( 'a span with the tone class', 0 === strpos( $h, '<span class="fh-inv-qt-pill fh-inv-qt-pill--released"' ), $h );
 check( 'title: the full words', false !== strpos( $h, 'title="Checked in 10-30-26 · released 11-27-26"' ), $h );
-check( 'the short words are hidden from screen readers …', 1 === preg_match( '~<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__p">✓ Released</span> <span class="fh-inv-qt-pill__p">11-27</span></span>~u', $h ), $h );
+check( 'the short words are hidden from screen readers …', false !== strpos( $h, '<span class="fh-inv-qt-pill__text" aria-hidden="true">✓ Released 11-27</span>' ), $h );
 check( '… which read the whole sentence instead', false !== strpos( $h, '<span class="fh-sr-only">Quarantine: checked in 10-30-26, released 11-27-26</span>' ), $h );
-check( 'two no-wrap halves: a long pill may only break between them, a date never at its dashes', 2 === substr_count( $h, 'class="fh-inv-qt-pill__p"' ) );
 check( 'what a sighted reader sees: "✓ Released 11-27"', '✓ Released 11-27' === seen( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), $h );
 check( 'no "Quarantine:" label line, no bold', false === strpos( $h, 'fh-inv-qt__q' ) && false === stripos( $h, '<strong' ) );
 check( 'grey and blue tones', false !== strpos( $D::pill( $k, $today ), 'fh-inv-qt-pill--in' ) && false !== strpos( $D::pill( $q, $today ), 'fh-inv-qt-pill--qt' ) );
@@ -575,12 +574,18 @@ function decl( array $rules, $sel ) {
 	return [];
 }
 $pill = decl( $rules, '.fh-inv-qt-pill' );
-check( 'the pill: inline-block, rounded, 11px, never wider than its cell', 'inline-block' === ( $pill['display'] ?? '' ) && '999px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ) && '100%' === ( $pill['max-width'] ?? '' ), j( $pill ) );
+check( 'the pill: inline-block, rounded, 11px', 'inline-block' === ( $pill['display'] ?? '' ) && '999px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ), j( $pill ) );
 check( 'the pill: not bold (500), a 16px line', '500' === ( $pill['font-weight'] ?? '' ) && '16px' === ( $pill['line-height'] ?? '' ), j( $pill ) );
-check( 'a pill half never breaks inside (white-space: nowrap)', 'nowrap' === ( decl( $rules, '.fh-inv-qt-pill__p' )['white-space'] ?? '' ) );
+check( 'a pill never breaks, so a date never splits at its dashes (white-space: nowrap)', 'nowrap' === ( $pill['white-space'] ?? '' ) );
 check( 'the block under the name: a small gap only', 'block' === ( decl( $rules, '.fh-inv-qt' )['display'] ?? '' ) && '3px' === ( decl( $rules, '.fh-inv-qt' )['margin-top'] ?? '' ), j( decl( $rules, '.fh-inv-qt' ) ) );
 $list = decl( $rules, '.fh-inv-qt-list' );
-check( 'the list: a two-column grid that can always shrink (never pushes the price)', 'grid' === ( $list['display'] ?? '' ) && false !== strpos( $list['grid-template-columns'] ?? '', 'minmax(0, 1fr)' ), j( $list ) );
+check( 'the list: two columns, the names give way, the pills are never broken (never pushes the price)', 'grid' === ( $list['display'] ?? '' ) && 'minmax(0, max-content) max-content' === ( $list['grid-template-columns'] ?? '' ), j( $list ) );
+$phone_list = '';
+foreach ( $rules as $r ) {
+	if ( false !== strpos( $r[0], 'max-width: 480px' ) ) { $phone_list .= $r[1] . ' {' . $r[2] . '} '; }
+}
+check( 'on a phone (480px and narrower) the list is one column: each pill under its name, no empty pill cell', 1 === preg_match( '/\.fh-inv-qt-list \{[^}]*grid-template-columns: minmax\(0, 1fr\)/', $phone_list ) && 1 === preg_match( '/\.fh-inv-qt-list__pill:empty \{[^}]*display: none/', $phone_list ), $phone_list );
+check( 'a long name breaks inside a word only when it must, never letter by letter ("anywhere")', 'break-word' === ( decl( $rules, '.fh-inv-qt-list__name' )['overflow-wrap'] ?? '' ) && false === strpos( j( $rules ), 'anywhere' ) );
 check( 'credits and notes span both columns', '1 / -1' === ( decl( $rules, '.fh-inv-qt-list__name--full' )['grid-column'] ?? '' ) );
 /** Contrast of a text colour on a tint laid over a background (WCAG). */
 function rgb( $c ) {

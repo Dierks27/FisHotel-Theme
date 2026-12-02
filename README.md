@@ -103,8 +103,10 @@ the fish name, so the fish and its price stay the main thing:
 - **Colours** are the theme's: gold `#deb96a` and blue `#8fc3d6` on a 10% tint of `--fh-gold` /
   `--fh-blue`, grey `#c2bab0`. Each is at least 5.3:1 even over `#383838`, lighter than any card the
   pills sit on (the test works it out). 11px, weight 500, 16px line, fully rounded.
-- **Wrapping:** a pill is never wider than its cell. It can break only between its two halves
-  ("In QT ·" / "out 12-05"), never inside a date, and it never pushes the price column.
+- **Wrapping:** a pill never breaks, so a date never splits at its dashes. It is at most about
+  125px wide; in the narrow product column of My Account on a phone that column grows by a few
+  pixels (about 18px at 360px) rather than break the pill. In the checkout and cart lists the names
+  give way and, at 480px and narrower, each pill sits under its name. Nothing scrolls sideways.
 
 **Where it shows (web pages only).**
 - The invoice's own page: a pill under each fish line of its description, whether the lines are a

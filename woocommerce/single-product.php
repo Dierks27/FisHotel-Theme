@@ -267,8 +267,8 @@ while ( have_posts() ) :
         } elseif ( ! $pdp_is_med_page ) {
             $pdp_rich      = FisHotel_Product_Facts::rich( $desc_raw, $facts_shown );
             $pdp_desc_html = $pdp_rich['html'];
-            // An invoice's page: each fish line with the customer's own fish's
-            // quarantine dates (v1.35.0, inc/invoice-qt-dates.php; Misc
+            // An invoice's page: a small pill under each fish line with the
+            // customer's own fish's quarantine dates (v1.35.0, inc/invoice-qt-dates.php; Misc
             // 0.46.28+). Any other page, the Misc switch off or an older
             // Misc: the same bytes.
             if ( '' !== $pdp_desc_html && class_exists( 'FisHotel_Invoice_QT_Dates' ) ) {
@@ -899,7 +899,7 @@ while ( have_posts() ) :
     $pdp_entry_tag = $pdp_body['entry_tag'];
     $pdp_rich_tags = class_exists( 'FisHotel_Product_Facts' ) ? FisHotel_Product_Facts::rich_allowed_html() : [];
     if ( ! empty( $pdp_desc_dated ) ) {
-        $pdp_rich_tags['span'] = [ 'class' => true ]; // the dates' own spans (inc/invoice-qt-dates.php); rich() never writes a span
+        $pdp_rich_tags['span'] = [ 'class' => true, 'title' => true, 'aria-hidden' => true ]; // the dates' own pill spans (inc/invoice-qt-dates.php); rich() never writes a span
     }
     $pdp_fact_tags = array_intersect_key( $pdp_rich_tags, [ 'strong' => 1, 'b' => 1, 'em' => 1, 'i' => 1, 'a' => 1 ] );
 

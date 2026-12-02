@@ -4,25 +4,31 @@
  * inc/invoice-qt-dates.php).
  *
  * A customer who pre-bought a fish looks at the invoice, not the shop. Each
- * fish line of an invoice shows THAT customer's fish's own days: when it was
- * checked in, its expected release while it is in quarantine, "Released"
- * once out. The days come from the FisHotel Misc plugin's per-line answer
- * (0.46.28 and later): fishotel_cleanroom_order_dates( order id ) and
+ * fish line of an invoice shows THAT customer's fish's own days. The days
+ * come from the FisHotel Misc plugin's per-line answer (0.46.28 and later):
+ * fishotel_cleanroom_order_dates( order id ) and
  * fishotel_cleanroom_invoice_dates( invoice product id ), one question per
  * order / invoice. Misc answers null while its switch "Show real quarantine
  * dates on fish pages" is off: then nothing new is printed anywhere and no
  * page header changes. Misc 0.46.27 or older (the functions missing): nothing.
  * The fish-page answer (fishotel_cleanroom_public_facts) and products found
- * by name are never used: that is what showed another group's days in
- * 1.34.0. Dates are written MM-DD-YY. E-mails and the PDF never print an
- * "Expected release" (they cannot be updated). Nothing but dates and plain
- * words is ever printed.
+ * by name are never used: that is what showed another group's days in 1.34.0.
  *
- * Places: the invoice's own page (<li>, <br> and <p> lines), the cart (one
- * "Quarantine dates" row), the checkout (a full-width row of its own under
- * the invoice), the order confirmation and My Account order view, the
- * customer e-mails (HTML and plain), the PDF invoice. Stubs stand in for
- * WordPress, WooCommerce and Misc; all fish and data are invented.
+ * The look (the owner: "the dates are too much … place them in mini
+ * capsules"): ONE small pill per fish line, under the name, on web pages only
+ * — "✓ Released 11-27" (gold), "In QT · out 12-05" (blue), "In QT since
+ * 11-07" (blue), "Checked in 11-10" (grey). Days MM-DD, "-YY" only when the
+ * year is not this one. The full words and full MM-DD-YY days are in the
+ * pill's title and in a screen-reader text. Several check-in days collapse
+ * into the one pill. The checkout and the cart print the invoice's lines one
+ * per row with the pills in a column of their own, in place of the
+ * "Includes:" list. Customer e-mails (HTML and plain) and the PDF invoice
+ * print NO dates at all, whatever the mode.
+ *
+ * Places: the invoice's own page (<li>, <br> and <p> lines), the cart, the
+ * checkout (the full-width row under the invoice), the order confirmation and
+ * My Account order view. Stubs stand in for WordPress, WooCommerce and Misc;
+ * all fish and data are invented.
  *
  *   php tests/invoice-qt-dates-test.php
  *
@@ -51,6 +57,8 @@ function did_action( $h ) { return $GLOBALS['did'][ $h ] ?? 0; }
 $GLOBALS['ajax'] = false;
 function wp_doing_ajax() { return $GLOBALS['ajax']; }
 function wp_doing_cron() { return ! empty( $GLOBALS['cron'] ); }
+$GLOBALS['endpoint'] = ''; // the WooCommerce endpoint of the page being printed ('' = none)
+function is_wc_endpoint_url( $e = false ) { return false === $e ? '' !== $GLOBALS['endpoint'] : $GLOBALS['endpoint'] === $e; }
 $GLOBALS['is_cart'] = true;
 function is_cart() { return $GLOBALS['is_cart']; }
 $GLOBALS['is_product'] = false;
@@ -199,11 +207,11 @@ if ( ! class_exists( $D ) ) {
 	echo "\n$failures FAILED\n";
 	exit( 1 );
 }
-$need = [ 'available', 'clean', 'pairs', 'text', 'html', 'annotate_list', 'cart_item', 'checkout_row', 'order_item', 'pdf_item', 'product_description', 'no_cache', 'forget', 'mini_cart_start', 'mini_cart_end' ];
+$need = [ 'available', 'clean', 'short_day', 'pill_words', 'pill', 'annotate_list', 'cart_item', 'checkout_row', 'includes_key', 'order_item', 'product_description', 'no_cache', 'forget', 'mini_cart_start', 'mini_cart_end' ];
 $missing = array_values( array_filter( $need, function ( $m ) use ( $D ) { return ! method_exists( $D, $m ); } ) );
 check( 'the module has its parts (' . implode( ', ', $need ) . ')', ! $missing, 'missing: ' . implode( ', ', $missing ) );
-check( 'FisHotel_Invoice_Lines::raw_fish_rows() (each fish row with its raw JSON index)', method_exists( 'FisHotel_Invoice_Lines', 'raw_fish_rows' ) );
-if ( $missing || ! method_exists( 'FisHotel_Invoice_Lines', 'raw_fish_rows' ) ) {
+check( 'FisHotel_Invoice_Lines::raw_fish_rows() and raw_rows() (rows with their raw JSON index)', method_exists( 'FisHotel_Invoice_Lines', 'raw_fish_rows' ) && method_exists( 'FisHotel_Invoice_Lines', 'raw_rows' ) );
+if ( $missing || ! method_exists( 'FisHotel_Invoice_Lines', 'raw_fish_rows' ) || ! method_exists( 'FisHotel_Invoice_Lines', 'raw_rows' ) ) {
 	echo "\n$failures FAILED\n";
 	exit( 1 );
 }
@@ -216,18 +224,22 @@ $o500 = new WC_Order( 500 );
 $fish = new WC_Order_Item_Product( 11, 'Blue Example Tang', 0, [ '_fh_invoice_fish' => 1, '_fh_invoice_product_id' => 900 ] );
 $fire = new WC_Order_Item_Product( 12, 'Example Firefish', 0, [ '_fh_invoice_fish' => 1, '_fh_invoice_product_id' => 900 ] );
 $o500->items = [ 11 => $fish, 12 => $fire ];
+$includes = [ [ 'key' => 'Includes', 'value' => 'Blue Example Tang × 1, Example Firefish × 2' ] ];
+/** Both fish lines of order 500 through woocommerce_order_item_meta_end. */
+function both_lines( $plain = false ) {
+	global $D, $fish, $fire, $o500;
+	return out( function () use ( $D, $fish, $fire, $o500, $plain ) { $D::order_item( 11, $fish, $o500, $plain ); $D::order_item( 12, $fire, $o500, $plain ); } );
+}
 function all_places() {
-	global $D, $inv, $rich, $o500, $fish, $fire;
+	global $D, $inv, $rich, $includes;
 	$p = [];
 	$p['invoice page'] = $D::product_description( $rich, $inv );
-	$p['cart']         = j( $D::cart_item( [ [ 'key' => 'Includes', 'value' => 'x' ] ], [ 'data' => $inv ] ) );
+	$p['cart']         = j( $D::cart_item( $includes, [ 'data' => $inv ] ) );
 	$p['checkout']     = $D::checkout_row( [ 'data' => $inv ] );
-	$p['order page']   = out( function () use ( $D, $fish, $fire, $o500 ) { $D::order_item( 11, $fish, $o500, false ); $D::order_item( 12, $fire, $o500, false ); } );
-	$GLOBALS['doing'] = [ 'woocommerce_email_order_details' ];
-	$p['e-mail']       = out( function () use ( $D, $fish, $fire, $o500 ) { $D::order_item( 11, $fish, $o500, false ); $D::order_item( 12, $fire, $o500, false ); } );
-	$p['plain e-mail'] = out( function () use ( $D, $fish, $fire, $o500 ) { $D::order_item( 11, $fish, $o500, true ); $D::order_item( 12, $fire, $o500, true ); } );
-	$GLOBALS['doing'] = [];
-	$p['PDF']          = out( function () use ( $D, $fish, $fire, $o500 ) { $D::pdf_item( 'invoice', [ 'item_id' => 11, 'item' => $fish ], $o500 ); $D::pdf_item( 'invoice', [ 'item_id' => 12, 'item' => $fire ], $o500 ); } );
+	$GLOBALS['endpoint'] = 'view-order';
+	$p['order page']   = both_lines();
+	$GLOBALS['endpoint'] = '';
+	$p['headers'] = 0;
 	$GLOBALS['is_product'] = true; $GLOBALS['queried'] = 900;
 	$before = $GLOBALS['nocache'];
 	$D::no_cache();
@@ -236,16 +248,15 @@ function all_places() {
 	return $p;
 }
 function nothing_new( array $p ) {
-	global $rich;
-	return $rich === $p['invoice page'] && j( [ [ 'key' => 'Includes', 'value' => 'x' ] ] ) === $p['cart'] && '' === $p['checkout']
-		&& '' === $p['order page'] && '' === $p['e-mail'] && '' === $p['plain e-mail'] && '' === $p['PDF'] && 0 === $p['headers'];
+	global $rich, $includes;
+	return $rich === $p['invoice page'] && j( $includes ) === $p['cart'] && '' === $p['checkout'] && '' === $p['order page'] && 0 === $p['headers'];
 }
 
 echo "1. Misc 0.46.27 or older (no per-line answer): nothing anywhere, nothing looked up\n";
 check( 'not available', false === $D::available() );
 $GLOBALS['gate'] = true;
 $p = all_places();
-check( 'invoice page, cart, checkout, order page, e-mails, PDF: unchanged; no cache header', nothing_new( $p ), j( $p ) );
+check( 'invoice page, cart, checkout, order page: unchanged; no cache header', nothing_new( $p ), j( $p ) );
 check( 'no product looked up by name, the fish-page answer never asked', 0 === $GLOBALS['get_posts'] && 0 === $GLOBALS['public_asked'], $GLOBALS['get_posts'] . ' / ' . $GLOBALS['public_asked'] );
 $GLOBALS['gate'] = null;
 
@@ -268,7 +279,7 @@ echo "2. Misc 0.46.28, switch OFF (as on the live site today): nothing new anywh
 check( 'available (the filter defaults to on)', true === $D::available() );
 $D::forget();
 $p = all_places();
-check( 'invoice page, cart, checkout, order page, e-mails, PDF: unchanged; no cache header', nothing_new( $p ), j( $p ) );
+check( 'invoice page, cart, checkout, order page: unchanged; no cache header', nothing_new( $p ), j( $p ) );
 check( '… and no name look-up, no fish-page answer', 0 === $GLOBALS['get_posts'] && 0 === $GLOBALS['public_asked'] );
 check( 'DONOTCACHEPAGE not set', ! defined( 'DONOTCACHEPAGE' ) );
 
@@ -283,34 +294,50 @@ check( 'filter false: nothing anywhere, Misc never asked', nothing_new( $p ) && 
 $GLOBALS['gate'] = null;
 check( 'the filter defaults to on', false !== strpos( (string) file_get_contents( $file ), "apply_filters( 'fishotel_invoice_qt_dates', true )" ) );
 
-echo "3. the words, pure\n";
+echo "3. the pill's words, pure\n";
+check( 'a day this year: MM-DD', '11-27' === $D::short_day( '2026-11-27', $today ) && '12-05' === $D::short_day( '2026-12-05', $today ) );
+check( 'a day in another year: MM-DD-YY', '01-05-27' === $D::short_day( '2027-01-05', $today ) && '12-20-25' === $D::short_day( '2025-12-20', $today ) );
 $c = $D::clean( a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ), 'Blue Example Tang', $today );
 check( 'clean(): a released answer kept', is_array( $c ), j( $c ) );
-$page  = $D::pairs( (array) $c, 'page' );
-$email = $D::pairs( (array) $c, 'email' );
-check( 'released, web page', 'Quarantine: Checked in 10-30-26 · Released 11-27-26' === $D::text( $page, 'Quarantine:' ), $D::text( $page, 'Quarantine:' ) );
-check( 'released, e-mail / PDF', 'Quarantine: checked in 10-30-26 · released 11-27-26' === $D::text( $email, 'Quarantine:' ), $D::text( $email, 'Quarantine:' ) );
+$w = $D::pill_words( (array) $c, $today );
+check( 'released: gold, "✓ Released 11-27"', 'released' === $w['tone'] && [ '✓ Released', '11-27' ] === $w['short'], j( $w ) );
+check( '… title: the full words, full days', 'Checked in 10-30-26 · released 11-27-26' === $w['long'], $w['long'] );
 $q = (array) $D::clean( a( 'Example Firefish', 'in_quarantine', '2026-11-07', '2026-12-05' ), 'Example Firefish', $today );
-check( 'in quarantine, web page: "Expected release"', 'Quarantine: Checked in 11-07-26 · Expected release 12-05-26' === $D::text( $D::pairs( $q, 'page' ), 'Quarantine:' ), $D::text( $D::pairs( $q, 'page' ), 'Quarantine:' ) );
-check( 'in quarantine, e-mail / PDF: the check-in day only, never "Expected"', 'Quarantine: checked in 11-07-26' === $D::text( $D::pairs( $q, 'email' ), 'Quarantine:' ), $D::text( $D::pairs( $q, 'email' ), 'Quarantine:' ) );
-$n = (array) $D::clean( a( 'Example Damsel', 'in_quarantine', '2026-11-07', null ), 'Example Damsel', $today );
-check( 'in quarantine with no expected day: checked in only', 'Quarantine: Checked in 11-07-26' === $D::text( $D::pairs( $n, 'page' ), 'Quarantine:' ) );
-$k = (array) $D::clean( a( 'Example Wrasse', 'checked_in', '2026-11-10' ), 'Example Wrasse', $today );
-check( 'checked in (records cannot vouch for more): checked in only', 'Quarantine: Checked in 11-10-26' === $D::text( $D::pairs( $k, 'page' ), 'Quarantine:' ) );
+$w = $D::pill_words( $q, $today );
+check( 'in quarantine: blue, "In QT · out 12-05"', 'qt' === $w['tone'] && [ 'In QT ·', 'out 12-05' ] === $w['short'] && 'Checked in 11-07-26 · expected release 12-05-26' === $w['long'], j( $w ) );
+$n = (array) $D::clean( a( 'Example Damsel', 'in_quarantine', [ '2026-11-07', '2026-11-01' ], null ), 'Example Damsel', $today );
+$w = $D::pill_words( $n, $today );
+check( 'in quarantine with no expected day: "In QT since" the first check-in day', 'qt' === $w['tone'] && [ 'In QT', 'since 11-01' ] === $w['short'] && 'Checked in 11-01-26 and 11-07-26 · still in quarantine' === $w['long'], j( $w ) );
+$k = (array) $D::clean( a( 'Example Wrasse', 'checked_in', [ '2026-11-10', '2026-10-28' ] ), 'Example Wrasse', $today );
+$w = $D::pill_words( $k, $today );
+check( 'checked in only (shipped, never released): grey, the last check-in day', 'in' === $w['tone'] && [ 'Checked in', '11-10' ] === $w['short'] && 'Checked in 10-28-26 and 11-10-26' === $w['long'], j( $w ) );
 $past = (array) $D::clean( a( 'Example Goby', 'in_quarantine', '2026-11-01', '2026-11-20' ), 'Example Goby', $today );
-check( 'an expected day already past is not printed', 'Quarantine: Checked in 11-01-26' === $D::text( $D::pairs( $past, 'page' ), 'Quarantine:' ), j( $past ) );
-$html = $D::html( $page, 'Quarantine:' );
-check( 'as HTML: each "label date" pair one no-wrap unit', 2 === substr_count( $html, 'class="fh-inv-qt__pair"' ) && 'Quarantine: Checked in 10-30-26 · Released 11-27-26' === seen( $html ), $html );
-check( 'as HTML: the lead is the word "Quarantine:"', false !== strpos( $html, '<span class="fh-inv-qt__q">Quarantine:</span>' ), $html );
+check( 'an expected day already past is never shown', [ 'In QT', 'since 11-01' ] === $D::pill_words( $past, $today )['short'], j( $D::pill_words( $past, $today ) ) );
+$next = (array) $D::clean( a( 'Example Hawk', 'in_quarantine', '2026-11-20', '2027-01-05' ), 'Example Hawk', $today );
+check( 'an expected day next year carries its year', [ 'In QT ·', 'out 01-05-27' ] === $D::pill_words( $next, $today )['short'] );
 
-echo "4. more than one check-in day\n";
+echo "4. several check-in days collapse into one pill\n";
 $two = (array) $D::clean( a( 'Blue Example Tang', 'released', [ '2026-10-30', '2026-10-20' ], null, '2026-11-27' ), 'Blue Example Tang', $today );
-check( 'two days, oldest first; "All released by"', 'Quarantine: Checked in 10-20-26 and 10-30-26 · All released by 11-27-26' === $D::text( $D::pairs( $two, 'page' ), 'Quarantine:' ), $D::text( $D::pairs( $two, 'page' ), 'Quarantine:' ) );
-check( '… e-mail words', 'Quarantine: checked in 10-20-26 and 10-30-26 · all released by 11-27-26' === $D::text( $D::pairs( $two, 'email' ), 'Quarantine:' ) );
+$w   = $D::pill_words( $two, $today );
+check( 'two days: one pill, "✓ Released 11-27"; the title names both days, oldest first', [ '✓ Released', '11-27' ] === $w['short'] && 'Checked in 10-20-26 and 10-30-26 · all released by 11-27-26' === $w['long'], j( $w ) );
 $three = (array) $D::clean( a( 'Example Wrasse', 'in_quarantine', [ '2026-10-20', '2026-10-25', '2026-11-07' ], '2026-12-05' ), 'Example Wrasse', $today );
-check( 'three days: first to last', 'Quarantine: Checked in 10-20-26 to 11-07-26 · Expected release 12-05-26' === $D::text( $D::pairs( $three, 'page' ), 'Quarantine:' ), $D::text( $D::pairs( $three, 'page' ), 'Quarantine:' ) );
+$w     = $D::pill_words( $three, $today );
+check( 'three days: one pill, the title says first to last', [ 'In QT ·', 'out 12-05' ] === $w['short'] && 'Checked in 10-20-26 to 11-07-26 · expected release 12-05-26' === $w['long'], j( $w ) );
+$h = $D::pill( $three, $today );
+check( 'one pill, no check-in day on it (they are in the title)', 1 === substr_count( $h, 'class="fh-inv-qt-pill ' ) && false === strpos( strip_tags( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), '10-20' ), $h );
 
-echo "5. what is never printed\n";
+echo "5. the pill as HTML: aria, title, wrapping\n";
+$h = $D::pill( (array) $c, $today );
+check( 'a span with the tone class', 0 === strpos( $h, '<span class="fh-inv-qt-pill fh-inv-qt-pill--released"' ), $h );
+check( 'title: the full words', false !== strpos( $h, 'title="Checked in 10-30-26 · released 11-27-26"' ), $h );
+check( 'the short words are hidden from screen readers …', 1 === preg_match( '~<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__p">✓ Released</span> <span class="fh-inv-qt-pill__p">11-27</span></span>~u', $h ), $h );
+check( '… which read the whole sentence instead', false !== strpos( $h, '<span class="fh-sr-only">Quarantine: checked in 10-30-26, released 11-27-26</span>' ), $h );
+check( 'two no-wrap halves: a long pill may only break between them, a date never at its dashes', 2 === substr_count( $h, 'class="fh-inv-qt-pill__p"' ) );
+check( 'what a sighted reader sees: "✓ Released 11-27"', '✓ Released 11-27' === seen( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), $h );
+check( 'no "Quarantine:" label line, no bold', false === strpos( $h, 'fh-inv-qt__q' ) && false === stripos( $h, '<strong' ) );
+check( 'grey and blue tones', false !== strpos( $D::pill( $k, $today ), 'fh-inv-qt-pill--in' ) && false !== strpos( $D::pill( $q, $today ), 'fh-inv-qt-pill--qt' ) );
+
+echo "6. what is never printed\n";
 check( 'the answer\'s name differs from the line: nothing', null === $D::clean( a( 'Another Name', 'released', '2026-10-30', null, '2026-11-27' ), 'Blue Example Tang', $today ) );
 check( 'names compare without case, spaces, dashes or entities', is_array( $D::clean( a( 'Example Pair &amp; Goby', 'released', '2026-10-30', null, '2026-11-27' ), '  example  PAIR & goby ', $today ) ) );
 check( 'a key outside the contract (a tank): nothing', null === $D::clean( array_merge( a( 'X', 'released', '2026-10-30', null, '2026-11-27' ), [ 'tank' => 'QT-3' ] ), 'X', $today ) );
@@ -323,12 +350,13 @@ check( 'an unknown state: nothing', null === $D::clean( a( 'X', 'observation', '
 check( 'not an array: nothing', null === $D::clean( 'released', 'X', $today ) );
 $rows = FisHotel_Invoice_Lines::raw_fish_rows( $json900 );
 check( 'raw_fish_rows(): fish only, keyed by the raw JSON index (a nameless row before the fish counts)', [ 1, 2, 4, 5, 6 ] === array_keys( $rows ) && 'Blue Example Tang' === $rows[1]['name'], j( array_keys( $rows ) ) );
+check( 'raw_rows(): every named row (credits, notes too) by its raw index', [ 1, 2, 3, 4, 5, 6 ] === array_keys( FisHotel_Invoice_Lines::raw_rows( $json900 ) ) && 'credit' === FisHotel_Invoice_Lines::raw_rows( $json900 )[3]['kind'] );
 check( 'raw_fish_rows(): unusable JSON gives nothing', [] === FisHotel_Invoice_Lines::raw_fish_rows( '{' ) && [] === FisHotel_Invoice_Lines::raw_fish_rows( '' ) );
 
-echo "6. the invoice's own page: <li>, <br> and <p> lines\n";
+echo "7. the invoice's own page: <li>, <br> and <p> lines\n";
 $mark = function ( $k, $name ) { return '<span class="fh-inv-qt">D' . $k . '</span>'; };
 $li = "<ul><li>Blue Example Tang x1 — \$90</li><li>Credit: lost fish — -\$34</li><li>Example Firefish x2 — \$12</li></ul>";
-check( '<li>: the k-th fish line gets its dates; credits and notes untouched', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D0</span></li><li>Credit: lost fish — -\$34</li><li>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></li></ul>" === $D::annotate_list( $li, $mark ), $D::annotate_list( $li, $mark ) );
+check( '<li>: the k-th fish line gets its pill; credits and notes untouched', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D0</span></li><li>Credit: lost fish — -\$34</li><li>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></li></ul>" === $D::annotate_list( $li, $mark ), $D::annotate_list( $li, $mark ) );
 $br = "<p>Blue Example Tang x1 — \$90<br>Credit: lost fish — -\$34<br>Example Firefish x2 — \$12</p><p>Thanks!</p>";
 check( '<br> lines', "<p>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D0</span><br>Credit: lost fish — -\$34<br>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></p><p>Thanks!</p>" === $D::annotate_list( $br, $mark ), $D::annotate_list( $br, $mark ) );
 $pp = "<p><strong>Blue Example Tang</strong> x1 — \$90</p><p>Example Firefish x2 — \$12</p>";
@@ -336,35 +364,41 @@ check( '<p> lines (bold kept)', "<p><strong>Blue Example Tang</strong> x1 — \$
 foreach ( [ $li, $br, $pp ] as $h ) {
 	check( 'no dates for any line: the same bytes', $h === $D::annotate_list( $h, function () { return ''; } ) );
 }
+/** What a sighted reader sees (the screen-reader text left out). */
+function looks( $html ) { return seen( str_replace( '<span class="fh-inv-qt-list__', ' <span class="fh-inv-qt-list__', preg_replace( '~<span class="fh-sr-only">.*?</span>~s', '', (string) $html ) ) ); }
 
 echo "   switch ON, Misc 0.46.28\n";
 $GLOBALS['switch'] = true;
 $D::forget();
 $GLOBALS['order_asked'] = $GLOBALS['invoice_asked'] = [];
 $html = $D::product_description( $rich, $inv );
-$s    = seen( $html );
-check( 'invoice page: Blue Example Tang with its own released days', false !== strpos( $s, 'Blue Example Tang x1 — $90 Quarantine: Checked in 10-30-26 · Released 11-27-26' ), $s );
-check( 'invoice page: Example Firefish still in quarantine: "Expected release"', false !== strpos( $s, 'Example Firefish x2 — $12 Quarantine: Checked in 11-07-26 · Expected release 12-05-26' ), $s );
-check( 'invoice page: Example Wrasse checked in only', false !== strpos( $s, 'Example Wrasse x1 — $82 Quarantine: Checked in 11-10-26' ) );
+$s    = looks( $html );
+check( 'invoice page: Blue Example Tang, one gold pill', false !== strpos( $s, 'Blue Example Tang x1 — $90 ✓ Released 11-27 Example Firefish' ) && false !== strpos( $html, 'fh-inv-qt-pill--released' ), $s );
+check( 'invoice page: Example Firefish still in quarantine: "In QT · out 12-05"', false !== strpos( $s, 'Example Firefish x2 — $12 In QT · out 12-05' ), $s );
+check( 'invoice page: Example Wrasse checked in only (grey)', false !== strpos( $s, 'Example Wrasse x1 — $82 Checked in 11-10' ) && false !== strpos( $html, 'fh-inv-qt-pill--in' ), $s );
 check( 'invoice page: a fish Misc has no group for: nothing', false !== strpos( $s, 'Invented Basslet x1 — $15 Example Pair' ) );
-check( 'invoice page: a name with "&" matched and escaped', false !== strpos( $s, 'Pair & Goby x1 — $20 Quarantine: Checked in 10-30-26' ) && false === strpos( $html, 'Pair & Goby' ) );
-check( 'the decoy group\'s days (10-20-26, 11-17-26) are never printed', false === strpos( $s, '10-20-26' ) && false === strpos( $s, '11-17-26' ) );
+check( 'invoice page: a name with "&" matched and escaped', false !== strpos( $s, 'Pair & Goby x1 — $20 ✓ Released 11-27' ) && false === strpos( $html, 'Pair & Goby' ) );
+check( 'invoice page: the pill sits in a block of its own under the line (span.fh-inv-qt)', 4 === substr_count( $html, '<span class="fh-inv-qt"><span class="fh-inv-qt-pill ' ), $html );
+check( 'invoice page: no "Quarantine:" label, no full-year date on the line', false === strpos( $s, 'Quarantine' ) && false === strpos( $s, '-26' ), $s );
+check( 'the decoy group\'s days (10-20-26, 11-17-26) are never printed', false === strpos( $html, '10-20' ) && false === strpos( $html, '11-17' ) );
 check( 'credit line untouched', false !== strpos( $html, '<li>Credit: lost fish — -$34</li>' ), $html );
 $GLOBALS['products'][902]->desc = "Blue Example Tang x1 — \$90<br>\nExample Firefish x2 — \$12<br />\nCredit: lost fish — -\$34";
 $GLOBALS['products'][903]->desc = "<p>Blue Example Tang x1 — \$90</p><p>Example Firefish x2 — \$12</p>";
 foreach ( [ 902 => '<br>', 903 => '<p>' ] as $id => $kind ) {
 	$r = FisHotel_Product_Facts::rich( $GLOBALS['products'][ $id ]->desc, [] )['html'];
-	$s = seen( $D::product_description( $r, $GLOBALS['products'][ $id ] ) );
-	check( "an invoice written with $kind lines gets its dates", false !== strpos( $s, 'Blue Example Tang x1 — $90 Quarantine: Checked in 10-30-26 · Released 11-27-26' ) && false !== strpos( $s, 'Expected release 12-05-26' ), $s );
+	$s = looks( $D::product_description( $r, $GLOBALS['products'][ $id ] ) );
+	check( "an invoice written with $kind lines gets its pills", false !== strpos( $s, 'Blue Example Tang x1 — $90 ✓ Released 11-27' ) && false !== strpos( $s, 'In QT · out 12-05' ), $s );
 }
 $swap = "<ul><li>Example Firefish x2 — \$12</li><li>Blue Example Tang x1 — \$90</li></ul>";
-check( 'a description whose fish are in another order than the JSON: the name check stops wrong days', false === strpos( seen( $D::product_description( $swap, $inv ) ), 'Quarantine' ) );
+check( 'a description whose fish are in another order than the JSON: the name check stops wrong days', false === strpos( $D::product_description( $swap, $inv ), 'fh-inv-qt' ) );
 $hand = $GLOBALS['products'][904];
 $hr   = "<ul><li>Blue Example Tang x1 — \$90</li></ul>";
 check( 'a hand-made invoice (Misc knows no group yet): nothing', $hr === $D::product_description( $hr, $hand ) );
 check( 'a page that is no invoice: untouched, Misc not asked for it', $rich === $D::product_description( $rich, $GLOBALS['products'][101] ) && ! in_array( 101, $GLOBALS['invoice_asked'], true ) );
+$pdp = (string) file_get_contents( $root . '/woocommerce/single-product.php' );
+check( 'the page lets the pill keep its class, title and aria-hidden (and nothing else), only when dates were added', 1 === preg_match( "/if \\( ! empty\\( \\\$pdp_desc_dated \\) \\) \\{\\s*\\\$pdp_rich_tags\\['span'\\] = \\[ 'class' => true, 'title' => true, 'aria-hidden' => true \\];/", $pdp ) && 1 === substr_count( $pdp, "\$pdp_rich_tags['span']" ) );
 
-echo "7. page cache on an invoice page\n";
+echo "8. page cache on an invoice page\n";
 $GLOBALS['is_product'] = true;
 $GLOBALS['queried']    = 101;
 $before = $GLOBALS['nocache'];
@@ -380,63 +414,69 @@ check( 'an invoice page with the switch on: nocache_headers() and DONOTCACHEPAGE
 $GLOBALS['is_product'] = false;
 check( 'hooked at template_redirect', in_array( 'template_redirect', $GLOBALS['hooks'], true ) );
 
-echo "8. cart and checkout\n";
-$rows = $D::cart_item( [ [ 'key' => 'Includes', 'value' => 'x' ] ], [ 'data' => $inv ] );
-check( 'cart: one "Quarantine dates" row after Includes', 2 === count( $rows ) && 'Quarantine dates' === $rows[1]['key'], j( $rows ) );
-$v = $rows[1]['value'] ?? '';
-check( '… each dated fish named, as a block of its own', 4 === substr_count( $v, 'class="fh-inv-qt-line"' ) && false !== strpos( seen( $v ), 'Blue Example Tang: Checked in 10-30-26 · Released 11-27-26' ), $v );
-check( '… a name is escaped', false !== strpos( $v, 'Example Pair &amp; Goby:' ) && false === strpos( $v, 'Pair & Goby' ) );
-check( '… no line for a fish without dates', false === strpos( $v, 'Basslet' ) && false === strpos( $v, 'Credit' ) );
+echo "9. checkout and cart: the invoice's lines, one per row, pills in their own column\n";
 $GLOBALS['is_cart'] = false;
-check( 'checkout (not the cart page): no row in the narrow item column', [] === $D::cart_item( [], [ 'data' => $inv ] ) );
+$row = $D::checkout_row( [ 'data' => $inv ] );
+check( 'checkout: one list, no "Quarantine dates" heading', 0 === strpos( $row, '<div class="fh-inv-qt-list">' ) && false === stripos( $row, 'Quarantine dates' ) && false === strpos( $row, 'fh-inv-qt-block' ), $row );
+$names = [];
+preg_match_all( '~<span class="fh-inv-qt-list__name( fh-inv-qt-list__name--full)?">(.*?)</span>~', $row, $mm, PREG_SET_ORDER );
+foreach ( $mm as $m ) { $names[] = ( $m[1] ? 'FULL ' : '' ) . html_entity_decode( $m[2], ENT_QUOTES, 'UTF-8' ); }
+check( 'every line of the invoice in order: fish "Name × qty", the credit across both columns', [ 'Blue Example Tang × 1', 'Example Firefish × 2', 'FULL Credit: lost fish', 'Example Wrasse × 1', 'Invented Basslet × 1', 'Example Pair & Goby × 1' ] === $names, j( $names ) );
+check( 'each fish line has a pill cell (empty for a fish with no dates), so the pills line up', 5 === substr_count( $row, '<span class="fh-inv-qt-list__pill">' ) && false !== strpos( $row, 'Invented Basslet × 1</span><span class="fh-inv-qt-list__pill"></span>' ), $row );
+check( 'the pills: gold, blue, grey, gold', 4 === substr_count( $row, 'class="fh-inv-qt-pill ' ) && false !== strpos( looks( $row ), 'Blue Example Tang × 1 ✓ Released 11-27 Example Firefish × 2 In QT · out 12-05' ), looks( $row ) );
+check( 'a name is escaped once', false !== strpos( $row, 'Example Pair &amp; Goby × 1' ) && false === strpos( $row, '&amp;amp;' ) );
+check( 'checkout: nothing for a hand-made invoice or a non-invoice', '' === $D::checkout_row( [ 'data' => $hand ] ) && '' === $D::checkout_row( [ 'data' => $GLOBALS['products'][101] ] ) && '' === $D::checkout_row( [] ) );
+check( 'the "Includes" key the list stands in for', 'Includes' === $D::includes_key() );
+$tpl = (string) file_get_contents( $root . '/woocommerce/checkout/review-order.php' );
+check( 'review-order.php prints the list full width under the item, only when there are dates', 1 === preg_match( '~if \( \'\' !== \$qt_row \) :.*?<tr class="fh-statement-item__qt">\s*<td colspan="3">~s', $tpl ) && false !== strpos( $tpl, 'FisHotel_Invoice_QT_Dates::checkout_row( $cart_item )' ) );
+check( 'review-order.php: the item row is untouched when there is no list', false !== strpos( $tpl, "( '' !== \$qt_row ? ' fh-statement-item--qt' : '' )" ) );
+check( 'review-order.php: with the list, the "Includes:" line is left out of the narrow column', 1 === preg_match( "~if \\( '' !== \\\$qt_row && FisHotel_Invoice_QT_Dates::includes_key\\(\\) === \\(string\\) \\\$data_key \\) \\{\\s*continue;~", $tpl ) );
+$GLOBALS['is_cart'] = true;
+
+$rows = $D::cart_item( $includes, [ 'data' => $inv ] );
+check( 'cart page: the "Includes" row becomes the list (no key, no heading)', 1 === count( $rows ) && '' === $rows[0]['key'] && 0 === strpos( $rows[0]['value'], '<div class="fh-inv-qt-list">' ), j( $rows ) );
+check( '… the same list as the checkout', ( $rows[0]['value'] ?? '' ) === $row );
+$other_rows = $D::cart_item( [ [ 'key' => 'Sticker', 'value' => 'Clownfish' ] ], [ 'data' => $inv ] );
+check( 'cart page: another plugin\'s row stays; the list is added after it', 2 === count( $other_rows ) && 'Sticker' === $other_rows[0]['key'] && '' === $other_rows[1]['key'], j( $other_rows ) );
+$GLOBALS['is_cart'] = false;
+check( 'checkout (not the cart page): the filter changes nothing (review-order.php prints the list)', $includes === $D::cart_item( $includes, [ 'data' => $inv ] ) );
 $GLOBALS['is_cart'] = true;
 $GLOBALS['ajax'] = true;
-check( 'cart fragments (AJAX): nothing', [] === $D::cart_item( [], [ 'data' => $inv ] ) );
+check( 'cart fragments (AJAX): the "Includes" row as it was', $includes === $D::cart_item( $includes, [ 'data' => $inv ] ) );
 $GLOBALS['ajax'] = false;
 $GLOBALS['doing'] = [ 'woocommerce_before_mini_cart' ];
 $D::mini_cart_start();
-check( 'mini-cart: nothing', [] === $D::cart_item( [], [ 'data' => $inv ] ) );
+check( 'mini-cart: the "Includes" row as it was', $includes === $D::cart_item( $includes, [ 'data' => $inv ] ) );
 $D::mini_cart_end();
 $GLOBALS['doing'] = [];
-check( 'after the mini-cart the cart row is back', 1 === count( $D::cart_item( [], [ 'data' => $inv ] ) ) );
-check( 'a cart line that is no invoice: untouched', [] === $D::cart_item( [], [ 'data' => $GLOBALS['products'][101] ] ) );
-$GLOBALS['is_cart'] = false;
-$row = $D::checkout_row( [ 'data' => $inv ] );
-check( 'checkout row: "Quarantine dates" and each dated fish', 0 === strpos( seen( $row ), 'Quarantine dates Blue Example Tang: Checked in 10-30-26 · Released 11-27-26' ) && false !== strpos( seen( $row ), 'Example Firefish: Checked in 11-07-26 · Expected release 12-05-26' ), seen( $row ) );
-check( 'checkout row: nothing for a hand-made invoice or a non-invoice', '' === $D::checkout_row( [ 'data' => $hand ] ) && '' === $D::checkout_row( [ 'data' => $GLOBALS['products'][101] ] ) && '' === $D::checkout_row( [] ) );
-$tpl = (string) file_get_contents( $root . '/woocommerce/checkout/review-order.php' );
-check( 'review-order.php prints the row full width under the item, only when there are dates', 1 === preg_match( '~if \( \'\' !== \$qt_row \) :.*?<tr class="fh-statement-item__qt">\s*<td colspan="3">~s', $tpl ) && false !== strpos( $tpl, 'FisHotel_Invoice_QT_Dates::checkout_row( $cart_item )' ) );
-check( 'review-order.php: the item row is untouched when there is no date row', false !== strpos( $tpl, "( '' !== \$qt_row ? ' fh-statement-item--qt' : '' )" ) );
-$GLOBALS['is_cart'] = true;
+check( 'after the mini-cart the list is back', '' === ( $D::cart_item( $includes, [ 'data' => $inv ] )[0]['key'] ?? 'x' ) );
+check( 'a cart line that is no invoice: untouched', $includes === $D::cart_item( $includes, [ 'data' => $GLOBALS['products'][101] ] ) );
+check( 'a hand-made invoice with no dates: the "Includes" row as it was', $includes === $D::cart_item( $includes, [ 'data' => $hand ] ) );
 
-echo "   order confirmation, My Account, e-mails, PDF\n";
-$pg = out( function () use ( $D, $fish, $o500 ) { $D::order_item( 11, $fish, $o500, false ); } );
-check( 'order page: the dates under the fish line, starting "Quarantine:"', 'Quarantine: Checked in 10-30-26 · Released 11-27-26' === seen( $pg ) && 0 === strpos( $pg, '<div class="fh-inv-qt-line">' ), $pg );
+echo "10. order confirmation and My Account: a pill under the fish line\n";
+foreach ( [ 'view-order', 'order-received' ] as $ep ) {
+	$GLOBALS['endpoint'] = $ep;
+	$pg = out( function () use ( $D, $fish, $o500 ) { $D::order_item( 11, $fish, $o500, false ); } );
+	check( "$ep: one gold pill in a block under the name", 0 === strpos( $pg, '<div class="fh-inv-qt"><span class="fh-inv-qt-pill fh-inv-qt-pill--released"' ) && '✓ Released 11-27' === looks( $pg ), $pg );
+}
 $pf = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, false ); } );
-check( 'order page: in quarantine, "Expected release" (read fresh)', 'Quarantine: Checked in 11-07-26 · Expected release 12-05-26' === seen( $pf ), $pf );
-$GLOBALS['doing'] = [ 'woocommerce_email_order_details' ];
-$m1 = out( function () use ( $D, $fish, $o500 ) { $D::order_item( 11, $fish, $o500, false ); } );
-$m2 = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, false ); } );
-check( 'HTML e-mail: past days, styled inline', 'Quarantine: checked in 10-30-26 · released 11-27-26' === seen( $m1 ) && false !== strpos( $m1, 'style="' ), $m1 );
-check( 'HTML e-mail: each "label date" pair kept on one line (a date never breaks at its dashes)', 2 === substr_count( $m1, '<span style="white-space:nowrap">' ) && false !== strpos( $m1, '<span style="white-space:nowrap">released 11-27-26</span>' ), $m1 );
-check( 'HTML e-mail: in quarantine, the check-in day only', 'Quarantine: checked in 11-07-26' === seen( $m2 ), $m2 );
-$pl1 = out( function () use ( $D, $fish, $o500 ) { $D::order_item( 11, $fish, $o500, true ); } );
-$pl2 = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, true ); } );
-check( 'plain e-mail: one plain line each', "\nQuarantine: checked in 10-30-26 · released 11-27-26" === $pl1 && "\nQuarantine: checked in 11-07-26" === $pl2, j( [ $pl1, $pl2 ] ) );
-$GLOBALS['doing'] = [];
-$GLOBALS['did'] = [ 'woocommerce_email_header' => 1 ];
-$m3 = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, false ); } );
-check( 'inside any e-mail body (header sent, footer not yet): e-mail words', 'Quarantine: checked in 11-07-26' === seen( $m3 ), $m3 );
-$GLOBALS['did'] = [];
-$pdf1 = out( function () use ( $D, $fish, $o500 ) { $D::pdf_item( 'invoice', [ 'item_id' => 11, 'item' => $fish ], $o500 ); } );
-$pdf2 = out( function () use ( $D, $o500 ) { $D::pdf_item( 'invoice', [ 'item_id' => 12 ], $o500 ); } );
-check( 'PDF invoice: past days', 'Quarantine: checked in 10-30-26 · released 11-27-26' === seen( $pdf1 ), $pdf1 );
-check( 'PDF invoice: each pair kept on one line too', 2 === substr_count( $pdf1, '<span style="white-space:nowrap">' ), $pdf1 );
-check( 'PDF invoice: the line found by its id; in quarantine, the check-in day only', 'Quarantine: checked in 11-07-26' === seen( $pdf2 ), $pdf2 );
-check( 'PDF packing slip: unchanged', '' === out( function () use ( $D, $fish, $o500 ) { $D::pdf_item( 'packing-slip', [ 'item_id' => 11, 'item' => $fish ], $o500 ); } ) );
-$noexp = $m1 . $m2 . $m3 . $pl1 . $pl2 . $pdf1 . $pdf2;
-check( '"Expected" is never in an e-mail or the PDF', false === stripos( $noexp, 'expected' ) );
-
+check( 'in quarantine: "In QT · out 12-05" (read fresh)', 'In QT · out 12-05' === looks( $pf ), $pf );
+$kept = new WC_Order_Item_Product( 15, 'exhandle Invoice (11/20/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
+	[ 'name' => 'Credit: lost fish', 'qty' => 1, 'price' => -34, 'kind' => 'credit', 'product_id' => 0 ],
+	[ 'name' => 'Blue Example Tang', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
+	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
+] ) ] );
+$kp = out( function () use ( $D, $kept, $o500 ) { $D::order_item( 15, $kept, $o500, false ); } );
+check( 'an invoice kept as one line: each dated fish named, with its pill (several days collapsed)', 0 === strpos( $kp, '<div class="fh-inv-qt-list">' ) && 'Blue Example Tang × 1 ✓ Released 11-27 Example Wrasse × 1 In QT · out 12-05' === looks( $kp ), looks( $kp ) );
+check( '… the titles keep the days', false !== strpos( $kp, 'title="Checked in 10-20-26 and 10-30-26 · all released by 11-27-26"' ) && false !== strpos( $kp, 'title="Checked in 10-20-26 to 11-07-26 · expected release 12-05-26"' ), $kp );
+check( '… the credit gets nothing', false === strpos( $kp, 'Credit' ) );
+$esc = new WC_Order_Item_Product( 21, 'exhandle Invoice (11/21/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
+	[ 'name' => 'Example Tang &amp; &lt;Co&gt;', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
+	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
+] ) ] );
+$wp = out( function () use ( $D, $esc, $o500 ) { $D::order_item( 21, $esc, $o500, false ); } );
+check( 'a fish name with & and < > is escaped', false !== strpos( $wp, 'Example Tang &amp; &lt;Co&gt; × 1' ) && false === strpos( $wp, '<Co>' ), $wp );
+check( 'kept as one line: an answer whose name is not its row\'s gets nothing (row 1)', false === strpos( $wp, 'Wrasse' ) && 1 === substr_count( $wp, 'class="fh-inv-qt-pill ' ), $wp );
 $shop = new WC_Order_Item_Product( 13, 'Blue Example Tang', 101, [] );
 check( 'an ordinary shop line (no invoice): nothing, even if keyed', '' === out( function () use ( $D, $shop, $o500 ) { $D::order_item( 13, $shop, $o500, false ); } ) );
 $other = new WC_Order_Item_Product( 14, 'Blue Example Tang', 0, [ '_fh_invoice_fish' => 1 ] );
@@ -445,40 +485,39 @@ foreach ( [ 18 => 'Example Hawk', 19 => 'Example Clown', 20 => 'Example Chromis'
 	$it = new WC_Order_Item_Product( $id, $name, 0, [ '_fh_invoice_fish' => 1 ] );
 	check( "a broken answer ($name): nothing", '' === out( function () use ( $D, $it, $o500 ) { $D::order_item( $it->id, $it, $o500, false ); } ) );
 }
-$kept = new WC_Order_Item_Product( 15, 'exhandle Invoice (11/20/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
-	[ 'name' => 'Credit: lost fish', 'qty' => 1, 'price' => -34, 'kind' => 'credit', 'product_id' => 0 ],
-	[ 'name' => 'Blue Example Tang', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
-	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
-] ) ] );
-$kp = out( function () use ( $D, $kept, $o500 ) { $D::order_item( 15, $kept, $o500, false ); } );
-check( 'an invoice kept as one line: each fish by "item:n" (a credit before it counts), named', false !== strpos( seen( $kp ), 'Quarantine (Blue Example Tang): Checked in 10-20-26 and 10-30-26 · All released by 11-27-26' ) && false !== strpos( seen( $kp ), 'Quarantine (Example Wrasse): Checked in 10-20-26 to 11-07-26 · Expected release 12-05-26' ), seen( $kp ) );
-check( '… the credit gets nothing', false === strpos( $kp, 'Credit' ) );
+$GLOBALS['endpoint'] = '';
 
-echo "   review fixes: a scheduled run, escaping, a kept-whole row's name\n";
-$GLOBALS['cron'] = true;
-$cr = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, false ); } );
-check( 'an e-mail sent by a scheduled run: e-mail words, never "Expected release"', 'Quarantine: checked in 11-07-26' === seen( $cr ) && false === stripos( $cr, 'expected' ) && false !== strpos( $cr, 'style="' ), $cr );
-$GLOBALS['cron'] = false;
-$esc = new WC_Order_Item_Product( 21, 'exhandle Invoice (11/21/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
-	[ 'name' => 'Example Tang &amp; &lt;Co&gt;', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
-	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
-] ) ] );
-$GLOBALS['doing'] = [ 'woocommerce_email_order_details' ];
-$em = out( function () use ( $D, $esc, $o500 ) { $D::order_item( 21, $esc, $o500, false ); } );
-$GLOBALS['doing'] = [];
-$pe = out( function () use ( $D, $esc, $o500 ) { $D::pdf_item( 'invoice', [ 'item_id' => 21, 'item' => $esc ], $o500 ); } );
-$wp = out( function () use ( $D, $esc, $o500 ) { $D::order_item( 21, $esc, $o500, false ); } );
-check( 'HTML e-mail: a fish name with & and < > is escaped', false !== strpos( $em, 'Quarantine (Example Tang &amp; &lt;Co&gt;):' ) && false === strpos( $em, '<Co>' ), $em );
-check( 'PDF: the same name escaped', false !== strpos( $pe, 'Example Tang &amp; &lt;Co&gt;' ) && false === strpos( $pe, '<Co>' ), $pe );
-check( 'web page: the same name escaped', false !== strpos( $wp, 'Example Tang &amp; &lt;Co&gt;' ) && false === strpos( $wp, '<Co>' ), $wp );
-check( 'kept as one line: an answer whose name is not its row\'s gets nothing (row 1)', false === strpos( seen( $em . $pe . $wp ), 'Wrasse' ) && 1 === substr_count( seen( $wp ), 'Quarantine' ), seen( $wp ) );
+echo "11. e-mails and the PDF invoice: no dates at all, whatever the mode\n";
+$D::forget();
+$GLOBALS['order_asked'] = [];
+$modes = [
+	'HTML e-mail (woocommerce_email_order_details)'      => function () { $GLOBALS['doing'] = [ 'woocommerce_email_order_details' ]; },
+	'any e-mail body (header sent, footer not yet)'      => function () { $GLOBALS['did'] = [ 'woocommerce_email_header' => 1 ]; },
+	'an e-mail sent by a scheduled run'                  => function () { $GLOBALS['cron'] = true; },
+	'an e-mail sent while the order-received page loads' => function () { $GLOBALS['endpoint'] = 'order-received'; $GLOBALS['doing'] = [ 'woocommerce_email_order_details' ]; },
+	'an e-mail sent while My Account loads'              => function () { $GLOBALS['endpoint'] = 'view-order'; $GLOBALS['did'] = [ 'woocommerce_email_header' => 2, 'woocommerce_email_footer' => 1 ]; },
+	'an e-mail resent from wp-admin (no page endpoint)'  => function () {},
+];
+foreach ( $modes as $label => $setup ) {
+	$setup();
+	$html_mail  = both_lines( false ) . out( function () use ( $D, $kept, $o500 ) { $D::order_item( 15, $kept, $o500, false ); } );
+	$plain_mail = both_lines( true );
+	check( "$label: HTML and plain text print nothing", '' === $html_mail && '' === $plain_mail, j( [ $html_mail, $plain_mail ] ) );
+	$GLOBALS['doing'] = []; $GLOBALS['did'] = []; $GLOBALS['cron'] = false; $GLOBALS['endpoint'] = '';
+}
+$GLOBALS['endpoint'] = 'view-order';
+check( 'plain text on a page (never happens, but): nothing', '' === both_lines( true ) );
+$GLOBALS['endpoint'] = '';
+check( 'Misc is not even asked for an e-mail', [] === $GLOBALS['order_asked'], j( $GLOBALS['order_asked'] ) );
+check( 'the PDF invoice hook is gone (WP Overnight prints the invoice as before 1.34.0)', ! in_array( 'wpo_wcpdf_after_item_meta', $GLOBALS['hooks'], true ) && ! method_exists( $D, 'pdf_item' ) && false === strpos( $src = (string) file_get_contents( $file ), 'wpo_wcpdf' ) );
+check( 'no inline e-mail styling left in the module', false === strpos( $src, 'style="' ) && false === strpos( $src, "'email'" ) );
 
-echo "9. one question per order / invoice, never a fulfillment copy\n";
+echo "12. one question per order / invoice, never a fulfillment copy\n";
 $D::forget();
 $GLOBALS['order_asked'] = $GLOBALS['invoice_asked'] = [];
+$GLOBALS['endpoint'] = 'view-order';
 out( function () use ( $D, $fish, $fire, $kept, $o500, $inv, $rich ) {
 	$D::order_item( 11, $fish, $o500, false ); $D::order_item( 12, $fire, $o500, false ); $D::order_item( 15, $kept, $o500, false );
-	$D::pdf_item( 'invoice', [ 'item_id' => 11, 'item' => $fish ], $o500 );
 	$D::product_description( $rich, $inv ); $D::cart_item( [], [ 'data' => $inv ] ); $D::checkout_row( [ 'data' => $inv ] );
 	$GLOBALS['is_product'] = true; $GLOBALS['queried'] = 900; $D::no_cache(); $GLOBALS['is_product'] = false;
 } );
@@ -494,19 +533,17 @@ $GLOBALS['misc_throws'] = true;
 check( 'Misc fails: nothing, no error', '' === out( function () use ( $D, $fish, $o500 ) { $D::order_item( 11, $fish, $o500, false ); } ) );
 $GLOBALS['misc_throws'] = false;
 $D::forget();
+$GLOBALS['endpoint'] = '';
 
 echo "   nothing private\n";
-$all = $v . $row . $pg . $pf . $m1 . $m2 . $pl1 . $pdf1 . $kp . $D::product_description( $rich, $inv );
+$all = $row . $pg . $pf . $kp . $D::product_description( $rich, $inv );
 check( 'only dates and plain words: no tank, batch, supplier, cost, count, group', ! preg_match( '/tank|batch|supplier|cost|group|count|qt-\d/i', seen( $all ) ), seen( $all ) );
-$src = (string) file_get_contents( $file );
 check( 'no name look-up and no fish-page answer in the module', false === strpos( $src, 'get_posts(' ) && false === strpos( $src, 'fishotel_cleanroom_public_facts' ) && false === strpos( $src, 'FisHotel_QT_Record::answer(' ) && false === strpos( $src, 'product_for_name' ) );
 check( 'Misc asked only through its two per-line functions', false !== strpos( $src, 'fishotel_cleanroom_order_dates(' ) && false !== strpos( $src, 'fishotel_cleanroom_invoice_dates(' ) );
 check( 'the module is loaded', false !== strpos( (string) file_get_contents( $root . '/functions.php' ), "'/inc/invoice-qt-dates.php'" ) );
-$pdp = (string) file_get_contents( $root . '/woocommerce/single-product.php' );
-check( '<span> is allowed in a description only when dates were added to it', 1 === preg_match( "/if \\( ! empty\\( \\\$pdp_desc_dated \\) \\) \\{\\s*\\\$pdp_rich_tags\\['span'\\]/", $pdp ) && 1 === substr_count( $pdp, "\$pdp_rich_tags['span']" ) );
 check( 'the invoice page passes its description through product_description()', false !== strpos( $pdp, 'FisHotel_Invoice_QT_Dates::product_description( $pdp_desc_html, $product )' ) );
 
-echo "10. CSS: phone rules only for phones, a pair never breaks\n";
+echo "13. CSS: small quiet pills from the theme's colours, wrapping cleanly\n";
 $css = (string) file_get_contents( $root . '/assets/css/woocommerce.css' );
 // Each rule that names a dates class, with the @media it sits in ('' = none).
 $rules = [];
@@ -524,26 +561,54 @@ for ( $i = 0, $len = strlen( $css ); $i < $len; $i++ ) {
 	if ( '}' === $ch ) { if ( $depth > 0 ) { $depth--; $media = ''; } $buf = ''; continue; }
 	$buf .= $ch;
 }
-$pair_nowrap = false; $stack = false; $bad = [];
-foreach ( $rules as $r ) {
-	list( $mq, $sel, $body ) = $r;
-	if ( false !== strpos( $sel, '.fh-inv-qt__pair' ) && '' === $mq && false !== strpos( $body, 'white-space: nowrap' ) ) { $pair_nowrap = true; }
-	if ( false !== strpos( $sel, '.fh-inv-qt__pair' ) && false !== strpos( $body, 'display: block' ) ) {
-		$stack = true;
-		if ( false === strpos( $mq, 'max-width: 480px' ) ) { $bad[] = $sel; }
+/** The declarations of the rule whose selector list holds exactly $sel (outside @media). */
+function decl( array $rules, $sel ) {
+	foreach ( $rules as $r ) {
+		if ( '' === $r[0] && in_array( $sel, array_map( 'trim', explode( ',', $r[1] ) ), true ) ) {
+			$out = [];
+			foreach ( explode( ';', $r[2] ) as $d ) {
+				if ( false !== strpos( $d, ':' ) ) { list( $k, $v ) = array_map( 'trim', explode( ':', $d, 2 ) ); $out[ $k ] = $v; }
+			}
+			return $out;
+		}
 	}
-	if ( '' !== $mq && ! preg_match( '/max-width: (767|480)px/', $mq ) ) { $bad[] = $mq . ' ' . $sel; }
+	return [];
 }
-check( 'a "label date" pair never breaks inside (white-space: nowrap)', $pair_nowrap, j( $rules ) );
-check( 'pairs stack one per line only at 480px and narrower', $stack && ! $bad, j( $bad ) );
-$phone = '';
+$pill = decl( $rules, '.fh-inv-qt-pill' );
+check( 'the pill: inline-block, rounded, 11px, never wider than its cell', 'inline-block' === ( $pill['display'] ?? '' ) && '999px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ) && '100%' === ( $pill['max-width'] ?? '' ), j( $pill ) );
+check( 'the pill: not bold (500), a 16px line', '500' === ( $pill['font-weight'] ?? '' ) && '16px' === ( $pill['line-height'] ?? '' ), j( $pill ) );
+check( 'a pill half never breaks inside (white-space: nowrap)', 'nowrap' === ( decl( $rules, '.fh-inv-qt-pill__p' )['white-space'] ?? '' ) );
+check( 'the block under the name: a small gap only', 'block' === ( decl( $rules, '.fh-inv-qt' )['display'] ?? '' ) && '3px' === ( decl( $rules, '.fh-inv-qt' )['margin-top'] ?? '' ), j( decl( $rules, '.fh-inv-qt' ) ) );
+$list = decl( $rules, '.fh-inv-qt-list' );
+check( 'the list: a two-column grid that can always shrink (never pushes the price)', 'grid' === ( $list['display'] ?? '' ) && false !== strpos( $list['grid-template-columns'] ?? '', 'minmax(0, 1fr)' ), j( $list ) );
+check( 'credits and notes span both columns', '1 / -1' === ( decl( $rules, '.fh-inv-qt-list__name--full' )['grid-column'] ?? '' ) );
+/** Contrast of a text colour on a tint laid over a background (WCAG). */
+function rgb( $c ) {
+	if ( preg_match( '/^#([0-9a-f]{6})$/i', $c, $m ) ) { return [ hexdec( substr( $m[1], 0, 2 ) ), hexdec( substr( $m[1], 2, 2 ) ), hexdec( substr( $m[1], 4, 2 ) ), 1.0 ]; }
+	if ( preg_match( '/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/', $c, $m ) ) { return [ (int) $m[1], (int) $m[2], (int) $m[3], (float) $m[4] ]; }
+	return null;
+}
+function lum( $c ) { $f = function ( $v ) { $v /= 255; return $v <= 0.03928 ? $v / 12.92 : pow( ( $v + 0.055 ) / 1.055, 2.4 ); }; return 0.2126 * $f( $c[0] ) + 0.7152 * $f( $c[1] ) + 0.0722 * $f( $c[2] ); }
+function contrast( $fg, $tint, $bg ) {
+	$b = rgb( $bg ); $t = rgb( $tint ); $a = $t[3];
+	$mix = [ $t[0] * $a + $b[0] * ( 1 - $a ), $t[1] * $a + $b[1] * ( 1 - $a ), $t[2] * $a + $b[2] * ( 1 - $a ) ];
+	$x = lum( rgb( $fg ) ); $y = lum( $mix );
+	return ( max( $x, $y ) + 0.05 ) / ( min( $x, $y ) + 0.05 );
+}
+foreach ( [ 'released' => 'gold', 'qt' => 'blue', 'in' => 'grey' ] as $tone => $word ) {
+	$d  = decl( $rules, '.fh-inv-qt-pill--' . $tone );
+	$ok = isset( $d['color'], $d['background'], $d['border-color'] ) && rgb( $d['color'] ) && rgb( $d['background'] );
+	$worst = $ok ? min( contrast( $d['color'], $d['background'], '#1a1a1a' ), contrast( $d['color'], $d['background'], '#383838' ) ) : 0;
+	check( sprintf( '%s pill: its own colours, contrast at least 4.5:1 on the lightest card (#383838): %.2f', $word, $worst ), $ok && $worst >= 4.5, j( $d ) );
+}
+check( 'gold is the theme\'s gold, blue the theme\'s blue', '#deb96a' === strtolower( decl( $rules, '.fh-inv-qt-pill--released' )['color'] ?? '' ) && false !== strpos( decl( $rules, '.fh-inv-qt-pill--qt' )['background'] ?? '', '74, 157, 184' ) );
+$bad = [];
 foreach ( $rules as $r ) {
-	if ( false !== strpos( $r[0], 'max-width: 480px' ) ) { $phone .= $r[1] . ' {' . $r[2] . '} '; }
+	if ( '' !== $r[0] && ! preg_match( '/max-width: (767|480)px/', $r[0] ) ) { $bad[] = $r[0] . ' ' . $r[1]; }
+	if ( preg_match( '/fh-inv-qt__(q|pair|sep)\b|fh-inv-qt-block|fh-inv-qt-line/', $r[1] ) ) { $bad[] = 'old: ' . $r[1]; }
 }
-foreach ( [ '.fh-story__prose', '.woocommerce-table--order-details' ] as $place ) {
-	check( "at 480px and narrower the pairs stack (no dangling \" · \") on $place", 1 === preg_match( '/' . preg_quote( $place, '/' ) . ' \.fh-inv-qt__pair[^{]*\{[^}]*display: block/', $phone ) && 1 === preg_match( '/' . preg_quote( $place, '/' ) . ' \.fh-inv-qt__sep[^{]*\{[^}]*display: none/', $phone ), $phone );
-}
-check( 'the checkout dates row has rules of its own', (bool) array_filter( $rules, function ( $r ) { return false !== strpos( $r[1], 'fh-statement-item__qt' ); } ) );
+check( 'the old "Quarantine:" label, pair, dot and block rules are gone; no odd @media', ! $bad, j( $bad ) );
+check( 'the checkout list row has rules of its own', (bool) array_filter( $rules, function ( $r ) { return false !== strpos( $r[1], 'fh-statement-item__qt' ); } ) );
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";
 exit( $failures ? 1 : 0 );

@@ -30,35 +30,45 @@
  * emergency off switch:
  *     add_filter( 'fishotel_invoice_qt_dates', '__return_false' );
  *
- * Words (MM-DD-YY, FisHotel_Theme_US_Dates):
- *   web pages  "Quarantine: Checked in 10-30-26 · Released 11-27-26"
- *              "Quarantine: Checked in 11-07-26 · Expected release 12-05-26"
- *              "Quarantine: Checked in 11-07-26"
- *   e-mails and the PDF: past days only, never an expected day (they
- *   cannot be updated; a printed invoice goes in the box):
- *              "Quarantine: checked in 10-30-26 · released 11-27-26"
- *   Two check-in days "10-20-26 and 10-30-26", three or more "10-20-26 to
- *   11-07-26"; released over more than one check-in day: "All released by".
+ * The look (the owner: "the dates are too much … place them in mini
+ * capsules"): ONE small quiet pill per fish line, under the name, so the
+ * fish and its price stay the main thing (pill()):
+ *     released                       "✓ Released 11-27"   gold
+ *     in quarantine, expected day    "In QT · out 12-05"  blue
+ *     in quarantine, no expected day "In QT since 11-07"  blue (first check-in day)
+ *     checked in (shipped, never released) "Checked in 11-10"  grey (last check-in day)
+ * Days are MM-DD, with "-YY" only when the year is not this one (these
+ * days are always a few weeks off; the year would only add width). Several
+ * check-in days collapse into the one pill. The full words with full
+ * MM-DD-YY days are the pill's title ("Checked in 10-25-26 and 11-03-26 ·
+ * expected release 12-09-26"; three or more days "… to …") and its
+ * screen-reader text; the short words are hidden from screen readers.
  *
- * Places:
- *   - the invoice's own page: beside each fish line of its description
+ * Places (web pages only, read fresh):
+ *   - the invoice's own page: a pill under each fish line of its description
  *     (<li>, <br> or <p> lines; single-product.php → product_description());
  *     the page is then marked not to be cached (no_cache());
- *   - the cart page: one "Quarantine dates" row (woocommerce_get_item_data);
- *     never in the mini-cart or cart fragments (they would go stale);
- *   - the checkout: a full-width row of its own under the invoice
- *     (woocommerce/checkout/review-order.php → checkout_row());
- *   - order confirmation, My Account order view, customer e-mails: under
- *     each fish line (woocommerce_order_item_meta_end);
- *   - the PDF invoice (WP Overnight, wpo_wcpdf_after_item_meta, invoice only).
- * Unchanged: the packing slip, the wp-admin order screen, ShipTracker
- * e-mails, a combined-box fulfillment copy, ordinary shop orders.
+ *   - the checkout: the invoice's lines one per row, the pills in a column
+ *     of their own, in the full-width row under the invoice, in place of the
+ *     "Includes:" list (woocommerce/checkout/review-order.php →
+ *     checkout_row(), includes_key());
+ *   - the cart page: the same list in place of the "Includes" row
+ *     (woocommerce_get_item_data); never in the mini-cart or cart fragments
+ *     (they would go stale);
+ *   - order confirmation and My Account order view: a pill under each fish
+ *     line (woocommerce_order_item_meta_end on those pages only).
+ * Customer e-mails (HTML and plain text) and the PDF invoice print NO dates
+ * (the owner: not on the invoices or the e-mails), in any mode: they read
+ * exactly as before 1.34.0. Also unchanged: the packing slip, the wp-admin
+ * order screen, ShipTracker e-mails, a combined-box fulfillment copy,
+ * ordinary shop orders.
  *
  * Only dates and plain words are ever printed: no group, tank, batch,
  * supplier, count or cost (the answer holds none).
  *
- * The rules (clean(), pairs(), text(), html(), name_key(), annotate_list())
- * are pure; tests/invoice-qt-dates-test.php covers them and every place.
+ * The rules (clean(), short_day(), pill_words(), pill(), name_key(),
+ * annotate_list()) are pure; tests/invoice-qt-dates-test.php covers them
+ * and every place.
  *
  * @package FisHotel
  */
@@ -155,50 +165,93 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * The "label + date" pairs a place prints.
+	 * A day as a pill shows it: MM-DD, with "-YY" only when its year is not
+	 * the site's current year ("01-05-27" seen in December 2026).
+	 *
+	 * @param string $ymd   A real Y-m-d day.
+	 * @param string $today The site's day, Y-m-d.
+	 */
+	public static function short_day( $ymd, $today ) {
+		$ymd = (string) $ymd;
+		if ( ! self::is_day( $ymd ) ) {
+			return $ymd;
+		}
+		return substr( $ymd, 0, 4 ) === substr( (string) $today, 0, 4 )
+			? substr( $ymd, 5, 2 ) . '-' . substr( $ymd, 8, 2 )
+			: FisHotel_Theme_US_Dates::show( $ymd );
+	}
+
+	/**
+	 * The words of one line's pill.
 	 *
 	 * @param array  $clean From clean().
-	 * @param string $mode  'page' (read fresh: may say "Expected release"),
-	 *                      anything else = e-mail / PDF (past days only, lower case).
-	 * @return array<int,string> e.g. [ 'Checked in 10-30-26', 'Released 11-27-26' ].
+	 * @param string $today The site's day, Y-m-d.
+	 * @return array{tone:string,short:string[],long:string}
+	 *         tone  'released' (gold) | 'qt' (blue) | 'in' (grey);
+	 *         short the pill's two halves, each kept on one line
+	 *               ([ '✓ Released', '11-27' ], [ 'In QT ·', 'out 12-05' ]);
+	 *         long  the full words with full days, for the title.
 	 */
-	public static function pairs( array $clean, $mode ) {
-		$page  = 'page' === $mode;
-		$days  = array_map( [ 'FisHotel_Theme_US_Dates', 'show' ], (array) ( $clean['checked_in'] ?? [] ) );
+	public static function pill_words( array $clean, $today ) {
+		$days  = array_values( (array) ( $clean['checked_in'] ?? [] ) );
 		$count = count( $days );
-		if ( ! $count ) {
-			return [];
-		}
-		if ( 1 === $count ) {
-			$when = $days[0];
+		$full  = array_map( [ 'FisHotel_Theme_US_Dates', 'show' ], $days );
+		if ( $count <= 1 ) {
+			$when = $count ? $full[0] : '';
 		} elseif ( 2 === $count ) {
-			$when = $days[0] . ' and ' . $days[1];
+			$when = $full[0] . ' and ' . $full[1];
 		} else {
-			$when = $days[0] . ' to ' . $days[ $count - 1 ];
+			$when = $full[0] . ' to ' . $full[ $count - 1 ];
 		}
-		$out = [ ( $page ? 'Checked in ' : 'checked in ' ) . $when ];
+		$long  = 'Checked in ' . $when;
+		$state = $clean['state'] ?? '';
 		if ( ! empty( $clean['released'] ) ) {
-			$label = $count > 1 ? 'All released by ' : 'Released ';
-			$out[] = ( $page ? $label : strtolower( $label ) ) . FisHotel_Theme_US_Dates::show( $clean['released'] );
-		} elseif ( $page && ! empty( $clean['expected'] ) ) {
-			$out[] = 'Expected release ' . FisHotel_Theme_US_Dates::show( $clean['expected'] );
+			return [
+				'tone'  => 'released',
+				'short' => [ "\u{2713} Released", self::short_day( $clean['released'], $today ) ],
+				'long'  => $long . ' · ' . ( $count > 1 ? 'all released by ' : 'released ' ) . FisHotel_Theme_US_Dates::show( $clean['released'] ),
+			];
 		}
-		return $out;
+		if ( 'in_quarantine' === $state && ! empty( $clean['expected'] ) ) {
+			return [
+				'tone'  => 'qt',
+				'short' => [ 'In QT ·', 'out ' . self::short_day( $clean['expected'], $today ) ],
+				'long'  => $long . ' · expected release ' . FisHotel_Theme_US_Dates::show( $clean['expected'] ),
+			];
+		}
+		if ( 'in_quarantine' === $state ) {
+			return [
+				'tone'  => 'qt',
+				'short' => [ 'In QT', 'since ' . ( $count ? self::short_day( $days[0], $today ) : '' ) ],
+				'long'  => $long . ' · still in quarantine',
+			];
+		}
+		return [
+			'tone'  => 'in',
+			'short' => [ 'Checked in', $count ? self::short_day( $days[ $count - 1 ], $today ) : '' ],
+			'long'  => $long,
+		];
 	}
 
-	/** "Quarantine: checked in 10-30-26 · released 11-27-26". */
-	public static function text( array $pairs, $lead ) {
-		return trim( $lead . ' ' . implode( ' · ', $pairs ) );
-	}
-
-	/** The same as HTML: the lead, then each pair a no-wrap unit; pairs may wrap (or stack on a small phone) between each other. */
-	public static function html( array $pairs, $lead ) {
-		$parts = [];
-		foreach ( $pairs as $pair ) {
-			$parts[] = '<span class="fh-inv-qt__pair">' . esc_html( $pair ) . '</span>';
+	/**
+	 * One line's pill as HTML: the short words (hidden from screen readers,
+	 * two halves that never break inside), the full words as its title and
+	 * as screen-reader text.
+	 *
+	 * @param array  $clean From clean().
+	 * @param string $today The site's day, Y-m-d.
+	 * @return string
+	 */
+	public static function pill( array $clean, $today ) {
+		$w      = self::pill_words( $clean, $today );
+		$halves = [];
+		foreach ( $w['short'] as $half ) {
+			$halves[] = '<span class="fh-inv-qt-pill__p">' . esc_html( $half ) . '</span>';
 		}
-		return '<span class="fh-inv-qt"><span class="fh-inv-qt__q">' . esc_html( $lead ) . '</span> '
-			. implode( '<span class="fh-inv-qt__sep"> · </span>', $parts ) . '</span>';
+		$said = 'Quarantine: ' . str_replace( ' · ', ', ', lcfirst( $w['long'] ) );
+		return '<span class="fh-inv-qt-pill fh-inv-qt-pill--' . esc_attr( $w['tone'] ) . '" title="' . esc_attr( $w['long'] ) . '">'
+			. '<span class="fh-inv-qt-pill__text" aria-hidden="true">' . implode( ' ', $halves ) . '</span>'
+			. '<span class="fh-sr-only">' . esc_html( $said ) . '</span></span>';
 	}
 
 	/** A name as compared: entities, letter case, spaces, dashes and quotes aside. */
@@ -275,7 +328,6 @@ final class FisHotel_Invoice_QT_Dates {
 		add_action( 'woocommerce_before_mini_cart', [ __CLASS__, 'mini_cart_start' ] );
 		add_action( 'woocommerce_after_mini_cart', [ __CLASS__, 'mini_cart_end' ] );
 		add_action( 'woocommerce_order_item_meta_end', [ __CLASS__, 'order_item' ], 20, 4 );
-		add_action( 'wpo_wcpdf_after_item_meta', [ __CLASS__, 'pdf_item' ], 10, 3 );
 		add_action( 'template_redirect', [ __CLASS__, 'no_cache' ], 5 );
 	}
 
@@ -332,7 +384,7 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * The invoice's page: its description with the dates beside each fish
+	 * The invoice's page: its description with a pill under each dated fish
 	 * line. Any other product, or no dates: the description as it came.
 	 *
 	 * @param string     $html    rich()'s HTML.
@@ -343,11 +395,11 @@ final class FisHotel_Invoice_QT_Dates {
 		if ( ! self::available() || ! self::is_invoice( $product ) ) {
 			return $html;
 		}
-		$rows = self::invoice_rows( $product, 'page' );
+		$rows = self::invoice_rows( $product );
 		if ( ! $rows ) {
 			return $html;
 		}
-		$order = array_keys( self::raw_rows( $product ) );
+		$order = array_keys( self::fish_rows( $product ) );
 		return self::annotate_list(
 			$html,
 			function ( $k, $name ) use ( $rows, $order ) {
@@ -355,41 +407,47 @@ final class FisHotel_Invoice_QT_Dates {
 				if ( null === $n || ! isset( $rows[ $n ] ) || self::name_key( $name ) !== self::name_key( $rows[ $n ]['name'] ) ) {
 					return '';
 				}
-				return self::html( $rows[ $n ]['pairs'], __( 'Quarantine:', 'fishotel' ) );
+				return '<span class="fh-inv-qt">' . $rows[ $n ]['pill'] . '</span>';
 			}
 		);
 	}
 
 	/**
-	 * woocommerce_get_item_data, the cart page only: one "Quarantine dates"
-	 * row under an invoice, naming each dated fish. Not at the checkout
-	 * (checkout_row() prints a full-width row there), not in the mini-cart
-	 * or cart fragments (kept in the browser, they would go stale).
+	 * woocommerce_get_item_data, the cart page only: the invoice's "Includes"
+	 * row becomes its lines one per row with their pills (list_html()), no
+	 * heading. No dates: the rows as they came. Not at the checkout
+	 * (review-order.php prints the list in a full-width row there), not in
+	 * the mini-cart or cart fragments (kept in the browser, they would go
+	 * stale).
 	 */
 	public static function cart_item( $item_data, $cart_item ) {
 		if ( self::$in_mini_cart || ! self::available() || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ! function_exists( 'is_cart' ) || ! is_cart() ) {
 			return $item_data;
 		}
-		$product = ( is_array( $cart_item ) && isset( $cart_item['data'] ) ) ? $cart_item['data'] : null;
-		if ( ! self::is_invoice( $product ) ) {
+		$list = self::checkout_row( $cart_item );
+		if ( '' === $list ) {
 			return $item_data;
 		}
-		$lines = self::named_lines( self::invoice_rows( $product, 'page' ) );
-		if ( '' === $lines ) {
-			return $item_data;
+		$out = [];
+		foreach ( is_array( $item_data ) ? $item_data : [] as $row ) {
+			if ( is_array( $row ) && isset( $row['key'] ) && self::includes_key() === (string) $row['key'] ) {
+				continue; // the list says the same, one line each
+			}
+			$out[] = $row;
 		}
-		$item_data   = is_array( $item_data ) ? $item_data : [];
-		$item_data[] = [
-			'key'   => __( 'Quarantine dates', 'fishotel' ),
-			'value' => $lines, // each fish a block of its own (woocommerce.css)
+		$out[] = [
+			'key'   => '',
+			'value' => $list,
 		];
-		return $item_data;
+		return $out;
 	}
 
 	/**
-	 * The checkout's row under an invoice (review-order.php prints it as a
-	 * full-width table row): "Quarantine dates" and each dated fish. '' for
-	 * nothing.
+	 * The checkout's list under an invoice (review-order.php prints it as a
+	 * full-width table row, in place of the "Includes:" line): every line of
+	 * the invoice, one per row; a fish line's pill in a column of its own
+	 * (empty for a fish with no dates, so the pills line up); a credit or a
+	 * note across both columns. '' when no fish line has dates.
 	 *
 	 * @param array $cart_item
 	 * @return string HTML.
@@ -402,42 +460,48 @@ final class FisHotel_Invoice_QT_Dates {
 		if ( ! self::is_invoice( $product ) ) {
 			return '';
 		}
-		$lines = self::named_lines( self::invoice_rows( $product, 'page' ) );
-		if ( '' === $lines ) {
+		$dated = self::invoice_rows( $product );
+		if ( ! $dated ) {
 			return '';
 		}
-		return '<div class="fh-inv-qt-block"><div class="fh-inv-qt-block__title">' . esc_html( __( 'Quarantine dates', 'fishotel' ) ) . '</div>' . $lines . '</div>';
+		$rows   = [];
+		$parent = FisHotel_Invoice_Lines::invoice_parent( $product );
+		foreach ( FisHotel_Invoice_Lines::raw_rows( $parent ? $parent->get_meta( FisHotel_Invoice_Lines::META_LINES ) : '' ) as $n => $line ) {
+			$fish   = 'fish' === $line['kind'];
+			$rows[] = [
+				'name' => $fish ? $line['name'] . ' × ' . max( 1, (int) $line['qty'] ) : $line['name'],
+				'pill' => $fish ? ( isset( $dated[ $n ] ) ? $dated[ $n ]['pill'] : '' ) : null,
+			];
+		}
+		return self::list_html( $rows );
+	}
+
+	/** The cart item data key whose comma list the checkout's / cart's list stands in for (inc/invoice-lines.php). */
+	public static function includes_key() {
+		return __( 'Includes', 'fishotel' );
 	}
 
 	/**
-	 * woocommerce_order_item_meta_end (order confirmation, My Account order
-	 * view, customer e-mails): the dates under an invoice's fish line, or
-	 * under an invoice kept as one line, one row per dated fish.
+	 * woocommerce_order_item_meta_end, on the order confirmation and My
+	 * Account order pages only (and the order's pay page): a pill under an
+	 * invoice's fish line, or, under an invoice kept as one line, each dated
+	 * fish named with its pill. Customer e-mails (HTML or plain text, sent
+	 * from any page, a scheduled run or wp-admin) print nothing and Misc is
+	 * not asked.
 	 */
 	public static function order_item( $item_id, $item, $order = null, $plain_text = false ) {
-		if ( ! self::available() ) {
+		if ( ! self::available() || ! self::on_order_page( $plain_text ) ) {
 			return;
 		}
-		$mode = self::mode( $plain_text );
-		$rows = self::item_rows( $item, $order, $mode );
-		if ( $rows ) {
-			echo self::render_rows( $rows, $mode ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in render_rows().
-		}
-	}
-
-	/** wpo_wcpdf_after_item_meta (PDF invoice only; the packing slip is unchanged). */
-	public static function pdf_item( $document_type, $item, $order = null ) {
-		if ( ! self::available() || 'invoice' !== $document_type || ! is_array( $item ) ) {
+		$rows = self::item_rows( $item, $order );
+		if ( ! $rows ) {
 			return;
 		}
-		$object = ( isset( $item['item'] ) && $item['item'] instanceof WC_Order_Item_Product ) ? $item['item'] : null;
-		if ( ! $object && ! empty( $item['item_id'] ) && is_object( $order ) && method_exists( $order, 'get_item' ) ) {
-			$object = $order->get_item( (int) $item['item_id'] );
+		if ( 1 === count( $rows ) && '' === $rows[0]['name'] ) {
+			echo '<div class="fh-inv-qt">' . $rows[0]['pill'] . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pill() escapes.
+			return;
 		}
-		$rows = self::item_rows( $object, $order, 'pdf' );
-		if ( $rows ) {
-			echo self::render_rows( $rows, 'pdf' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in render_rows().
-		}
+		echo self::list_html( $rows ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- list_html() escapes.
 	}
 
 	/* ───────────── inside ───────────── */
@@ -453,7 +517,7 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/** The invoice's own JSON fish rows (raw index => line). */
-	private static function raw_rows( $product ) {
+	private static function fish_rows( $product ) {
 		$parent = FisHotel_Invoice_Lines::invoice_parent( $product );
 		return $parent ? FisHotel_Invoice_Lines::raw_fish_rows( $parent->get_meta( FisHotel_Invoice_Lines::META_LINES ) ) : [];
 	}
@@ -508,63 +572,82 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * The dated fish rows of an invoice product: raw index => { name, pairs }.
+	 * The dated fish rows of an invoice product: raw index => { name, pill }.
 	 *
 	 * @return array
 	 */
-	private static function invoice_rows( $product, $mode ) {
+	private static function invoice_rows( $product ) {
 		$answers = self::ask_invoice( $product );
 		if ( ! $answers ) {
 			return [];
 		}
 		$today = self::today();
 		$out   = [];
-		foreach ( self::raw_rows( $product ) as $n => $line ) {
+		foreach ( self::fish_rows( $product ) as $n => $line ) {
 			$key = (string) $n;
 			if ( ! isset( $answers[ $key ] ) ) {
 				continue;
 			}
 			$clean = self::clean( $answers[ $key ], $line['name'], $today );
 			if ( null !== $clean ) {
-				$out[ $n ] = [ 'name' => $line['name'], 'pairs' => self::pairs( $clean, $mode ) ];
+				$out[ $n ] = [ 'name' => $line['name'], 'pill' => self::pill( $clean, $today ) ];
 			}
 		}
 		return $out;
 	}
 
-	/** Each dated fish as "Name: Checked in … · …", a block of its own. */
-	private static function named_lines( array $rows ) {
+	/**
+	 * Lines one per row in a two-column grid: the name, then its pill
+	 * (pill null = a credit or a note, across both columns; '' = a fish
+	 * with no dates, an empty cell so the pills below still line up).
+	 *
+	 * @param array $rows [ [ name, pill ], … ] (pill: HTML from pill(), '' or null).
+	 * @return string
+	 */
+	private static function list_html( array $rows ) {
 		$out = '';
 		foreach ( $rows as $row ) {
-			$out .= '<span class="fh-inv-qt-line">' . self::html( $row['pairs'], $row['name'] . ':' ) . '</span>';
+			if ( null === $row['pill'] ) {
+				$out .= '<span class="fh-inv-qt-list__name fh-inv-qt-list__name--full">' . esc_html( $row['name'] ) . '</span>';
+				continue;
+			}
+			$out .= '<span class="fh-inv-qt-list__name">' . esc_html( $row['name'] ) . '</span><span class="fh-inv-qt-list__pill">' . $row['pill'] . '</span>';
 		}
-		return $out;
-	}
-
-	/** 'page' (read fresh), 'email' (HTML e-mail) or 'plain'. */
-	private static function mode( $plain_text ) {
-		if ( $plain_text ) {
-			return 'plain';
-		}
-		if ( function_exists( 'doing_action' ) && doing_action( 'woocommerce_email_order_details' ) ) {
-			return 'email';
-		}
-		if ( function_exists( 'did_action' ) && did_action( 'woocommerce_email_header' ) > did_action( 'woocommerce_email_footer' ) ) {
-			return 'email'; // inside an e-mail body built some other way
-		}
-		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
-			return 'email'; // nobody reads a page from a scheduled run
-		}
-		return 'page';
+		return '<div class="fh-inv-qt-list">' . $out . '</div>';
 	}
 
 	/**
-	 * [ [ name ('' for the line's own), pairs ], … ] for an order item: an
-	 * invoice's fish line, or an invoice kept as one line. Anything else
-	 * (an ordinary shop line, a credit, a fulfillment copy): [] and Misc is
-	 * not asked.
+	 * Is woocommerce_order_item_meta_end printing a web page a customer reads
+	 * now (order confirmation, My Account order view, the order's pay page)
+	 * and not an e-mail? An e-mail can be built while one of those pages
+	 * loads, from a scheduled run or from wp-admin: none of those get dates.
 	 */
-	private static function item_rows( $item, $order, $mode ) {
+	private static function on_order_page( $plain_text ) {
+		if ( $plain_text ) {
+			return false;
+		}
+		if ( function_exists( 'doing_action' ) && doing_action( 'woocommerce_email_order_details' ) ) {
+			return false;
+		}
+		if ( function_exists( 'did_action' ) && did_action( 'woocommerce_email_header' ) > did_action( 'woocommerce_email_footer' ) ) {
+			return false; // inside an e-mail body built some other way
+		}
+		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
+			return false; // nobody reads a page from a scheduled run
+		}
+		if ( ! function_exists( 'is_wc_endpoint_url' ) ) {
+			return false;
+		}
+		return is_wc_endpoint_url( 'view-order' ) || is_wc_endpoint_url( 'order-received' ) || is_wc_endpoint_url( 'order-pay' );
+	}
+
+	/**
+	 * [ [ name ('' for the line's own), pill ], … ] for an order item: an
+	 * invoice's fish line, or an invoice kept as one line ("Name × qty").
+	 * Anything else (an ordinary shop line, a credit, a fulfillment copy): []
+	 * and Misc is not asked.
+	 */
+	private static function item_rows( $item, $order ) {
 		if ( ! $item instanceof WC_Order_Item_Product ) {
 			return [];
 		}
@@ -584,7 +667,7 @@ final class FisHotel_Invoice_QT_Dates {
 		$id    = (string) $item->get_id();
 		if ( $fish ) {
 			$clean = isset( $answers[ $id ] ) ? self::clean( $answers[ $id ], $item->get_name(), $today ) : null;
-			return null === $clean ? [] : [ [ '', self::pairs( $clean, $mode ) ] ];
+			return null === $clean ? [] : [ [ 'name' => '', 'pill' => self::pill( $clean, $today ) ] ];
 		}
 		$rows = [];
 		foreach ( FisHotel_Invoice_Lines::raw_fish_rows( $json ) as $n => $line ) {
@@ -594,36 +677,10 @@ final class FisHotel_Invoice_QT_Dates {
 			}
 			$clean = self::clean( $answers[ $key ], $line['name'], $today );
 			if ( null !== $clean ) {
-				$rows[] = [ $line['name'], self::pairs( $clean, $mode ) ];
+				$rows[] = [ 'name' => $line['name'] . ' × ' . max( 1, (int) $line['qty'] ), 'pill' => self::pill( $clean, $today ) ];
 			}
 		}
 		return $rows;
-	}
-
-	/** The rows as the place prints them; each starts with "Quarantine". */
-	private static function render_rows( array $rows, $mode ) {
-		$out = '';
-		foreach ( $rows as $row ) {
-			list( $name, $pairs ) = $row;
-			$lead = '' !== $name ? sprintf( __( 'Quarantine (%s):', 'fishotel' ), $name ) : __( 'Quarantine:', 'fishotel' );
-			if ( 'plain' === $mode ) {
-				$out .= "\n" . self::text( $pairs, $lead );
-				continue;
-			}
-			if ( 'email' === $mode || 'pdf' === $mode ) {
-				$style = 'email' === $mode ? 'margin-top:4px;font-size:12px;line-height:1.5;color:#636363;' : 'margin-top:2px;font-size:7pt;color:#555555;';
-				// Each "label date" pair on one line (inline style: e-mail programs drop stylesheets), so a
-				// narrow column never breaks a date at its dashes ("11-17-" / "26").
-				$kept = [];
-				foreach ( $pairs as $pair ) {
-					$kept[] = '<span style="white-space:nowrap">' . esc_html( $pair ) . '</span>';
-				}
-				$out .= '<div class="fh-inv-qt-line" style="' . $style . '">' . esc_html( $lead ) . ' ' . implode( ' · ', $kept ) . '</div>';
-				continue;
-			}
-			$out .= '<div class="fh-inv-qt-line">' . self::html( $pairs, $lead ) . '</div>';
-		}
-		return $out;
 	}
 }
 

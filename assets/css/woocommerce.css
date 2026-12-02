@@ -2641,51 +2641,78 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 }
 
 /* ─────────────────────────────────────────
-   Quarantine dates beside an invoice's fish lines (v1.34.0; v1.35.0 the
-   customer's own fish, inc/invoice-qt-dates.php): the invoice's page, the
-   cart row, the checkout's full-width row, the order confirmation and My
-   Account order view. Printed only while Misc's switch "Show real
-   quarantine dates on fish pages" is on. #a09890 (--fh-text-2) on the dark
-   cards is at least 5:1. Each "label date" pair never breaks inside; pairs
-   wrap between each other, and stack one per line at 480px and narrower
-   (checkout, cart, the invoice's page and the order pages: no " · " left
-   hanging at a line's end or start).
+   Quarantine dates on an invoice's fish lines as small quiet pills
+   (v1.35.0, inc/invoice-qt-dates.php): the invoice's page, the cart, the
+   checkout's full-width row, the order confirmation and My Account order
+   view. Printed only while Misc's switch "Show real quarantine dates on
+   fish pages" is on; never in e-mails or the PDF. One pill per fish line,
+   under the name, so the fish and its price stay the main thing:
+   gold = released, blue = in quarantine, grey = checked in only. Text on
+   its tint is at least 5.3:1 even over #383838, lighter than any card
+   (gold 5.39, blue 5.35, grey 5.41; on #2e2e2e about 6.2; the test
+   tests/invoice-qt-dates-test.php works it out).
+   A pill is never wider than its cell: it may break only between its two
+   halves, a date never at its dashes.
 ───────────────────────────────────────── */
-.fh-inv-qt-line {
+.fh-inv-qt {
   display: block;
+  margin-top: 3px;
+  line-height: 16px;
+}
+.fh-inv-qt-pill {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 7px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-family: var(--fh-font);
+  font-size: 11px;
+  font-weight: 500;
+  font-style: normal;
+  line-height: 16px;
+  letter-spacing: 0.2px;
+  text-transform: none;
+  vertical-align: top;
+  cursor: default;
+}
+.fh-inv-qt-pill__p { white-space: nowrap; }
+.fh-inv-qt-pill--released {
+  color: #deb96a;
+  background: rgba(201, 150, 58, 0.10);
+  border-color: rgba(201, 150, 58, 0.40);
+}
+.fh-inv-qt-pill--qt {
+  color: #8fc3d6;
+  background: rgba(74, 157, 184, 0.10);
+  border-color: rgba(74, 157, 184, 0.40);
+}
+.fh-inv-qt-pill--in {
+  color: #c2bab0;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+/* The invoice's lines one per row (checkout, cart; an invoice kept as one
+   order line): names, then the pills in a column of their own so they line
+   up. Both columns can shrink, so the price column is never pushed. */
+.fh-inv-qt-list {
+  display: grid;
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 5px;
+  align-items: center;
   margin-top: 4px;
   font-size: 12px;
-  line-height: 1.5;
-  color: #a09890;
+  line-height: 1.4;
+  color: var(--fh-text-2);
 }
-.fh-inv-qt__q { font-weight: 600; color: #d8cfc2; }
-.fh-inv-qt__pair { white-space: nowrap; }
-.fh-story__prose li .fh-inv-qt,
-.fh-story__prose p .fh-inv-qt {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  color: #a09890;
-}
-/* Checkout: the dates row spans the whole card under the invoice. */
+.fh-inv-qt-list__name { min-width: 0; overflow-wrap: anywhere; }
+.fh-inv-qt-list__name--full { grid-column: 1 / -1; }
+.fh-inv-qt-list__pill { min-width: 0; line-height: 16px; }
+.fh-cart-item__meta .fh-inv-qt-list { font-size: 13px; }
+/* Checkout: the list spans the whole card under the invoice. */
 .fh-statement-item--qt { border-bottom: 0; }
 .fh-statement-item--qt td { padding-bottom: 6px; }
 .fh-statement-item__qt { border-bottom: 1px solid var(--fh-border); }
 .fh-statement-item__qt td { padding: 0 0 14px; }
-.fh-inv-qt-block__title {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--fh-text-3);
-}
-@media (max-width: 480px) {
-  .fh-statement-item__qt .fh-inv-qt__pair,
-  .fh-cart-item__meta .fh-inv-qt__pair,
-  .fh-story__prose .fh-inv-qt__pair,
-  .woocommerce-table--order-details .fh-inv-qt__pair { display: block; }
-  .fh-statement-item__qt .fh-inv-qt__sep,
-  .fh-cart-item__meta .fh-inv-qt__sep,
-  .fh-story__prose .fh-inv-qt__sep,
-  .woocommerce-table--order-details .fh-inv-qt__sep { display: none; }
-}
+.fh-statement-item__qt .fh-inv-qt-list { margin-top: 0; }

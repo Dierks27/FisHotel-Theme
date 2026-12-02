@@ -371,6 +371,24 @@ class FisHotel_Invoice_Lines {
 	 * @return array<int,array> raw index => line (lines_from_json() shape), fish only.
 	 */
 	public static function raw_fish_rows( $json ) {
+		return array_filter(
+			self::raw_rows( $json ),
+			function ( $line ) {
+				return 'fish' === $line['kind'];
+			}
+		);
+	}
+
+	/**
+	 * Every named row of a `_fh_invoice_lines` JSON (fish, credits, notes),
+	 * each under its RAW index as raw_fish_rows() counts it. The checkout's
+	 * list of an invoice's lines with their quarantine pills reads it
+	 * (inc/invoice-qt-dates.php, v1.35.0).
+	 *
+	 * @param string|array|null $json
+	 * @return array<int,array> raw index => line (lines_from_json() shape).
+	 */
+	public static function raw_rows( $json ) {
 		if ( ! is_array( $json ) ) {
 			if ( ! is_string( $json ) || '' === trim( $json ) ) {
 				return [];
@@ -383,7 +401,7 @@ class FisHotel_Invoice_Lines {
 		$out = [];
 		foreach ( array_values( $json ) as $n => $row ) {
 			$one = self::lines_from_json( [ $row ] );
-			if ( 1 === count( $one ) && 'fish' === $one[0]['kind'] ) {
+			if ( 1 === count( $one ) ) {
 				$out[ $n ] = $one[0];
 			}
 		}

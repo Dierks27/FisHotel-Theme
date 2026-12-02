@@ -142,9 +142,11 @@ if ( function_exists( 'WC_GC' ) ) {
 			);
 
 			// An invoice's quarantine dates (v1.35.0, inc/invoice-qt-dates.php):
-			// a full-width row of their own under the item, not the narrow
-			// body column. '' (switch off, older Misc, no dates): no row and
-			// the item row exactly as before.
+			// the invoice's lines one per row, each fish with its small pill,
+			// in a full-width row of their own under the item (in place of
+			// the "Includes:" line in the narrow body column). '' (switch
+			// off, older Misc, no dates): no row and the item row exactly as
+			// before.
 			$qt_row = class_exists( 'FisHotel_Invoice_QT_Dates' ) ? FisHotel_Invoice_QT_Dates::checkout_row( $cart_item ) : '';
 			?>
 			<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_cart_item_class', 'cart_item fh-statement-item', $cart_item, $cart_item_key ) . ( '' !== $qt_row ? ' fh-statement-item--qt' : '' ) ); ?>">
@@ -167,6 +169,9 @@ if ( function_exists( 'WC_GC' ) ) {
 						$data_display = ! empty( $data['display'] ) ? $data['display'] : ( isset( $data['value'] ) ? $data['value'] : '' );
 						if ( '' === trim( (string) $data_display ) ) {
 							continue;
+						}
+						if ( '' !== $qt_row && FisHotel_Invoice_QT_Dates::includes_key() === (string) $data_key ) {
+							continue; // the list under the item says the same, one line each
 						}
 						$extra_rows[] = [ 'key' => (string) $data_key, 'display' => (string) $data_display ];
 					}

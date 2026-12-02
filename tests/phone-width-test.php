@@ -90,7 +90,9 @@ preg_match_all( '/@media\s*\(\s*max-width:\s*480px\s*\)\s*\{((?:[^{}]*\{[^{}]*\}
 $small = implode( "\n", $small[1] );
 check( 'small phones (480px and narrower): the cart card is not inset twice, so a name gets 176px instead of 96px at 320px', '0' === ( rule( $small, '.fh-cart-wrap' )['padding-left'] ?? '' ) && '0' === ( rule( $small, '.fh-cart-wrap' )['padding-right'] ?? '' ) && '16px' === ( rule( $small, '.fh-cart-card' )['padding-left'] ?? '' ) );
 check( '… a smaller photo and name there', '56px minmax(0, 1fr)' === ( rule( $small, '.fh-cart-item' )['grid-template-columns'] ?? '' ) && '17px' === ( rule( $small, '.fh-cart-item__title' )['font-size'] ?? '' ) );
-check( 'wider screens keep the notes on one line as before', false === strpos( without_phone( $woo ), 'minmax(0, 1fr)' ) );
+// (v1.35.0: the invoice dates' own list, .fh-inv-qt-list, may shrink at every width; the cart's own grids keep theirs.)
+$wide = without_phone( $woo );
+check( 'wider screens keep the notes on one line as before', false === strpos( implode( ';', rule( $wide, '.fh-cart-layout' ) + rule( $wide, '.fh-cart-item' ) + rule( $wide, '.fh-cart-layout > *' ) ), 'minmax(0, 1fr)' ) && 1 === substr_count( $wide, 'minmax(0, 1fr)' ) && false !== strpos( $wide, 'fit-content(60%) minmax(0, 1fr)' ) );
 
 echo "My Account\n";
 $acc   = file_get_contents( $root . '/assets/css/my-account.css' );

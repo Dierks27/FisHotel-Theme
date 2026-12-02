@@ -112,7 +112,8 @@ but parked behind a gate of its own, off, until it can be true for each customer
   the older status tags and "Arriving Soon" now sit on a solid dark background instead of a
   see-through tint, so they read the same over a light photo and a dark one. Each text is at least
   4.5:1 (green 6.2:1, amber 6.6:1, red 6.3:1, grey 6.8:1, Arriving Soon 5.8:1); the red and grey
-  texts are a little lighter than before for that. Same size and place.
+  texts are a little lighter than before for that. Same place; the stock and status tags' text is a
+  bit bigger, 9px instead of 7px (the owner's ask).
 - **No sideways scroll on phones.** At 320–414px the category / shop / tag / search pages scrolled
   sideways because the sort drop-down shared one row with the count and the category buttons; now
   the count and the drop-down share a row and the buttons wrap below. The cart and checkout scrolled

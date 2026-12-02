@@ -765,11 +765,11 @@ h1, h2, h3, h4, h5 {
   bottom: 10px;
   left: 10px;
   font-family: var(--fh-font);
-  font-size: 7px;
+  font-size: 9px; /* v1.34.0: a bit bigger (was 7px), the same as the stock tag */
   font-weight: 800;
-  letter-spacing: 2px;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
-  padding: 4px 9px;
+  padding: 5px 10px;
 }
 
 /* Solid backgrounds (v1.34.0): a tag on a photo reads the same over a
@@ -787,11 +787,11 @@ h1, h2, h3, h4, h5 {
   bottom: 10px;
   left: 10px;
   font-family: var(--fh-font);
-  font-size: 7px;
+  font-size: 9px; /* v1.34.0: a bit bigger (was 7px), owner's ask */
   font-weight: 800;
-  letter-spacing: 2px;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
-  padding: 4px 9px;
+  padding: 5px 10px;
   /* Solid (v1.34.0): the same dark green whatever photo is under it. */
   background: #101c15;
   color: var(--fh-green);

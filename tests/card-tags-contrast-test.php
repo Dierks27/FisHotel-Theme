@@ -114,11 +114,11 @@ foreach ( $tags as $label => $t ) {
 }
 
 echo "same size and place\n";
-check( 'stock tag: 7px, bottom 10px, left 10px, padding 4px 9px', '7px' === ( $base['font-size'] ?? '' ) && '10px' === ( $base['bottom'] ?? '' ) && '10px' === ( $base['left'] ?? '' ) && '4px 9px' === ( $base['padding'] ?? '' ) && 'absolute' === ( $base['position'] ?? '' ) );
+check( 'stock tag: 9px (a bit bigger than the 7px of before), bottom 10px, left 10px, padding 5px 10px', '9px' === ( $base['font-size'] ?? '' ) && '10px' === ( $base['bottom'] ?? '' ) && '10px' === ( $base['left'] ?? '' ) && '5px 10px' === ( $base['padding'] ?? '' ) && 'absolute' === ( $base['position'] ?? '' ) );
 $cs = decls( $woo, '.fh-cs-badge' );
 check( 'Arriving Soon: 11px, top 12px, right 12px, padding 4px 10px', '11px' === ( $cs['font-size'] ?? '' ) && '12px' === ( $cs['top'] ?? '' ) && '12px' === ( $cs['right'] ?? '' ) && '4px 10px' === ( $cs['padding'] ?? '' ) );
 $st = decls( $main, '.fh-fish-card__status' );
-check( 'status tags: 7px, bottom 10px, left 10px', '7px' === ( $st['font-size'] ?? '' ) && '10px' === ( $st['bottom'] ?? '' ) && '10px' === ( $st['left'] ?? '' ) );
+check( 'status tags: 9px like the stock tag, bottom 10px, left 10px', '9px' === ( $st['font-size'] ?? '' ) && '10px' === ( $st['bottom'] ?? '' ) && '10px' === ( $st['left'] ?? '' ) );
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";
 exit( $failures ? 1 : 0 );

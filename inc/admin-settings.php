@@ -1683,6 +1683,8 @@ JS;
 			'fishotel-homepage'     => [ 'title' => 'Homepage',      'desc' => 'Available Now count and homepage testimonials.' ],
 			'fishotel-shop'         => [ 'title' => 'Shop Page',     'desc' => 'Display mode and which categories to hide.' ],
 			'fishotel-product'      => [ 'title' => 'Product Page',  'desc' => 'QT certificate, trust strip, care notes by fish category, care guide defaults, calculator/scheduler tool links.' ],
+			'fishotel-cart'         => [ 'title' => 'Cart Page',     'desc' => 'Cart hero, empty-cart card and the five cart presets (Default, Fish, Meds, Food, Merch).' ],
+			'fishotel-checkout'     => [ 'title' => 'Checkout Page', 'desc' => 'Checkout hero, card headings (DELIVERY DATE & NOTES over the delivery date) and the Place Order button wording.' ],
 			'fishotel-account'      => [ 'title' => 'My Account',    'desc' => 'Page subtitles, greeting, empty states, login/register copy.' ],
 			'fishotel-faq'          => [ 'title' => 'FAQ Page',      'desc' => 'Concierge intro, quarantine stages, FAQ items.' ],
 			'fishotel-about'        => [ 'title' => 'About Page',    'desc' => "Founder's Edition masthead, headline, byline, body." ],
@@ -1695,7 +1697,7 @@ JS;
 		?>
 		<div class="wrap">
 			<h1>FisHotel Theme</h1>
-			<p style="color:#666; max-width:760px;">Theme-side content and configuration, organized by where it appears on the site. Pick a section below to edit.</p>
+			<p style="color:#666; max-width:760px;">The website look: theme-side content and configuration, organized by where it appears on the site. Pick a section below to edit.</p>
 			<div class="fh-dash-grid">
 				<?php foreach ( $cards as $slug => $card ) : ?>
 					<a class="fh-dash-card" href="<?php echo esc_url( admin_url( 'admin.php?page=' . $slug ) ); ?>">

@@ -72,6 +72,30 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### Theme home opens every theme page (v1.36.0 — for the FisHotel Misc "One FisHotel menu")
+File: `inc/admin-settings.php` (`render_dashboard`). Test: `tests/theme-home-cards-test.php`.
+(1.35.0 is a separate release waiting on its own branch; this one only touches the card page.)
+
+- **Why.** The FisHotel Misc plugin's "One FisHotel menu" section (off until the owner switches
+  it on) hides the FisHotel Theme top menu and gives the theme one entry, "FisHotel Theme
+  (website look)", which opens Theme home (`admin.php?page=fishotel-theme`). The theme's other
+  pages are reached from Theme home's cards. Until now the grid had no card for **Cart Page**
+  or **Checkout Page**, so with the menu on those two pages could only be opened by typing
+  their address.
+- **What changed.** Two cards, in the sidebar's order right after Product Page: *Cart Page*
+  ("Cart hero, empty-cart card and the five cart presets") and *Checkout Page* ("Checkout hero,
+  card headings (DELIVERY DATE & NOTES over the delivery date) and the Place Order button
+  wording"). The line under the "FisHotel Theme" heading now starts "The website look:", the
+  words the menu entry uses. Nothing else: no page, slug, capability, menu entry or setting
+  changed, and the theme's own menu is exactly as before while the Misc section is off.
+- **Tested** by rendering the real Theme home through stand-ins: every page in
+  `FisHotel_Admin_Settings::pages()` but Theme home has exactly one card, linking to its own
+  address, in the sidebar's order, titled with the page's own title; the heading and the
+  "website look" words; refused to someone who may not manage options.
+- Still without a card (they have their own entries in the Misc menu, and their own places in
+  this theme's menu): Medication Store (`fishotel-medication-store`) and Scan Combinable
+  (`fishotel-scan-combinable`).
+
 ### Shop polish: suitability lines, unavailable cards, solid tags, phone widths (v1.34.0; invoice dates parked)
 Files: `inc/product-facts.php`, `inc/card-price.php` (new), `inc/invoice-qt-dates.php` (new),
 `inc/qt-record.php`, `template-parts/product/fish-card.php`, `woocommerce/single-product.php`,

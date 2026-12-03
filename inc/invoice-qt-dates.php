@@ -19,10 +19,12 @@
  * Received · Finished QT (the day the group moved from the Spa into the
  * Clean Room) · Ready to ship. A customer reads only Received and Finished
  * QT, and the customer's Finished QT day IS the group's ready-to-ship day
- * (Misc's ready / ready_planned). The real Clean Room day (finished_qt /
- * finished_qt_planned in Misc's answer) is checked for shape and then
- * dropped by clean(): it is never printed, in text, a title, an attribute
- * or JSON.
+ * (Misc's ready / ready_planned). The real Clean Room day, and its planned
+ * day, never come here at all: Misc 0.46.30 (after the owner's "wiggle
+ * room" decision) leaves them out of its answer. An answer from an older
+ * Misc that still carried them (finished_qt / finished_qt_planned) is
+ * accepted for the update and those two keys are thrown away unread by
+ * clean(): never printed, in text, a title, an attribute or JSON.
  *
  * Where the days come from (v1.35.0): the FisHotel Misc plugin's per-line
  * answer, 0.46.28 and later —
@@ -32,8 +34,9 @@
  * (or, before that, the group the invoice was built from in Misc's
  * Invoices section). One question per order or invoice per request. Each
  * line answer is { name, state (ready | in_quarantine | checked_in),
- * checked_in [days], finished_qt, finished_qt_planned, ready, ready_planned,
- * origin [places] } and nothing else (ANSWER_KEYS); the theme re-checks it
+ * checked_in [days], ready, ready_planned, origin [places] } and nothing
+ * else (ANSWER_KEYS; an older Misc's two Clean Room keys, LEGACY_KEYS, are
+ * dropped unread); the theme re-checks it
  * (clean()) and prints it only when the answer's name is the line's own
  * name. 1.34.0 read the fish-page answer and found products
  * by name: that answer only knows fish nobody holds, so after payment a
@@ -102,7 +105,14 @@ require_once __DIR__ . '/us-dates.php';
 final class FisHotel_Invoice_QT_Dates {
 
 	/** The only keys a line answer may hold (Misc Line_Dates::ANSWER_KEYS). */
-	const ANSWER_KEYS = [ 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ];
+	const ANSWER_KEYS = [ 'name', 'state', 'checked_in', 'ready', 'ready_planned', 'origin' ];
+
+	/**
+	 * The Clean Room day an older Misc (0.46.28 to 0.46.30 before the owner's
+	 * "wiggle room" decision) still sent: an answer with BOTH is accepted, and
+	 * both are thrown away unread (clean()). Never printed.
+	 */
+	const LEGACY_KEYS = [ 'finished_qt', 'finished_qt_planned' ];
 
 	/**
 	 * An order in one of these statuses has left (Misc Reserve::LEFT_STATUSES):
@@ -140,11 +150,10 @@ final class FisHotel_Invoice_QT_Dates {
 	 * hole in what the customer reads.
 	 *
 	 * The customer's "finished" day is the READY day (ready, else
-	 * ready_planned). Misc's Clean Room day (finished_qt /
-	 * finished_qt_planned, the staff "Finished QT") is only checked for its
-	 * shape and is not copied out: no customer page can print it. Its order
-	 * against today or the check-in is not judged — it is never shown, so
-	 * it cannot hide a line either.
+	 * ready_planned). Misc no longer sends the Clean Room day; an older
+	 * Misc's two Clean Room keys (LEGACY_KEYS, both or neither) are thrown
+	 * away before anything is checked: never read, never copied out, and
+	 * never a reason to hide a line.
 	 *
 	 * @param mixed  $answer What Misc gave for the line.
 	 * @param string $name   The line's own name.
@@ -160,8 +169,10 @@ final class FisHotel_Invoice_QT_Dates {
 		sort( $keys );
 		$want = self::ANSWER_KEYS;
 		sort( $want );
-		if ( $keys !== $want ) {
-			return null;
+		$old = array_merge( self::ANSWER_KEYS, self::LEGACY_KEYS );
+		sort( $old );
+		if ( $keys !== $want && $keys !== $old ) {
+			return null; // An older Misc's two Clean Room keys (LEGACY_KEYS) are allowed; nothing below reads them.
 		}
 		if ( ! is_string( $answer['name'] ) || '' === self::name_key( $answer['name'] ) || self::name_key( $answer['name'] ) !== self::name_key( $name ) ) {
 			return null;
@@ -183,13 +194,13 @@ final class FisHotel_Invoice_QT_Dates {
 		sort( $days );
 		$first = $days[0];
 		$last  = end( $days );
-		foreach ( [ 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' ] as $key ) {
+		foreach ( [ 'ready', 'ready_planned' ] as $key ) {
 			if ( null !== $answer[ $key ] && ! self::is_day( $answer[ $key ] ) ) {
 				return null;
 			}
 		}
 		// A day and its planned twin are never both there; a day that came is not after today.
-		if ( ( null !== $answer['finished_qt'] && null !== $answer['finished_qt_planned'] ) || ( null !== $answer['ready'] && null !== $answer['ready_planned'] ) ) {
+		if ( null !== $answer['ready'] && null !== $answer['ready_planned'] ) {
 			return null;
 		}
 		foreach ( [ 'ready', 'ready_planned' ] as $key ) {

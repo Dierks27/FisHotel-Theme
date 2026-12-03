@@ -151,8 +151,15 @@ function wc_get_product( $id ) { return $GLOBALS['products'][ (int) $id ] ?? nul
 $GLOBALS['switch'] = false;
 $GLOBALS['order_asked']   = [];
 $GLOBALS['invoice_asked'] = [];
-/** A Misc line answer (the three days and the origin). $ready set = state "ready". */
+/**
+ * A Misc line answer: Received, the Ready to ship day (reached or planned) and the origin. $ready set = state
+ * "ready". $fin / $finp are the group's Clean Room day (reached / planned): Misc no longer sends it (the owner's
+ * "wiggle room"), so a() leaves it out; a_old() is the answer of a Misc from before, which still carried it.
+ */
 function a( $name, $in, $fin = null, $finp = null, $ready = null, $readyp = null, $origin = [], $state = null ) {
+	return [ 'name' => $name, 'state' => $state ?: ( $ready ? 'ready' : 'in_quarantine' ), 'checked_in' => (array) $in, 'ready' => $ready, 'ready_planned' => $readyp, 'origin' => $origin ];
+}
+function a_old( $name, $in, $fin = null, $finp = null, $ready = null, $readyp = null, $origin = [], $state = null ) {
 	return [ 'name' => $name, 'state' => $state ?: ( $ready ? 'ready' : 'in_quarantine' ), 'checked_in' => (array) $in, 'finished_qt' => $fin, 'finished_qt_planned' => $finp, 'ready' => $ready, 'ready_planned' => $readyp, 'origin' => $origin ];
 }
 $GLOBALS['invoice_answers'] = [
@@ -312,7 +319,11 @@ $GLOBALS['gate'] = null;
 check( 'the filter defaults to on', false !== strpos( (string) file_get_contents( $file ), "apply_filters( 'fishotel_invoice_qt_dates', true )" ) );
 
 echo "3. clean(): the answer's shape, checked\n";
-check( 'the keys the theme accepts: the three days and the origin', [ 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ] === $D::ANSWER_KEYS, j( $D::ANSWER_KEYS ) );
+check( 'the keys the theme accepts: Received, the Ready to ship day and the origin — no Clean Room day', [ 'name', 'state', 'checked_in', 'ready', 'ready_planned', 'origin' ] === $D::ANSWER_KEYS, j( $D::ANSWER_KEYS ) );
+$old = $D::clean( a_old( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented Isle' ] ), 'Blue Example Tang', $today );
+check( 'an answer from a Misc of before (it still carried the Clean Room day): kept the same, the Clean Room day thrown away unread', [ 'checked_in' => [ '2026-10-30' ], 'finished' => '2026-11-27', 'finished_planned' => false, 'origin' => [ 'Invented Isle' ] ] === $old && false === strpos( j( $old ), '11-14' ), j( $old ) );
+check( '… whatever it held there (not a day, both set): still only the ready day', is_array( $D::clean( array_merge( a_old( 'X', '2026-10-30', null, null, '2026-11-27' ), [ 'finished_qt' => 'soon', 'finished_qt_planned' => [ 1 ] ] ), 'X', $today ) ) );
+check( 'only one of the two old keys (no Misc ever sent that): nothing', null === $D::clean( array_merge( a( 'X', '2026-10-30', null, null, '2026-11-27' ), [ 'finished_qt' => null ] ), 'X', $today ) );
 $c = $D::clean( a( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented Isle' ] ), 'Blue Example Tang', $today );
 check( 'clean(): a ready answer kept; "finished" is the READY day (11-27), the Clean Room day (11-14) is not kept at all', [ 'checked_in' => [ '2026-10-30' ], 'finished' => '2026-11-27', 'finished_planned' => false, 'origin' => [ 'Invented Isle' ] ] === $c, j( $c ) );
 $q = $D::clean( a( 'Example Firefish', '2026-11-07', null, '2026-11-30', null, '2026-12-05' ), 'Example Firefish', $today );
@@ -321,7 +332,7 @@ $late = $D::clean( a( 'Example Goby', '2026-10-20', null, '2026-11-04', null, '2
 check( 'clean(): a planned day already past is still shown (planned, never dropped: no hole)', is_array( $late ) && '2026-11-17' === $late['finished'] && true === $late['finished_planned'] && false === strpos( j( $late ), '2026-11-04' ), j( $late ) );
 $noplan = $D::clean( a( 'Example Damsel', '2026-11-07', null, null, null, '2026-12-05' ), 'Example Damsel', $today );
 check( 'clean(): no Clean Room day from Misc (no plan applies): makes no difference, Finished QT is the ready day', is_array( $noplan ) && '2026-12-05' === $noplan['finished'] && true === $noplan['finished_planned'], j( $noplan ) );
-$noready = $D::clean( a( 'Example Damsel', '2026-11-07', null, '2026-11-30', null, null ), 'Example Damsel', $today );
+$noready = $D::clean( a_old( 'Example Damsel', '2026-11-07', null, '2026-11-30', null, null ), 'Example Damsel', $today );
 check( 'clean(): no ready day from Misc (set or planned): no Finished QT day, even with a Clean Room day', is_array( $noready ) && null === $noready['finished'] && false === strpos( j( $noready ), '2026-11-30' ), j( $noready ) );
 $shipped = $D::clean( a( 'Example Wrasse', [ '2026-11-10', '2026-10-28' ], '2026-11-20', null, null, '2026-12-09', [], 'checked_in' ), 'Example Wrasse', $today );
 check( 'clean(): a shipped line (state checked_in) keeps its days; the check-in days sorted', is_array( $shipped ) && [ '2026-10-28', '2026-11-10' ] === $shipped['checked_in'], j( $shipped ) );
@@ -333,7 +344,7 @@ check( 'a bad date: nothing', null === $D::clean( a( 'X', 'soon', '2026-11-14', 
 check( 'a "ready" day in the future: nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-12-20' ), 'X', $today ) );
 $odd = $D::clean( a( 'X', '2026-10-30', '2026-12-01', null, null, '2026-12-20' ), 'X', $today );
 check( 'a Clean Room day in the future: it is never shown, so it does not hide the line; Finished QT is the ready day', is_array( $odd ) && '2026-12-20' === $odd['finished'] && false === strpos( j( $odd ), '2026-12-01' ), j( $odd ) );
-check( 'a day both reached and planned: nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', '2026-11-15', '2026-11-27' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', '2026-11-28' ), 'X', $today ) );
+check( 'a Ready to ship day both reached and planned: nothing', null === $D::clean( a( 'X', '2026-10-30', null, null, '2026-11-27', '2026-11-28' ), 'X', $today ) && null === $D::clean( a_old( 'X', '2026-10-30', null, null, '2026-11-27', '2026-11-28' ), 'X', $today ) );
 check( 'ready before it was received: nothing', null === $D::clean( a( 'X', '2026-11-20', '2026-11-21', null, '2026-11-10' ), 'X', $today ) );
 check( 'a check-in day in the future: nothing', null === $D::clean( a( 'X', '2026-12-01', null, null, null, '2026-12-29' ), 'X', $today ) );
 check( 'no check-in day: nothing', null === $D::clean( a( 'X', [], null, null, null, '2026-12-29' ), 'X', $today ) );
@@ -349,7 +360,7 @@ $t2p = $D::clean( a( 'X', '2026-11-15', null, '2026-10-15', null, '2026-12-13' )
 check( 'a Clean Room day (reached or planned) before the fish were received: not shown, the line keeps its ready day', is_array( $t2 ) && is_array( $t2p ) && '2026-12-13' === $t2['finished'] && '2026-12-13' === $t2p['finished'] && ! preg_match( '/2026-11-10|2026-10-15/', j( [ $t2, $t2p ] ) ), j( [ $t2, $t2p ] ) );
 check( 'a ready day (reached) before the last check-in: nothing', null === $D::clean( a( 'X', [ '2026-10-20', '2026-11-20' ], null, null, '2026-11-10', null, [], 'ready' ), 'X', $today ) );
 check( 'a planned Ready to ship day before the fish were received (a sale day typed too early): nothing', null === $D::clean( a( 'X', '2026-11-22', null, '2026-12-07', null, '2026-11-01' ), 'X', $today ) );
-check( 'a planned day that is no date: nothing (T9)', null === $D::clean( a( 'X', '2026-11-07', null, 'soon', null, '2026-12-05' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-11-07', null, '2026-11-30', null, '2026-13-01' ), 'X', $today ) );
+check( 'a planned Ready to ship day that is no date: nothing (T9)', null === $D::clean( a( 'X', '2026-11-07', null, null, null, '2026-13-01' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-11-07', null, null, null, 'soon' ), 'X', $today ) );
 check( 'a place that is a number or true: nothing (T8)', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 42 ] ), 'X', $today ) && null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ true ] ), 'X', $today ) );
 $lp = $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented and Extremely Long Lagoon Reef of the Southern Sea' ] ), 'X', $today );
 $lp = is_array( $lp ) ? (string) $lp['origin'][0] : '';
@@ -746,12 +757,13 @@ function cr_patterns( array $days ) {
 	}
 	return array_values( array_unique( $out ) );
 }
+/** The answers as a Misc of before sent them: with a Clean Room day (reached once ready, else planned), marked. */
 function cr_mark( $answers ) {
 	$out = [];
 	foreach ( (array) $answers as $k => $a ) {
-		if ( is_array( $a ) && array_key_exists( 'finished_qt', $a ) ) {
-			$a['finished_qt']         = null !== $a['finished_qt'] ? '2026-11-13' : null;
-			$a['finished_qt_planned'] = null !== $a['finished_qt_planned'] ? '2026-11-19' : null;
+		if ( is_array( $a ) && array_key_exists( 'ready', $a ) ) {
+			$a['finished_qt']         = null !== $a['ready'] ? '2026-11-13' : null;
+			$a['finished_qt_planned'] = null === $a['ready'] ? '2026-11-19' : null;
 		}
 		$out[ $k ] = $a;
 	}

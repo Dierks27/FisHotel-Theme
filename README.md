@@ -95,8 +95,10 @@ fish's** days, in this order, always the same names and **always the same look**
 **Two words for customers, three days for staff.** Staff screens (Misc, Systems) keep three days:
 Received · Finished QT (the day the group moved from the Spa into the Clean Room) · Ready to ship. A
 customer reads only two, and **the customer's "Finished QT" is the group's ready-to-ship day**. The
-real Clean Room day never reaches a customer page: not in text, a title, a screen-reader text, an
-attribute, JSON or the fish page (test section 15 marks it and scans every place).
+real Clean Room day, and its planned day, never reach a customer page: not in text, a title, a
+screen-reader text, an attribute, JSON or the fish page. Misc (0.46.30, after the owner's "wiggle room"
+decision) no longer even hands them to the theme; test section 15 still marks them in an older Misc's
+answer and scans every place.
 
 | Capsule | The day | A day still to come |
 |---|---|---|
@@ -108,9 +110,9 @@ A shipped line shows the ready day it shipped with (Misc keeps the days as they 
 fish went). Once the order has left (shipped or completed), a line shows only a ready day its fish reached;
 a planned one is left out, Received and From stay (`left_line()`; the review found "Finished QT 12-18"
 under a fish shipped from the Spa on 12-03). No Finished QT day is ever before the first Received day: the theme drops an answer that
-has one. Misc's Clean Room day (`finished_qt`, `finished_qt_planned`) is checked for its shape and
-then dropped by `clean()`; it is never judged against today or the check-in, so an odd one cannot
-hide a line either.
+has one. Misc no longer sends the Clean Room day. An answer from an older Misc that still carries it
+(`finished_qt` and `finished_qt_planned`, both) is accepted during the update, and `clean()` throws
+those two keys away unread, so an odd one can never hide a line either.
 
 - **No "In QT" capsule, no lighter, dashed or greyed style, no tick that only some get.** The owner,
   on a plan that did that: "No - just put all of the ones that we discussed on there. Don't even
@@ -184,8 +186,8 @@ in Misc's Invoices section: `fishotel_cleanroom_order_dates( order id )` (keys `
 `"<item id>:<n>"` for a fish row of an invoice kept as one line) and
 `fishotel_cleanroom_invoice_dates( invoice product id )` (keys `"<n>"`, the row's raw index in the
 invoice's `_fh_invoice_lines`, as `FisHotel_Invoice_Lines::raw_fish_rows()` gives it). The theme asks
-once per order or invoice per page, checks each answer (exactly `name, state, checked_in,
-finished_qt, finished_qt_planned, ready, ready_planned, origin`; real dates; no check-in and no day
+once per order or invoice per page, checks each answer (exactly `name, state, checked_in, ready,
+ready_planned, origin` — an older Misc's two Clean Room keys, both or neither, are dropped unread; real dates; no check-in and no day
 that came after today; a day never both came and planned; the answer's name equal to the line's
 name; a ready day that came never before the last check-in, a planned one never before the first; the origin a
 list of plain words, cut as Misc cuts it — at a word with "…", at most 40 characters — so a place Misc

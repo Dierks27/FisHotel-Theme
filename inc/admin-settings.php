@@ -766,7 +766,7 @@ JS;
 				'page'   => 'fishotel-product',
 				'title'  => 'QT Certificate',
 				'fields' => [
-					'fh_qt_line_1' => [ 'label' => 'Protocol line 1', 'type' => 'text', 'placeholder' => '14 days observation', 'description' => 'These two lines show on a fish page when Systems has no quarantine dates for that fish.' ],
+					'fh_qt_line_1' => [ 'label' => 'Protocol line 1', 'type' => 'text', 'placeholder' => '14 days observation', 'description' => 'These two lines show on a fish page when Systems has no quarantine dates for that fish. When it has them, customers see Received and Finished QT instead; Finished QT is the day the fish is ready to ship, not the day it moved into the Clean Room.' ],
 					'fh_qt_line_2' => [ 'label' => 'Protocol line 2', 'type' => 'text', 'placeholder' => '+ 14 days treatment' ],
 				],
 			],

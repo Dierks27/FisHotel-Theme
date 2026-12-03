@@ -10,15 +10,16 @@
  *
  * What a fish page prints from it:
  *   - a fish that can be bought and whose fish are released: the green box
- *     "Quarantine Complete / Received 10-30-26 / Ready to ship 11-27-26"
- *     (the owner's words since theme 1.35.0, the same as the invoice lines;
- *     "Ready to ship" is the stored sale date, never the cleared date: that
- *     is the day observation began);
+ *     "Quarantine Complete / Received 10-30-26 / Finished QT 11-27-26"
+ *     (the owner's two customer words since theme 1.35.0, the same as the
+ *     invoice lines; the customer's "Finished QT" is the stored sale date —
+ *     the day the fish is ready to ship — never the Clean Room day: that is
+ *     the day observation began, a staff day no customer reads);
  *   - a fish that can be bought but is NOT released (still in a QT tank, or
  *     its sale date is ahead): no box, and no "Finished QT" pill in the cart;
  *   - a Coming Soon fish in its observation week: the arrival panel says
- *     "In Observation", the Received day and the Ready to ship moment
- *     (inc/coming-soon.php);
+ *     "In Observation", the Received day and "Finished QT" over the moment
+ *     the fish is ready (inc/coming-soon.php);
  *   - anything the records cannot vouch for, Misc missing, older or switched
  *     off: exactly what 1.31.0 prints (fishotel_render_purchase_badge(), the
  *     1.31.0 panel, the pill).
@@ -274,8 +275,9 @@ final class FisHotel_QT_Record {
 	}
 
 	/**
-	 * The two lines of a released answer (spec 2.1). Never more than one
-	 * date on a line.
+	 * The two lines of a released answer (spec 2.1), in the two customer
+	 * words: Received, and Finished QT = the sale day (the ready day). Never
+	 * more than one date on a line.
 	 *
 	 * @param array $answer A cleaned "released" answer.
 	 * @return array [ [ label, Y-m-d|null ], [ label, Y-m-d ] ]
@@ -284,8 +286,8 @@ final class FisHotel_QT_Record {
 		return [
 			self::checkin_line( $answer ),
 			$answer['release_from'] === $answer['release_to']
-				? [ 'Ready to ship', $answer['release_to'] ]
-				: [ 'All ready to ship by', $answer['release_to'] ],
+				? [ 'Finished QT', $answer['release_to'] ]
+				: [ 'All finished QT by', $answer['release_to'] ],
 		];
 	}
 
@@ -302,7 +304,7 @@ final class FisHotel_QT_Record {
 				$last = $answer['release_to'];
 			}
 		}
-		return [ [ 'Every size ready to ship by', $last ], [ 'Pick a size to see its dates', null ] ];
+		return [ [ 'Every size finished QT by', $last ], [ 'Pick a size to see its dates', null ] ];
 	}
 
 	/**

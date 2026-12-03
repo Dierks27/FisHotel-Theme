@@ -5,11 +5,24 @@
  *
  * A customer who pre-bought a fish looks at the invoice, not the shop. Each
  * fish line of an invoice shows THAT customer's fish's own days, in the
- * owner's words: Received · Finished QT · Ready to ship — and where the fish
- * came from. ("Customer should see the Received Date - Finished QT Date -
- * And the Release Date - Just that simple... Also the location of origin";
+ * owner's words: Received · Finished QT — and where the fish came from.
+ * ("Customer should see the Received Date - Finished QT Date - And the
+ * Release Date - Just that simple... Also the location of origin";
  * "Released" alone could mean too many things, so no customer reads the
- * word "release" anywhere.)
+ * word "release" anywhere. Then, on a row of three days: "we change that
+ * 'Ready to Ship' to simply 'Finished QT'. Then we will only have two dates
+ * - will be a bit less crowded... and it will give me a bit of wiggle room
+ * on the backend", and on the mock-up: "Yes switch to that - keep the
+ * origin".)
+ *
+ * TWO WORDS FOR CUSTOMERS, THREE DAYS FOR STAFF. Staff (Misc, Systems) keep
+ * Received · Finished QT (the day the group moved from the Spa into the
+ * Clean Room) · Ready to ship. A customer reads only Received and Finished
+ * QT, and the customer's Finished QT day IS the group's ready-to-ship day
+ * (Misc's ready / ready_planned). The real Clean Room day (finished_qt /
+ * finished_qt_planned in Misc's answer) is checked for shape and then
+ * dropped by clean(): it is never printed, in text, a title, an attribute
+ * or JSON.
  *
  * Where the days come from (v1.35.0): the FisHotel Misc plugin's per-line
  * answer, 0.46.28 and later —
@@ -39,15 +52,16 @@
  * all of the ones that we discussed on there. Don't even change it"): ONE
  * row of small calm capsules under each fish line, always the same ones in
  * the same order and the same look (pills()):
- *     Received 11-10 · Finished QT 11-24 · Ready to ship 12-08 · From Invented Isle
+ *     Received 11-10 · Finished QT 12-08 · From Invented Isle
  * A day still to come is the planned day Misc gives; it looks exactly like a
  * day that came — only its title and screen-reader text add "(planned)".
  * A line over two or more groups: "Received 10-25 & 11-03" (each day), the
- * latest Finished QT and Ready to ship, the places "A & B" / "A, B +1".
- * The origin capsule only when Misc names a place; the Finished QT capsule
- * only when a plan gives a day. Days are MM-DD, with "-YY" only when the
- * year is not this one; the title has the full MM-DD-YY ("Finished QT
- * 11-24-26 (planned)").
+ * latest ready day as Finished QT (Misc's combine()), the places "A & B" /
+ * "A, B +1". A line that already shipped: the ready day it shipped with
+ * (Misc keeps it). The origin capsule only when Misc names a place; the
+ * Finished QT capsule only when Misc gives a ready day (set or planned).
+ * Days are MM-DD, with "-YY" only when the year is not this one; the title
+ * has the full MM-DD-YY ("Finished QT 12-08-26 (planned)").
  *
  * Places (web pages only, read fresh):
  *   - the invoice's own page: a pill under each fish line of its description
@@ -68,8 +82,9 @@
  * order screen, ShipTracker e-mails, a combined-box fulfillment copy,
  * ordinary shop orders.
  *
- * Only dates, the three names and the place are ever printed: no group,
- * tank, batch, supplier, count or cost (the answer holds none).
+ * Only dates, the two names ("Received", "Finished QT"), "From" and the
+ * place are ever printed: no group, tank, batch, supplier, count or cost
+ * (the answer holds none), and never the Clean Room day.
  *
  * The rules (clean(), short_day(), pill_words(), pills(), name_key(),
  * annotate_list()) are pure; tests/invoice-qt-dates-test.php covers them
@@ -105,22 +120,29 @@ final class FisHotel_Invoice_QT_Dates {
 	/* ───────────── pure ───────────── */
 
 	/**
-	 * One line answer, checked. Null for nothing: not the contract's shape
-	 * (a missing or unknown key, an unknown state, a bad day), a name that
-	 * is not the line's, a check-in day after today, a day that came
-	 * (Finished QT, Ready to ship) after today, any Finished QT or Ready to
-	 * ship day (came or planned) before the first check-in (no fish finish
-	 * quarantine before they arrive), a day both came and planned, "ready"
-	 * without its day (or a ready day with another state), an origin that
-	 * is not a list of words. A planned day is kept even when it is already
-	 * past: Misc names it from the records, and the owner wants no hole in
-	 * what the customer reads.
+	 * One line answer, checked, cut to what a customer may read. Null for
+	 * nothing: not the contract's shape (a missing or unknown key, an
+	 * unknown state, a day that is no date, a day both came and planned), a
+	 * name that is not the line's, a check-in day after today, a ready day
+	 * that came after today or before the last check-in, a planned ready
+	 * day before the first check-in (no fish is ready before it arrives),
+	 * "ready" without its day (or a ready day with another state), an origin
+	 * that is not a list of words. A planned day is kept even when it is
+	 * already past: Misc names it from the records, and the owner wants no
+	 * hole in what the customer reads.
+	 *
+	 * The customer's "finished" day is the READY day (ready, else
+	 * ready_planned). Misc's Clean Room day (finished_qt /
+	 * finished_qt_planned, the staff "Finished QT") is only checked for its
+	 * shape and is not copied out: no customer page can print it. Its order
+	 * against today or the check-in is not judged — it is never shown, so
+	 * it cannot hide a line either.
 	 *
 	 * @param mixed  $answer What Misc gave for the line.
 	 * @param string $name   The line's own name.
 	 * @param string $today  The site's day, Y-m-d.
-	 * @return array|null { checked_in: string[], finished: ?string, finished_planned: bool,
-	 *                      ready: ?string, ready_planned: bool, origin: string[] }
+	 * @return array|null { checked_in: string[], finished: ?string (the ready day),
+	 *                      finished_planned: bool, origin: string[] }
 	 */
 	public static function clean( $answer, $name, $today ) {
 		if ( ! is_array( $answer ) ) {
@@ -162,12 +184,9 @@ final class FisHotel_Invoice_QT_Dates {
 		if ( ( null !== $answer['finished_qt'] && null !== $answer['finished_qt_planned'] ) || ( null !== $answer['ready'] && null !== $answer['ready_planned'] ) ) {
 			return null;
 		}
-		if ( null !== $answer['finished_qt'] && $answer['finished_qt'] > $today ) {
-			return null;
-		}
-		foreach ( [ 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' ] as $key ) {
+		foreach ( [ 'ready', 'ready_planned' ] as $key ) {
 			if ( null !== $answer[ $key ] && $answer[ $key ] < $first ) {
-				return null; // never a day before the fish arrived
+				return null; // never ready before the fish arrived
 			}
 		}
 		if ( ( 'ready' === $state ) !== ( null !== $answer['ready'] ) ) {
@@ -190,14 +209,12 @@ final class FisHotel_Invoice_QT_Dates {
 				$places[ $key ] = $place;
 			}
 		}
-		$finished = null !== $answer['finished_qt'] ? $answer['finished_qt'] : $answer['finished_qt_planned'];
-		$ready    = null !== $answer['ready'] ? $answer['ready'] : $answer['ready_planned'];
+		// The customer's Finished QT is the ready day; the Clean Room day stays behind.
+		$finished = null !== $answer['ready'] ? $answer['ready'] : $answer['ready_planned'];
 		return [
 			'checked_in'       => array_values( $days ),
 			'finished'         => $finished,
-			'finished_planned' => null === $answer['finished_qt'] && null !== $finished,
-			'ready'            => $ready,
-			'ready_planned'    => null === $answer['ready'] && null !== $ready,
+			'finished_planned' => null === $answer['ready'] && null !== $finished,
 			'origin'           => array_values( $places ),
 		];
 	}
@@ -241,10 +258,10 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * The words of one line's pills, in order: Received, Finished QT (when a
-	 * day is known), Ready to ship (when a day is known), From (when Misc
-	 * names a place). A day still to come reads exactly like one that came;
-	 * only its title says "(planned)".
+	 * The words of one line's pills, in order: Received, Finished QT (the
+	 * ready day, when one is known), From (when Misc names a place). A day
+	 * still to come reads exactly like one that came; only its title says
+	 * "(planned)".
 	 *
 	 * @param array  $clean From clean().
 	 * @param string $today The site's day, Y-m-d.
@@ -262,14 +279,11 @@ final class FisHotel_Invoice_QT_Dates {
 		if ( $days ) {
 			$out[] = [ 'k' => 'Received', 'd' => self::listed( $short, ' & ' ), 'long' => 'Received ' . self::listed( $full, ' and ' ) ];
 		}
-		foreach ( [ 'finished' => 'Finished QT', 'ready' => 'Ready to ship' ] as $key => $label ) {
-			if ( empty( $clean[ $key ] ) ) {
-				continue;
-			}
+		if ( ! empty( $clean['finished'] ) ) {
 			$out[] = [
-				'k'    => $label,
-				'd'    => self::short_day( $clean[ $key ], $today ),
-				'long' => $label . ' ' . FisHotel_Theme_US_Dates::show( $clean[ $key ] ) . ( ! empty( $clean[ $key . '_planned' ] ) ? ' (planned)' : '' ),
+				'k'    => 'Finished QT',
+				'd'    => self::short_day( $clean['finished'], $today ),
+				'long' => 'Finished QT ' . FisHotel_Theme_US_Dates::show( $clean['finished'] ) . ( ! empty( $clean['finished_planned'] ) ? ' (planned)' : '' ),
 			];
 		}
 		$places = array_values( (array) ( $clean['origin'] ?? [] ) );

@@ -733,8 +733,8 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   visibility: hidden;
 }
 
-/* The Coming Soon panel of a fish in observation: "Checked in …" above
-   the date, a small "Release date" label over the panel's own date line. */
+/* The Coming Soon panel of a fish in observation: "Received …" above
+   the date, a small "Finished QT" label over the panel's own date line. */
 .fh-arrival-panel__k {
   font-family: 'Montserrat', sans-serif;
   font-size: 12px;
@@ -2647,7 +2647,7 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    view. Printed only while Misc's switch "Show real quarantine dates on
    fish pages" is on; never in e-mails or the PDF. Under each fish line ONE
    row of small calm capsules, in the owner's words: Received · Finished QT
-   · Ready to ship · From <place>. ALWAYS THE SAME LOOK: a day still to come
+   (the ready-to-ship day) · From <place>. ALWAYS THE SAME LOOK: a day still to come
    (planned) looks exactly like a day that came — no tone, no lighter or
    dashed style (the owner: "Don't even change it"); only the title says
    "(planned)". The label is muted, the day brighter; both are at least

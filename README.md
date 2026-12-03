@@ -116,9 +116,11 @@ order, always the same names and **always the same look**:
 - **Colours**: one look for every capsule — the label `#c2bab0`, the day `#ece4d6` on a 5% white tint
   with a soft gold edge; each at least 5.2:1 even over `#383838` (the test works it out). 11px,
   weight 500, 16px line.
-- **Wrapping:** a capsule has two parts, the label and the day, and a part never breaks, so a date
-  never splits at its dashes. The row wraps between capsules; in a cell too narrow for one capsule
-  (the product column of My Account on a phone) it wraps between its two parts. In the order tables
+- **Wrapping:** a capsule has two parts, the label and the day; the label and each date never break,
+  so a date never splits at its dashes. The row wraps between capsules; in a cell too narrow for one
+  capsule (the product column of My Account on a phone) it wraps between its two parts, and the
+  words of a long place wrap inside their capsule (found on the walk at 390px: "Invented Isle &
+  Lagoon Reef" ran out of its capsule). In the order tables
   the capsules never make the product column wider (`contain: inline-size`), so the price column
   stays where it is with no dates. In the checkout and cart lists each name has its row of capsules
   under it. Nothing scrolls sideways.

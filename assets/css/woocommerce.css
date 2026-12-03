@@ -2653,8 +2653,9 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    "(planned)". The label is muted, the day brighter; both are at least
    4.5:1 on their tint even over #383838, lighter than any card (the test
    tests/invoice-qt-dates-test.php works it out).
-   A pill has two parts, the label and the day ("Finished QT" "11-24"); a
-   part never breaks, so a date never splits at its dashes. The row wraps
+   A pill has two parts, the label and the day ("Finished QT" "11-24"); the
+   label and each date never break, so a date never splits at its dashes,
+   while the words of a long place may wrap inside its capsule. The row wraps
    between pills; a pill is never wider than its cell: in a cell too narrow
    for it (My Account on a phone) it wraps between its two parts into a
    small rounded box, and in the order tables the pills never make the
@@ -2696,7 +2697,8 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   cursor: default;
 }
 .fh-inv-qt-pill__k { white-space: nowrap; color: #c2bab0; }
-.fh-inv-qt-pill__d { white-space: nowrap; }
+.fh-inv-qt-pill__d { white-space: normal; overflow-wrap: break-word; }
+.fh-inv-qt-pill__w { white-space: nowrap; }
 .fh-story__prose .fh-inv-qt + br { display: none; }
 .woocommerce-table--order-details .fh-inv-qt,
 .woocommerce-table--order-details .fh-inv-qt-list { contain: inline-size; }

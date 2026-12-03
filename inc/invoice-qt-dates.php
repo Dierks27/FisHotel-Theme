@@ -264,6 +264,16 @@ final class FisHotel_Invoice_QT_Dates {
 		return $out;
 	}
 
+	/**
+	 * Escaped words with each date ("11-30", "01-05-27") in a piece of its
+	 * own that never breaks (a browser may break after a dash); the words
+	 * between ("&", a place's words) may wrap in a narrow cell.
+	 */
+	private static function unbroken_dates( $escaped ) {
+		$out = preg_replace( '/\b\d{2}-\d{2}(?:-\d{2})?\b/', '<span class="fh-inv-qt-pill__w">$0</span>', (string) $escaped );
+		return null === $out ? (string) $escaped : $out;
+	}
+
 	/** "a", "a & b", "a, b & c" (with $and as the last joint). */
 	private static function listed( array $items, $and ) {
 		$items = array_values( $items );
@@ -276,9 +286,10 @@ final class FisHotel_Invoice_QT_Dates {
 
 	/**
 	 * One line's row of pills as HTML. Every pill is the same: the label and
-	 * the day, each never broken inside (in a cell too narrow for the pill
-	 * it wraps between the two, woocommerce.css), hidden from screen readers,
-	 * which read the full words of its title instead.
+	 * the day (in a cell too narrow for the pill it wraps between the two,
+	 * and between the words of a long place, never inside a date —
+	 * woocommerce.css), hidden from screen readers, which read the full
+	 * words of its title instead.
 	 *
 	 * @param array  $clean From clean().
 	 * @param string $today The site's day, Y-m-d.
@@ -288,7 +299,7 @@ final class FisHotel_Invoice_QT_Dates {
 		$out = '';
 		foreach ( self::pill_words( $clean, $today ) as $w ) {
 			$out .= '<span class="fh-inv-qt-pill" title="' . esc_attr( $w['long'] ) . '">'
-				. '<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__k">' . esc_html( $w['k'] ) . '</span> <span class="fh-inv-qt-pill__d">' . esc_html( $w['d'] ) . '</span></span>'
+				. '<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__k">' . esc_html( $w['k'] ) . '</span> <span class="fh-inv-qt-pill__d">' . self::unbroken_dates( esc_html( $w['d'] ) ) . '</span></span>'
 				. '<span class="fh-sr-only">' . esc_html( $w['long'] . '.' ) . '</span></span>';
 		}
 		return '<span class="fh-inv-qt-pills">' . $out . '</span>';

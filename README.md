@@ -72,7 +72,7 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
-### Your own fish's quarantine days on your invoice: Received · Finished QT · Ready to ship (v1.35.0 — needs FisHotel Misc 0.46.28, follows its switch)
+### Your own fish's quarantine days on your invoice: Received · Finished QT · Ready to ship (v1.35.0 — needs FisHotel Misc 0.46.30, built against 0.46.28; follows its switch)
 Files: `inc/invoice-qt-dates.php` (rewritten), `inc/invoice-lines.php` (`raw_fish_rows()`, `raw_rows()`),
 `woocommerce/checkout/review-order.php` (the list row; the cart pill's word), `woocommerce/cart/cart.php`
 (the cart pill's word), `woocommerce/single-product.php` (the pills' span attributes),
@@ -97,7 +97,7 @@ order, always the same names and **always the same look**:
 
 A shipped line shows the days as they stood on the day its fish went (Misc). No Finished QT or Ready
 to ship day is ever before the first Received day: the theme drops an answer that has one.
-| From | where the fish came from: the fish order's Origin (Misc; only when it has one and the Clean Room setting "Show where fish came from (origin) to customers" is on) | — |
+| From | where the fish came from: the fish order's Origin (Misc; only when it has one and the Clean Room setting "Show where fish came from (origin) to customers" is on; it lives under Systems → Settings in Misc) | — |
 
 - **No "In QT" capsule, no lighter, dashed or greyed style, no tick that only some get.** The owner,
   on a plan that did that: "No - just put all of the ones that we discussed on there. Don't even
@@ -177,11 +177,28 @@ fish, an edited date or a group cleared shows at once. Only dates, the three nam
 are shown: never a group, tank, batch, supplier, order ref, count or cost, and never anyone else's
 fish.
 
-**The switch.** Misc's "Show real quarantine dates on fish pages" (Clean Room settings). Off (as on
+**The switch.** Misc's "Show real quarantine dates on fish pages" (Systems → Settings; the page was called Clean Room before Misc 0.46.30). Off (as on
 the live site): Misc answers null and runs no query, and nothing new appears anywhere, with no page
 header changed. Misc 0.46.27 or older (the two functions missing): nothing, nothing looked up. The
 filter `fishotel_invoice_qt_dates` defaults to on and stays as an emergency off switch
 (`add_filter( 'fishotel_invoice_qt_dates', '__return_false' );`).
+
+**The theme's older copy says the same three words** (test: `tests/qt-words-copy-test.php`). Text
+written in the theme's files that still said "checked in", "cleared" or "release" about a fish now
+reads: the footer line `Every fish received, observed, treated, and finished QT before it ever
+reaches your tank.` (medication pages: `Every fish received, observed, and ready to ship before it
+ever reaches your tank.`, still with no treatment word); the Hotel Journal entry type `Finished QT`
+(was `Cleared`; its stored type `cleared` and green style are unchanged); the cart's heading `Your
+Reservations` (was `Checked In`); the home page's first stage `Received` (was `Check-In`) and its
+"ready to ship only once it has finished QT"; the QT Scheduler's last marker `End QT — quarantine
+finished.`; and these defaults, which show only where the owner never saved their own text: the first
+quarantine stage `Received` ("… before any fish goes in."), the empty cart's `No fish in your cart
+yet.`, the trust strip's `from the day they arrive to the day they ship`, the My Account dashboard's
+`Everything for your stay, in one place.`. In wp-admin: the protocol lines' description `These two
+lines show on a fish page when Systems has no quarantine dates for that fish.` and the Coming Soon
+images' `until its Coming Soon countdown ends`. Text the owner saved in Theme Settings or wrote in a
+page is not changed. The fulfillment screens' "release its source orders" (staff only, about orders,
+not fish) is left as it is.
 
 ### Shop polish: suitability lines, unavailable cards, solid tags, phone widths (v1.34.0; invoice dates parked)
 Files: `inc/product-facts.php`, `inc/card-price.php` (new), `inc/invoice-qt-dates.php` (new),

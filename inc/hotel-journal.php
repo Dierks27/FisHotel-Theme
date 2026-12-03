@@ -56,7 +56,7 @@ class FisHotel_Journal {
             'arrival'     => [ 'label' => 'Arrival',           'modifier' => 'arrival' ],
             'observation' => [ 'label' => 'Observation',       'modifier' => '' ],
             'treatment'   => [ 'label' => 'Treatment',         'modifier' => 'treatment' ],
-            'cleared'     => [ 'label' => 'Cleared',           'modifier' => 'cleared' ],
+            'cleared'     => [ 'label' => 'Finished QT',       'modifier' => 'cleared' ],
             'eating'      => [ 'label' => 'Eating Well',       'modifier' => 'cleared' ],
             'note'        => [ 'label' => 'Note',              'modifier' => '' ],
         ];

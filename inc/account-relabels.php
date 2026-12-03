@@ -156,7 +156,7 @@ function fishotel_account_subtitle_keys() {
 function fishotel_account_text_defaults() {
 	return [
 		// Page subtitles
-		'fh_account_subtitle_dashboard'       => 'Manage your reservations, profile, and concierge requests. Everything checked in for your stay.',
+		'fh_account_subtitle_dashboard'       => 'Manage your reservations, profile, and concierge requests. Everything for your stay, in one place.',
 		'fh_account_subtitle_orders'          => 'Your complete reservation history at The FisHotel.',
 		'fh_account_subtitle_edit_account'    => 'The details we keep on file for your stay.',
 		'fh_account_subtitle_edit_address'    => 'Where to ship your healthy, quarantined fish.',

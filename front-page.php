@@ -115,7 +115,7 @@ update_post_thumbnail_cache( $available_query );
             <span class="fh-rule"></span>
             <h2 class="fh-home-section-title">Your fish deserve a proper <em>welcome</em></h2>
             <p style="font-size:14px; line-height:1.8; color:var(--fh-text-2); margin-bottom:16px;">Most fish go straight from the bag to your display tank — stressed, potentially sick, and carrying parasites your tank has never seen.</p>
-            <p style="font-size:14px; line-height:1.8; color:var(--fh-text-2); margin-bottom:32px;">Every fish at FisHotel spends a minimum of 30 days in dedicated quarantine, monitored daily, treated proactively, and cleared before entering your system.</p>
+            <p style="font-size:14px; line-height:1.8; color:var(--fh-text-2); margin-bottom:32px;">Every fish at FisHotel spends a minimum of 30 days in dedicated quarantine, monitored daily and treated proactively, and it is ready to ship only once it has finished QT.</p>
             <a href="<?php echo esc_url( home_url('/faq/') ); ?>" class="fh-btn fh-btn--gold">Learn Our Approach</a>
         </div>
         <div class="fh-home-logo-block">
@@ -142,7 +142,7 @@ update_post_thumbnail_cache( $available_query );
         <div class="fh-stages-grid">
             <div class="fh-stage-card">
                 <div class="fh-stage-card__num">01</div>
-                <h3 class="fh-stage-card__title">Check-In</h3>
+                <h3 class="fh-stage-card__title">Received</h3>
                 <p class="fh-stage-card__body">Fish arrive from vetted importers and are immediately transferred to individual quarantine systems. Initial health assessment documented.</p>
             </div>
             <div class="fh-stage-card">

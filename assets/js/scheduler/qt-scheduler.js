@@ -304,7 +304,7 @@
 
     // Observation
     entries.push({ day: transferDay + 1, type: 'marker', text: 'Begin clean observation — no meds. Watch fish for 14 days.' });
-    entries.push({ day: totalDays, type: 'marker', text: 'End QT — fish cleared.' });
+    entries.push({ day: totalDays, type: 'marker', text: 'End QT — quarantine finished.' });
 
     var stages = [
       buildStage(method, 'ramp',         1,                 rampDays),
@@ -404,7 +404,7 @@
     entries.push({ day: transferDay - 1, type: 'marker', text: 'Day ' + holdDays + ' at therapeutic — last day in QT tank.' });
     entries.push({ day: transferDay, type: 'structural', text: 'TRANSFER — drip-acclimate fish into a clean, fully-cycled observation tank ≥10 ft from QT. End copper.' });
     entries.push({ day: transferDay + 1, type: 'marker', text: 'Begin clean observation — no meds.' });
-    entries.push({ day: totalDays, type: 'marker', text: 'End QT — fish cleared.' });
+    entries.push({ day: totalDays, type: 'marker', text: 'End QT — quarantine finished.' });
 
     var stages = [
       buildStage(method, 'ramp',         1,                 rampDays),
@@ -500,7 +500,7 @@
 
     entries.push({ day: transferDay, type: 'structural', text: 'TRANSFER — drip-acclimate fish into a clean, fully-cycled observation tank ≥10 ft from QT.' });
     entries.push({ day: transferDay + 1, type: 'marker', text: 'Begin clean observation — no meds.' });
-    entries.push({ day: totalDays, type: 'marker', text: 'End QT — fish cleared.' });
+    entries.push({ day: totalDays, type: 'marker', text: 'End QT — quarantine finished.' });
 
     var stages = [
       buildStage(method, 'therapeutic',  1,                 holdDays),
@@ -913,7 +913,7 @@
     }
 
     // The last day of each stage often carries a transition marker
-    // ("Day 14 at therapeutic — last day in QT tank", "End QT — fish cleared")
+    // ("Day 14 at therapeutic — last day in QT tank", "End QT — quarantine finished")
     // and stays as its own card. Stage-start days collapse normally based on
     // their action content — phase boundaries between stages always break runs.
     function isStageEnd(day) {

@@ -129,7 +129,7 @@ if ( function_exists( 'WC_GC' ) ) {
 			$is_fish_item = $product_id > 0
 				&& function_exists( 'fishotel_is_quarantined_fish' )
 				&& fishotel_is_quarantined_fish( $product_id );
-			// "QT Complete" is left off a line the Clean Room's stored
+			// "Finished QT" (was "QT Complete" before 1.35.0) is left off a line the Clean Room's stored
 			// answer says is not released yet (v1.32.0, inc/qt-record.php).
 			$qt_pill = $is_fish_item && ! ( class_exists( 'FisHotel_QT_Record' )
 				&& FisHotel_QT_Record::line_not_released( $product_id, isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0 ) );
@@ -192,7 +192,7 @@ if ( function_exists( 'WC_GC' ) ) {
 							<span class="fh-cart-pill fh-cart-pill--size"><?php echo esc_html( $pill_val ); ?></span>
 						<?php endforeach; ?>
 						<?php if ( $qt_pill ) : ?>
-							<span class="fh-cart-pill fh-cart-pill--qt"><?php esc_html_e( 'QT Complete', 'fishotel' ); ?></span>
+							<span class="fh-cart-pill fh-cart-pill--qt"><?php esc_html_e( 'Finished QT', 'fishotel' ); ?></span>
 						<?php endif; ?>
 						<span class="fh-statement-item__qty">&times;<?php echo esc_html( $quantity ); ?></span>
 					</div>

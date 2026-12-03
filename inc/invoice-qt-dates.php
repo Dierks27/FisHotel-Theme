@@ -4,9 +4,12 @@
  * invoice (v1.34.0 parked; v1.35.0 built on the customer's own fish).
  *
  * A customer who pre-bought a fish looks at the invoice, not the shop. Each
- * fish line of an invoice shows THAT customer's fish's own days: when it was
- * checked in, its expected release while it is in quarantine, and
- * "Released" with the day once it is out.
+ * fish line of an invoice shows THAT customer's fish's own days, in the
+ * owner's words: Received · Finished QT · Ready to ship — and where the fish
+ * came from. ("Customer should see the Received Date - Finished QT Date -
+ * And the Release Date - Just that simple... Also the location of origin";
+ * "Released" alone could mean too many things, so no customer reads the
+ * word "release" anywhere.)
  *
  * Where the days come from (v1.35.0): the FisHotel Misc plugin's per-line
  * answer, 0.46.28 and later —
@@ -15,10 +18,11 @@
  * — worked out by Misc from the group(s) the line itself is reserved in
  * (or, before that, the group the invoice was built from in Misc's
  * Invoices section). One question per order or invoice per request. Each
- * line answer is { name, state (released | in_quarantine | checked_in),
- * checked_in [days], expected_release, released_on } and nothing else; the
- * theme re-checks it (clean()) and prints it only when the answer's name is
- * the line's own name. 1.34.0 read the fish-page answer and found products
+ * line answer is { name, state (ready | in_quarantine | checked_in),
+ * checked_in [days], finished_qt, finished_qt_planned, ready, ready_planned,
+ * origin [places] } and nothing else (ANSWER_KEYS); the theme re-checks it
+ * (clean()) and prints it only when the answer's name is the line's own
+ * name. 1.34.0 read the fish-page answer and found products
  * by name: that answer only knows fish nobody holds, so after payment a
  * line showed ANOTHER group's days. Neither is used here any more.
  *
@@ -30,19 +34,20 @@
  * emergency off switch:
  *     add_filter( 'fishotel_invoice_qt_dates', '__return_false' );
  *
- * The look (the owner: "the dates are too much … place them in mini
- * capsules"): ONE small quiet pill per fish line, under the name, so the
- * fish and its price stay the main thing (pill()):
- *     released                       "✓ Released 11-27"   gold
- *     in quarantine, expected day    "In QT · out 12-05"  blue
- *     in quarantine, no expected day "In QT since 11-07"  blue (first check-in day)
- *     checked in (shipped, never released) "Checked in 11-10"  grey (last check-in day)
- * Days are MM-DD, with "-YY" only when the year is not this one (these
- * days are always a few weeks off; the year would only add width). Several
- * check-in days collapse into the one pill. The full words with full
- * MM-DD-YY days are the pill's title ("Checked in 10-25-26 and 11-03-26 ·
- * expected release 12-09-26"; three or more days "… to …") and its
- * screen-reader text; the short words are hidden from screen readers.
+ * The look (the owner: "place them in mini capsules", then, on a plan that
+ * swapped a pill to "In QT" and greyed a day still to come: "No - just put
+ * all of the ones that we discussed on there. Don't even change it"): ONE
+ * row of small calm capsules under each fish line, always the same ones in
+ * the same order and the same look (pills()):
+ *     Received 11-10 · Finished QT 11-24 · Ready to ship 12-08 · From Invented Isle
+ * A day still to come is the planned day Misc gives; it looks exactly like a
+ * day that came — only its title and screen-reader text add "(planned)".
+ * A line over two or more groups: "Received 10-25 & 11-03" (each day), the
+ * latest Finished QT and Ready to ship, the places "A & B" / "A, B +1".
+ * The origin capsule only when Misc names a place; the Finished QT capsule
+ * only when a plan gives a day. Days are MM-DD, with "-YY" only when the
+ * year is not this one; the title has the full MM-DD-YY ("Finished QT
+ * 11-24-26 (planned)").
  *
  * Places (web pages only, read fresh):
  *   - the invoice's own page: a pill under each fish line of its description
@@ -63,10 +68,10 @@
  * order screen, ShipTracker e-mails, a combined-box fulfillment copy,
  * ordinary shop orders.
  *
- * Only dates and plain words are ever printed: no group, tank, batch,
- * supplier, count or cost (the answer holds none).
+ * Only dates, the three names and the place are ever printed: no group,
+ * tank, batch, supplier, count or cost (the answer holds none).
  *
- * The rules (clean(), short_day(), pill_words(), pill(), name_key(),
+ * The rules (clean(), short_day(), pill_words(), pills(), name_key(),
  * annotate_list()) are pure; tests/invoice-qt-dates-test.php covers them
  * and every place.
  *
@@ -79,8 +84,14 @@ require_once __DIR__ . '/us-dates.php';
 
 final class FisHotel_Invoice_QT_Dates {
 
-	/** The only keys a line answer may hold. */
-	const ANSWER_KEYS = [ 'name', 'state', 'checked_in', 'expected_release', 'released_on' ];
+	/** The only keys a line answer may hold (Misc Line_Dates::ANSWER_KEYS). */
+	const ANSWER_KEYS = [ 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ];
+
+	/** The longest place printed (characters); Misc cuts there too. */
+	const ORIGIN_MAX = 40;
+
+	/** At most this many places by name; the rest are "+N". */
+	const ORIGIN_SHOWN = 2;
 
 	/** Order id => Misc's answer (array|null), per request. */
 	private static $orders = [];
@@ -95,15 +106,19 @@ final class FisHotel_Invoice_QT_Dates {
 
 	/**
 	 * One line answer, checked. Null for nothing: not the contract's shape
-	 * (an unknown key, state or date), a name that is not the line's, a
-	 * check-in day after today, a "released" day after today or before the
-	 * check-in. An expected day already past, or before the check-in, is
-	 * dropped (the line then says "Checked in" only).
+	 * (a missing or unknown key, an unknown state, a bad day), a name that
+	 * is not the line's, a check-in day after today, a day that came
+	 * (Finished QT, Ready to ship) after today or before the first check-in,
+	 * a day both came and planned, "ready" without its day (or a ready day
+	 * with another state), an origin that is not a list of words. A planned
+	 * day is kept even when it is already past: Misc names it from the
+	 * records, and the owner wants no hole in what the customer reads.
 	 *
 	 * @param mixed  $answer What Misc gave for the line.
 	 * @param string $name   The line's own name.
 	 * @param string $today  The site's day, Y-m-d.
-	 * @return array|null { state, checked_in: string[], expected: ?string, released: ?string }
+	 * @return array|null { checked_in: string[], finished: ?string, finished_planned: bool,
+	 *                      ready: ?string, ready_planned: bool, origin: string[] }
 	 */
 	public static function clean( $answer, $name, $today ) {
 		if ( ! is_array( $answer ) ) {
@@ -120,7 +135,7 @@ final class FisHotel_Invoice_QT_Dates {
 			return null;
 		}
 		$state = $answer['state'];
-		if ( ! in_array( $state, [ 'released', 'in_quarantine', 'checked_in' ], true ) ) {
+		if ( ! in_array( $state, [ 'ready', 'in_quarantine', 'checked_in' ], true ) ) {
 			return null;
 		}
 		if ( ! is_array( $answer['checked_in'] ) || ! $answer['checked_in'] ) {
@@ -134,34 +149,58 @@ final class FisHotel_Invoice_QT_Dates {
 			$days[ $day ] = $day;
 		}
 		sort( $days );
-		$last     = end( $days );
-		$expected = null;
-		$released = null;
-		if ( 'released' === $state ) {
-			if ( null !== $answer['expected_release'] || ! self::is_day( $answer['released_on'] ) ) {
+		$first = $days[0];
+		$last  = end( $days );
+		foreach ( [ 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' ] as $key ) {
+			if ( null !== $answer[ $key ] && ! self::is_day( $answer[ $key ] ) ) {
 				return null;
-			}
-			$released = $answer['released_on'];
-			if ( $released > $today || $released < $last ) {
-				return null;
-			}
-		} else {
-			if ( null !== $answer['released_on'] ) {
-				return null;
-			}
-			if ( null !== $answer['expected_release'] ) {
-				if ( 'in_quarantine' !== $state || ! self::is_day( $answer['expected_release'] ) ) {
-					return null;
-				}
-				$expected = $answer['expected_release'] >= $today && $answer['expected_release'] >= $last ? $answer['expected_release'] : null;
 			}
 		}
+		// A day and its planned twin are never both there; a day that came is not after today.
+		if ( ( null !== $answer['finished_qt'] && null !== $answer['finished_qt_planned'] ) || ( null !== $answer['ready'] && null !== $answer['ready_planned'] ) ) {
+			return null;
+		}
+		if ( null !== $answer['finished_qt'] && ( $answer['finished_qt'] > $today || $answer['finished_qt'] < $first ) ) {
+			return null;
+		}
+		if ( ( 'ready' === $state ) !== ( null !== $answer['ready'] ) ) {
+			return null;
+		}
+		if ( null !== $answer['ready'] && ( $answer['ready'] > $today || $answer['ready'] < $last ) ) {
+			return null;
+		}
+		if ( ! is_array( $answer['origin'] ) ) {
+			return null;
+		}
+		$places = [];
+		foreach ( $answer['origin'] as $place ) {
+			if ( ! is_string( $place ) ) {
+				return null;
+			}
+			$place = self::place( $place );
+			$key   = function_exists( 'mb_strtolower' ) ? mb_strtolower( $place, 'UTF-8' ) : strtolower( $place );
+			if ( '' !== $place && ! isset( $places[ $key ] ) ) {
+				$places[ $key ] = $place;
+			}
+		}
+		$finished = null !== $answer['finished_qt'] ? $answer['finished_qt'] : $answer['finished_qt_planned'];
+		$ready    = null !== $answer['ready'] ? $answer['ready'] : $answer['ready_planned'];
 		return [
-			'state'      => $state,
-			'checked_in' => array_values( $days ),
-			'expected'   => $expected,
-			'released'   => $released,
+			'checked_in'       => array_values( $days ),
+			'finished'         => $finished,
+			'finished_planned' => null === $answer['finished_qt'] && null !== $finished,
+			'ready'            => $ready,
+			'ready_planned'    => null === $answer['ready'] && null !== $ready,
+			'origin'           => array_values( $places ),
 		];
+	}
+
+	/** A place as printed: plain words (tags dropped, spaces folded), at most ORIGIN_MAX characters. */
+	private static function place( $text ) {
+		$text = html_entity_decode( strip_tags( (string) $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = trim( (string) preg_replace( '/[\x00-\x1F\x7F\s]+/u', ' ', $text ) );
+		$cut  = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::ORIGIN_MAX, 'UTF-8' ) : substr( $text, 0, self::ORIGIN_MAX );
+		return rtrim( (string) $cut );
 	}
 
 	/**
@@ -182,78 +221,77 @@ final class FisHotel_Invoice_QT_Dates {
 	}
 
 	/**
-	 * The words of one line's pill.
+	 * The words of one line's pills, in order: Received, Finished QT (when a
+	 * day is known), Ready to ship (when a day is known), From (when Misc
+	 * names a place). A day still to come reads exactly like one that came;
+	 * only its title says "(planned)".
 	 *
 	 * @param array  $clean From clean().
 	 * @param string $today The site's day, Y-m-d.
-	 * @return array{tone:string,short:string[],long:string}
-	 *         tone  'released' (gold) | 'qt' (blue) | 'in' (grey);
-	 *         short the pill's words: the state, then the day
-	 *               ([ '✓ Released', '11-27' ], [ 'In QT ·', 'out 12-05' ]);
-	 *         long  the full words with full days, for the title.
+	 * @return array[] [ { k: label, d: the day (or place) words, long: the title }, … ]
 	 */
 	public static function pill_words( array $clean, $today ) {
 		$days  = array_values( (array) ( $clean['checked_in'] ?? [] ) );
-		$count = count( $days );
-		$full  = array_map( [ 'FisHotel_Theme_US_Dates', 'show' ], $days );
-		if ( $count <= 1 ) {
-			$when = $count ? $full[0] : '';
-		} elseif ( 2 === $count ) {
-			$when = $full[0] . ' and ' . $full[1];
-		} else {
-			$when = $full[0] . ' to ' . $full[ $count - 1 ];
+		$short = [];
+		$full  = [];
+		foreach ( $days as $day ) {
+			$short[] = self::short_day( $day, $today );
+			$full[]  = FisHotel_Theme_US_Dates::show( $day );
 		}
-		$long  = 'Checked in ' . $when;
-		$state = $clean['state'] ?? '';
-		if ( ! empty( $clean['released'] ) ) {
-			return [
-				'tone'  => 'released',
-				'short' => [ "\u{2713} Released", self::short_day( $clean['released'], $today ) ],
-				'long'  => $long . ' · ' . ( $count > 1 ? 'all released by ' : 'released ' ) . FisHotel_Theme_US_Dates::show( $clean['released'] ),
+		$out = [];
+		if ( $days ) {
+			$out[] = [ 'k' => 'Received', 'd' => self::listed( $short, ' & ' ), 'long' => 'Received ' . self::listed( $full, ' and ' ) ];
+		}
+		foreach ( [ 'finished' => 'Finished QT', 'ready' => 'Ready to ship' ] as $key => $label ) {
+			if ( empty( $clean[ $key ] ) ) {
+				continue;
+			}
+			$out[] = [
+				'k'    => $label,
+				'd'    => self::short_day( $clean[ $key ], $today ),
+				'long' => $label . ' ' . FisHotel_Theme_US_Dates::show( $clean[ $key ] ) . ( ! empty( $clean[ $key . '_planned' ] ) ? ' (planned)' : '' ),
 			];
 		}
-		if ( 'in_quarantine' === $state && ! empty( $clean['expected'] ) ) {
-			return [
-				'tone'  => 'qt',
-				'short' => [ 'In QT ·', 'out ' . self::short_day( $clean['expected'], $today ) ],
-				'long'  => $long . ' · expected release ' . FisHotel_Theme_US_Dates::show( $clean['expected'] ),
+		$places = array_values( (array) ( $clean['origin'] ?? [] ) );
+		if ( $places ) {
+			$more  = count( $places ) - self::ORIGIN_SHOWN;
+			$out[] = [
+				'k'    => 'From',
+				'd'    => $more > 0 ? implode( ', ', array_slice( $places, 0, self::ORIGIN_SHOWN ) ) . ' +' . $more : self::listed( $places, ' & ' ),
+				'long' => 'From ' . self::listed( $places, ' and ' ),
 			];
 		}
-		if ( 'in_quarantine' === $state ) {
-			return [
-				'tone'  => 'qt',
-				'short' => [ 'In QT', 'since ' . ( $count ? self::short_day( $days[0], $today ) : '' ) ],
-				'long'  => $long . ' · still in quarantine',
-			];
+		return $out;
+	}
+
+	/** "a", "a & b", "a, b & c" (with $and as the last joint). */
+	private static function listed( array $items, $and ) {
+		$items = array_values( $items );
+		if ( count( $items ) <= 1 ) {
+			return (string) ( $items[0] ?? '' );
 		}
-		return [
-			'tone'  => 'in',
-			'short' => [ 'Checked in', $count ? self::short_day( $days[ $count - 1 ], $today ) : '' ],
-			'long'  => $long,
-		];
+		$last = array_pop( $items );
+		return implode( ', ', $items ) . $and . $last;
 	}
 
 	/**
-	 * One line's pill as HTML: the short words in two parts, the state and
-	 * the day (hidden from screen readers; a part never breaks, so a date
-	 * never splits; in a cell too narrow for the whole pill it wraps between
-	 * the two parts, woocommerce.css), the full words as its title and as
-	 * screen-reader text.
+	 * One line's row of pills as HTML. Every pill is the same: the label and
+	 * the day, each never broken inside (in a cell too narrow for the pill
+	 * it wraps between the two, woocommerce.css), hidden from screen readers,
+	 * which read the full words of its title instead.
 	 *
 	 * @param array  $clean From clean().
 	 * @param string $today The site's day, Y-m-d.
 	 * @return string
 	 */
-	public static function pill( array $clean, $today ) {
-		$w     = self::pill_words( $clean, $today );
-		$said  = 'Quarantine: ' . str_replace( ' · ', ', ', lcfirst( $w['long'] ) );
-		$parts = [];
-		foreach ( $w['short'] as $part ) {
-			$parts[] = '<span class="fh-inv-qt-pill__p">' . esc_html( $part ) . '</span>';
+	public static function pills( array $clean, $today ) {
+		$out = '';
+		foreach ( self::pill_words( $clean, $today ) as $w ) {
+			$out .= '<span class="fh-inv-qt-pill" title="' . esc_attr( $w['long'] ) . '">'
+				. '<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__k">' . esc_html( $w['k'] ) . '</span> <span class="fh-inv-qt-pill__d">' . esc_html( $w['d'] ) . '</span></span>'
+				. '<span class="fh-sr-only">' . esc_html( $w['long'] . '.' ) . '</span></span>';
 		}
-		return '<span class="fh-inv-qt-pill fh-inv-qt-pill--' . esc_attr( $w['tone'] ) . '" title="' . esc_attr( $w['long'] ) . '">'
-			. '<span class="fh-inv-qt-pill__text" aria-hidden="true">' . implode( ' ', $parts ) . '</span>'
-			. '<span class="fh-sr-only">' . esc_html( $said ) . '</span></span>';
+		return '<span class="fh-inv-qt-pills">' . $out . '</span>';
 	}
 
 	/** A name as compared: entities, letter case, spaces, dashes and quotes aside. */
@@ -366,8 +404,8 @@ final class FisHotel_Invoice_QT_Dates {
 	/**
 	 * template_redirect: an invoice page that can carry dates (switch on,
 	 * Misc 0.46.28+) must not be kept by the page cache, or a logged-out
-	 * customer would read yesterday's "Expected release". Switch off: no
-	 * header changes.
+	 * customer would read yesterday's planned day. Switch off: no header
+	 * changes.
 	 */
 	public static function no_cache() {
 		if ( ! self::available() || ! function_exists( 'is_product' ) || ! is_product() || ! function_exists( 'wc_get_product' ) ) {
@@ -500,7 +538,7 @@ final class FisHotel_Invoice_QT_Dates {
 			return;
 		}
 		if ( 1 === count( $rows ) && '' === $rows[0]['name'] ) {
-			echo '<div class="fh-inv-qt">' . $rows[0]['pill'] . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pill() escapes.
+			echo '<div class="fh-inv-qt">' . $rows[0]['pill'] . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pills() escapes.
 			return;
 		}
 		echo self::list_html( $rows ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- list_html() escapes.
@@ -592,18 +630,18 @@ final class FisHotel_Invoice_QT_Dates {
 			}
 			$clean = self::clean( $answers[ $key ], $line['name'], $today );
 			if ( null !== $clean ) {
-				$out[ $n ] = [ 'name' => $line['name'], 'pill' => self::pill( $clean, $today ) ];
+				$out[ $n ] = [ 'name' => $line['name'], 'pill' => self::pills( $clean, $today ) ];
 			}
 		}
 		return $out;
 	}
 
 	/**
-	 * Lines one per row in a two-column grid: the name, then its pill
-	 * (pill null = a credit or a note, across both columns; '' = a fish
-	 * with no dates, an empty cell so the pills below still line up).
+	 * Lines one per row: the name, then its row of pills under it (pill
+	 * null = a credit or a note; '' = a fish with no dates, an empty cell
+	 * that takes no room).
 	 *
-	 * @param array $rows [ [ name, pill ], … ] (pill: HTML from pill(), '' or null).
+	 * @param array $rows [ [ name, pill ], … ] (pill: HTML from pills(), '' or null).
 	 * @return string
 	 */
 	private static function list_html( array $rows ) {
@@ -669,7 +707,7 @@ final class FisHotel_Invoice_QT_Dates {
 		$id    = (string) $item->get_id();
 		if ( $fish ) {
 			$clean = isset( $answers[ $id ] ) ? self::clean( $answers[ $id ], $item->get_name(), $today ) : null;
-			return null === $clean ? [] : [ [ 'name' => '', 'pill' => self::pill( $clean, $today ) ] ];
+			return null === $clean ? [] : [ [ 'name' => '', 'pill' => self::pills( $clean, $today ) ] ];
 		}
 		$rows = [];
 		foreach ( FisHotel_Invoice_Lines::raw_fish_rows( $json ) as $n => $line ) {
@@ -679,7 +717,7 @@ final class FisHotel_Invoice_QT_Dates {
 			}
 			$clean = self::clean( $answers[ $key ], $line['name'], $today );
 			if ( null !== $clean ) {
-				$rows[] = [ 'name' => $line['name'] . ' × ' . max( 1, (int) $line['qty'] ), 'pill' => self::pill( $clean, $today ) ];
+				$rows[] = [ 'name' => $line['name'] . ' × ' . max( 1, (int) $line['qty'] ), 'pill' => self::pills( $clean, $today ) ];
 			}
 		}
 		return $rows;

@@ -513,7 +513,7 @@ while ( have_posts() ) :
         <?php
         // A fish that can be bought (v1.32.0, inc/qt-record.php): the
         // Clean Room's stored answer may give the box its real dates
-        // ("Checked in … / Released …"), or no box at all when the record
+        // ("Received … / Ready to ship …"), or no box at all when the record
         // says the fish is not released yet. Null — no answer, Misc missing,
         // older or switched off, sold out, cannot be bought — keeps the
         // 1.31.0 box below.

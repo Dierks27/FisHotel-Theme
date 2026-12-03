@@ -214,17 +214,17 @@ check( '17 a size key that is not [a-z0-9-]+ is dropped', [ 'ok-1' ] === array_k
 // ── 2, 3, 7: one-size fish ───────────────────────────────────────────────
 echo "plan(): a one-size fish\n";
 $p = $R::plan( facts( rel( '2026-10-05', '2026-11-03' ) ), one_size(), $TODAY );
-check( '2 released: one box, "Checked in" + "Released", no size name', 'one' === $p['shape'] && 'Checked in 2026-10-05 | Released 2026-11-03' === words( $p['face'] ) && '' === $p['face']['tag'], j( $p ) );
+check( '2 released: one box, "Received" + "Ready to ship" (the owner\'s words), no size name', 'one' === $p['shape'] && 'Received 2026-10-05 | Ready to ship 2026-11-03' === words( $p['face'] ) && '' === $p['face']['tag'], j( $p ) );
 $html = $R::face_html( $p['face'], false );
-check( '2 the days are written MM-DD-YY in <time datetime="Y-m-d">', false !== strpos( $html, '<span class="fh-qt-cert__k">Checked in</span> <time datetime="2026-10-05">10-05-26</time><br>' ) && false !== strpos( $html, '<span class="fh-qt-cert__k">Released</span> <time datetime="2026-11-03">11-03-26</time>' ), $html );
-check( '2 the 1.31.0 header (no size name)', false !== strpos( $html, '<div class="fh-qt-cert__header">' ) && false === strpos( $html, '--sized' ) && false === strpos( $html, '__titles' ) && 'Quarantine Complete Checked in 10-05-26 Released 11-03-26' === text( str_replace( '&#10003;', '', $html ) ), text( $html ) );
+check( '2 the days are written MM-DD-YY in <time datetime="Y-m-d">', false !== strpos( $html, '<span class="fh-qt-cert__k">Received</span> <time datetime="2026-10-05">10-05-26</time><br>' ) && false !== strpos( $html, '<span class="fh-qt-cert__k">Ready to ship</span> <time datetime="2026-11-03">11-03-26</time>' ), $html );
+check( '2 the 1.31.0 header (no size name)', false !== strpos( $html, '<div class="fh-qt-cert__header">' ) && false === strpos( $html, '--sized' ) && false === strpos( $html, '__titles' ) && 'Quarantine Complete Received 10-05-26 Ready to ship 11-03-26' === text( str_replace( '&#10003;', '', $html ) ), text( $html ) );
 
 $p = $R::plan( facts( rel( '2026-10-01', '2026-11-03', '2026-10-09', '2026-11-08' ) ), one_size(), $TODAY );
-check( '3 different check-ins and releases: "Checked in on different days" / "All released by" the later', 'Checked in on different days | All released by 2026-11-08' === words( $p['face'] ), words( $p['face'] ) );
+check( '3 different check-ins and sale days: "Received on different days" / "All ready to ship by" the later', 'Received on different days | All ready to ship by 2026-11-08' === words( $p['face'] ), words( $p['face'] ) );
 $p = $R::plan( facts( rel( '2026-10-01', '2026-11-03', '2026-10-01', '2026-11-08' ) ), one_size(), $TODAY );
-check( '3 same check-in, different releases: "Checked in <day>" / "All released by <later>"', 'Checked in 2026-10-01 | All released by 2026-11-08' === words( $p['face'] ) );
+check( '3 same check-in, different sale days: "Received <day>" / "All ready to ship by <later>"', 'Received 2026-10-01 | All ready to ship by 2026-11-08' === words( $p['face'] ) );
 $p = $R::plan( facts( rel( '2026-10-01', '2026-11-08', '2026-10-09', '2026-11-08' ) ), one_size(), $TODAY );
-check( '3 different check-ins, same release: "Checked in on different days" / "Released <day>"', 'Checked in on different days | Released 2026-11-08' === words( $p['face'] ) );
+check( '3 different check-ins, same sale day: "Received on different days" / "Ready to ship <day>"', 'Received on different days | Ready to ship 2026-11-08' === words( $p['face'] ) );
 $most = 0;
 foreach ( [ rel( '2026-10-01', '2026-11-03', '2026-10-09', '2026-11-08' ), rel( '2026-10-01', '2026-11-03' ), rel( '2026-10-01', '2026-11-08', '2026-10-09' ) ] as $a ) {
 	$h = $R::face_html( $R::plan( facts( $a ), one_size(), $TODAY )['face'], false );
@@ -246,15 +246,15 @@ echo "plan(): a fish with sizes\n";
 $three = facts( rel( '2026-10-02', '2026-11-27', '2026-10-30' ), [ '1-2' => rel( '2026-10-02', '2026-11-13' ), '2-3' => rel( '2026-10-16', '2026-11-20' ), '3-4' => rel( '2026-10-30', '2026-11-27' ) ] );
 $p = $R::plan( $three, sizes_page( [ '1-2', '2-3', '3-4' ] ), $TODAY );
 check( '8 three released sizes, different days: follow with four boxes', 'follow' === $p['shape'] && 4 === count( $p['faces'] ), j( $p ) );
-check( '8 the first: key "", no size name, "Every size released by" the latest, "Pick a size to see its dates"', '' === $p['faces'][0]['key'] && '' === $p['faces'][0]['tag'] && 'Every size released by 2026-11-27 | Pick a size to see its dates' === words( $p['faces'][0] ) );
-check( '8 then one box per size with its name and dates', 'Size 1–2"' === $p['faces'][1]['tag'] && 'Checked in 2026-10-02 | Released 2026-11-13' === words( $p['faces'][1] ) && '3-4' === $p['faces'][3]['key'] );
+check( '8 the first: key "", no size name, "Every size ready to ship by" the latest, "Pick a size to see its dates"', '' === $p['faces'][0]['key'] && '' === $p['faces'][0]['tag'] && 'Every size ready to ship by 2026-11-27 | Pick a size to see its dates' === words( $p['faces'][0] ) );
+check( '8 then one box per size with its name and dates', 'Size 1–2"' === $p['faces'][1]['tag'] && 'Received 2026-10-02 | Ready to ship 2026-11-13' === words( $p['faces'][1] ) && '3-4' === $p['faces'][3]['key'] );
 check( '19 nothing picked: the first box is current, exactly one', true === $p['faces'][0]['current'] && 1 === count( array_filter( array_column( $p['faces'], 'current' ) ) ) );
 $p = $R::plan( $three, sizes_page( [ '1-2', '2-3', '3-4' ], [ 'picked' => '2-3' ] ), $TODAY );
 check( '19 opened on 2–3": its box is current, exactly one', true === $p['faces'][2]['current'] && 1 === count( array_filter( array_column( $p['faces'], 'current' ) ) ) );
 
 $same = facts( rel( '2026-10-02', '2026-11-13' ), [ '1-2' => rel( '2026-10-02', '2026-11-13' ), '2-3' => rel( '2026-10-02', '2026-11-13' ), '3-4' => rel( '2026-10-02', '2026-11-13' ) ] );
 $p = $R::plan( $same, sizes_page( [ '1-2', '2-3', '3-4' ] ), $TODAY );
-check( '9 same lines for every size: one box, name "All sizes"', 'one' === $p['shape'] && 'All sizes' === $p['face']['tag'] && 'Checked in 2026-10-02 | Released 2026-11-13' === words( $p['face'] ) );
+check( '9 same lines for every size: one box, name "All sizes"', 'one' === $p['shape'] && 'All sizes' === $p['face']['tag'] && 'Received 2026-10-02 | Ready to ship 2026-11-13' === words( $p['face'] ) );
 
 $two_r = facts( bare( 'mixed' ), [ '1-2' => rel( '2026-10-02', '2026-11-13' ), '2-3' => rel( '2026-10-16', '2026-11-20' ) ] );
 $p = $R::plan( $two_r, sizes_page( [ '1-2', '2-3', '3-4' ] ), $TODAY );
@@ -307,7 +307,7 @@ $simple = new WC_Product( 501 );
 forget();
 $GLOBALS['facts'][501] = facts( rel( '2026-10-05', '2026-11-03' ) );
 $out = $R::render( $simple, [], false );
-check( 'a one-size released fish: the green box', is_string( $out ) && false !== strpos( $out, 'Released</span> <time datetime="2026-11-03">11-03-26</time>' ) );
+check( 'a one-size released fish: the green box', is_string( $out ) && false !== strpos( $out, 'Ready to ship</span> <time datetime="2026-11-03">11-03-26</time>' ) );
 check( 'Misc asked once per page', [ 501 ] === $GLOBALS['asks'] && null !== $R::render( $simple, [], false ) && [ 501 ] === $GLOBALS['asks'] );
 forget();
 $GLOBALS['facts'][501] = null;
@@ -364,7 +364,7 @@ $any = $vdata; $any[2]['attributes']['attribute_pa_size'] = '';
 forget();
 $GLOBALS['facts'][502] = facts( rel( '2026-10-05', '2026-11-03' ), [ '1-2' => bare( 'waiting' ) ] );
 $out = $R::render( $var, $any, false );
-check( 'a size set to "any": the whole-product answer, no size name', is_string( $out ) && false !== strpos( $out, 'Released' ) && false === strpos( $out, 'fh-qt-cert__for' ) );
+check( 'a size set to "any": the whole-product answer, no size name', is_string( $out ) && false !== strpos( $out, 'Ready to ship' ) && false === strpos( $out, 'fh-qt-cert__for' ) );
 forget();
 $GLOBALS['facts'][502] = facts( rel( '2026-10-05', '2026-11-03' ), [ '1-2' => rel( '2026-10-05', '2026-11-03' ) ] );
 $out = $R::render( $var, [ $vdata[0] ], false );
@@ -409,18 +409,19 @@ function panel_131( $product, $ts ) { ob_start(); fishotel_cs_render_arrival_pan
 forget();
 $GLOBALS['facts'][503] = $obsf;
 $obs = $R::panel( 503, $moment );
-check( 'panel_plan(): observation on the moment\'s day gives the check-in line', is_array( $obs ) && '<span class="fh-arrival-panel__k">Checked in</span> <time datetime="2026-11-07">11-07-26</time>' === $obs['checkin_line'], j( $obs ) );
+check( 'panel_plan(): observation on the moment\'s day gives the check-in line', is_array( $obs ) && '<span class="fh-arrival-panel__k">Received</span> <time datetime="2026-11-07">11-07-26</time>' === $obs['checkin_line'], j( $obs ) );
 $html = panel_now( $cs, $moment, $obs );
 $t    = text( $html );
-$order = [ 'In Observation', 'Checked in 11-07-26', 'Release date', 'Sat 12-05-26 · 9:00 AM CST', 'Days', 'Notify Me at Release' ];
+$order = [ 'In Observation', 'Received 11-07-26', 'Ready to ship', 'Sat 12-05-26 · 9:00 AM CST', 'Days', 'Notify Me When Ready' ];
 $pos = -1; $in_order = true;
 foreach ( $order as $w ) { $at = strpos( $t, $w ); $in_order = $in_order && false !== $at && $at > $pos; $pos = false === $at ? $pos : $at; }
-check( '63 in this order: In Observation, Checked in 11-07-26, Release date, Sat 12-05-26 · 9:00 AM CST, the countdown, Notify Me at Release', $in_order, $t );
+check( '63 in this order: In Observation, Received 11-07-26, Ready to ship, Sat 12-05-26 · 9:00 AM CST, the countdown, Notify Me When Ready', $in_order, $t );
+check( 'the observation panel (a quarantine panel the customer reads) never says "release"', false === stripos( $t, 'releas' ) && false === stripos( (string) preg_replace( '/<[^>]*>/', ' ', $html ), 'releas' ), $t );
 check( '63 data-fh-countdown is the stored moment, as 1.31.0', 1 === substr_count( $html, 'data-fh-countdown="' . $moment . '"' ) && false !== strpos( panel_131( $cs, $moment ), 'data-fh-countdown="' . $moment . '"' ) );
 check( '63 "Arriving Soon" and "on Arrival" are gone from it', false === strpos( $t, 'Arriving Soon' ) && false === strpos( $t, 'on Arrival' ) );
 check( '63 the moment is printed once, as a <time>', 1 === substr_count( $html, '<time datetime="2026-12-05T15:00:00+00:00">Sat 12-05-26 · 9:00 AM CST</time>' ) && false === strpos( $t, 'Saturday' ) );
 check( '63 the countdown digits are 1.31.0\'s', false !== strpos( $html, '<span data-d>6</span> Days' ) && false !== strpos( $html, '<span data-h>21</span> Hours' ) );
-check( 'the observation panel prints "Release date" in a class the overrides do not hide', false === strpos( $html, 'release-date' ) && false !== strpos( $html, '<div class="fh-arrival-panel__record">' ) );
+check( 'the observation panel prints "Ready to ship" in a class the overrides do not hide', false === strpos( $html, 'release-date' ) && false !== strpos( $html, '<div class="fh-arrival-panel__record">' ) );
 
 $panel_cases = [
 	'no answer'                       => null,
@@ -553,7 +554,7 @@ check( 'the template keeps the literal 1.31.0 panel call', 1 === substr_count( $
 check( 'the template asks FisHotel_QT_Record for a fish only, with $is_unavailable', false !== strpos( $pdp, "( \$is_fish && ! \$is_gift_card && class_exists( 'FisHotel_QT_Record' ) )" ) && false !== strpos( $pdp, 'FisHotel_QT_Record::render( $product, $variations_data, $is_unavailable )' ) && false !== strpos( $pdp, "( \$is_fish && class_exists( 'FisHotel_QT_Record' ) )\n                ? FisHotel_QT_Record::panel( \$product_id, \$cs_release_ts )" ) );
 foreach ( [ 'woocommerce/cart/cart.php', 'woocommerce/checkout/review-order.php' ] as $tpl ) {
 	$src = $files[ $tpl ];
-	check( "25 $tpl: the pill is printed only when the line is not known unreleased", 1 === substr_count( $src, 'FisHotel_QT_Record::line_not_released( $product_id, ' ) && 1 === substr_count( $src, "<?php if ( \$qt_pill ) : ?>" ) && 1 === substr_count( $src, "'QT Complete'" ) );
+	check( "25 $tpl: the pill is printed only when the line is not known unreleased", 1 === substr_count( $src, 'FisHotel_QT_Record::line_not_released( $product_id, ' ) && 1 === substr_count( $src, "<?php if ( \$qt_pill ) : ?>" ) && 1 === substr_count( $src, "'Finished QT'" ) && false === strpos( $src, "'QT Complete'" ) );
 }
 $js = $files['assets/js/main.js'];
 $early = strpos( $js, "if (typeof window === 'undefined' || typeof document === 'undefined') return;" );

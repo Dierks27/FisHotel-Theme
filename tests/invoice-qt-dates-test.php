@@ -1,7 +1,8 @@
 <?php
 /**
- * Test for quarantine dates beside the fish lines of an invoice (v1.35.0,
- * inc/invoice-qt-dates.php).
+ * Test for the quarantine days beside the fish lines of an invoice (v1.35.0,
+ * inc/invoice-qt-dates.php): Received · Finished QT · Ready to ship · and
+ * where the fish came from.
  *
  * A customer who pre-bought a fish looks at the invoice, not the shop. Each
  * fish line of an invoice shows THAT customer's fish's own days. The days
@@ -14,21 +15,23 @@
  * The fish-page answer (fishotel_cleanroom_public_facts) and products found
  * by name are never used: that is what showed another group's days in 1.34.0.
  *
- * The look (the owner: "the dates are too much … place them in mini
- * capsules"): ONE small pill per fish line, under the name, on web pages only
- * — "✓ Released 11-27" (gold), "In QT · out 12-05" (blue), "In QT since
- * 11-07" (blue), "Checked in 11-10" (grey). Days MM-DD, "-YY" only when the
- * year is not this one. The full words and full MM-DD-YY days are in the
- * pill's title and in a screen-reader text. Several check-in days collapse
- * into the one pill. The checkout and the cart print the invoice's lines one
- * per row with the pills in a column of their own, in place of the
- * "Includes:" list. Customer e-mails (HTML and plain) and the PDF invoice
- * print NO dates at all, whatever the mode.
+ * The owner's words: "Customer should see the Received Date - Finished QT
+ * Date - And the Release Date - Just that simple... Also the location of
+ * origin", and, on a plan that greyed a day still to come: "No - just put
+ * all of the ones that we discussed on there. Don't even change it." So
+ * every dated fish line shows ONE row of small capsules, always the same
+ * four in the same look: "Received 11-10", "Finished QT 11-24", "Ready to
+ * ship 12-08", "From Invented Isle" (the origin only when Misc gives one).
+ * A day still to come is the planned day: the look does not change, only the
+ * title and the screen-reader text add "(planned)". The word "release" is in
+ * nothing a customer reads. Days MM-DD, "-YY" only when the year is not this
+ * one. Customer e-mails (HTML and plain) and the PDF invoice print NO dates
+ * and no origin at all, whatever the mode.
  *
  * Places: the invoice's own page (<li>, <br> and <p> lines), the cart, the
  * checkout (the full-width row under the invoice), the order confirmation and
  * My Account order view. Stubs stand in for WordPress, WooCommerce and Misc;
- * all fish and data are invented.
+ * all fish, places and data are invented.
  *
  *   php tests/invoice-qt-dates-test.php
  *
@@ -142,14 +145,17 @@ function wc_get_product( $id ) { return $GLOBALS['products'][ (int) $id ] ?? nul
 $GLOBALS['switch'] = false;
 $GLOBALS['order_asked']   = [];
 $GLOBALS['invoice_asked'] = [];
-function a( $name, $state, $in, $exp = null, $rel = null ) { return [ 'name' => $name, 'state' => $state, 'checked_in' => (array) $in, 'expected_release' => $exp, 'released_on' => $rel ]; }
+/** A Misc line answer (the three days and the origin). $ready set = state "ready". */
+function a( $name, $in, $fin = null, $finp = null, $ready = null, $readyp = null, $origin = [], $state = null ) {
+	return [ 'name' => $name, 'state' => $state ?: ( $ready ? 'ready' : 'in_quarantine' ), 'checked_in' => (array) $in, 'finished_qt' => $fin, 'finished_qt_planned' => $finp, 'ready' => $ready, 'ready_planned' => $readyp, 'origin' => $origin ];
+}
 $GLOBALS['invoice_answers'] = [
 	900 => [
-		'1' => a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ),
-		'2' => a( 'Example Firefish', 'in_quarantine', '2026-11-07', '2026-12-05' ),
-		'4' => a( 'Example Wrasse', 'checked_in', '2026-11-10' ),
+		'1' => a( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented Isle' ] ),
+		'2' => a( 'Example Firefish', '2026-11-07', null, '2026-11-30', null, '2026-12-05' ),
+		'4' => a( 'Example Wrasse', [ '2026-11-03', '2026-10-25' ], '2026-11-20', null, null, '2026-12-09', [ 'Invented Isle', 'Coral Bay', 'Lagoon Reef' ] ),
 		// 5 (Invented Basslet): no entry — no group known.
-		'6' => a( 'Example Pair &amp; Goby', 'released', '2026-10-30', null, '2026-11-27' ),
+		'6' => a( 'Example Pair &amp; Goby', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Coral Bay' ] ),
 	],
 	904 => [], // hand-made, before payment: Misc knows no group
 ];
@@ -157,21 +163,20 @@ $GLOBALS['invoice_answers'][902] = $GLOBALS['invoice_answers'][900];
 $GLOBALS['invoice_answers'][903] = $GLOBALS['invoice_answers'][900];
 $GLOBALS['order_answers'] = [
 	500 => [
-		'11'   => a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ),
-		'12'   => a( 'Example Firefish', 'in_quarantine', '2026-11-07', '2026-12-05' ),
-		'13'   => a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ), // an ordinary shop line: never printed
-		'14'   => a( 'Another Name', 'released', '2026-10-30', null, '2026-11-27' ),      // name differs from the line
-		'15:1' => a( 'Blue Example Tang', 'released', [ '2026-10-20', '2026-10-30' ], null, '2026-11-27' ),
-		'15:2' => a( 'Example Wrasse', 'in_quarantine', [ '2026-10-20', '2026-10-25', '2026-11-07' ], '2026-12-05' ),
-		'16'   => a( 'Example Damsel', 'in_quarantine', '2026-11-07', null ),
-		'17'   => a( 'Example Goby', 'in_quarantine', '2026-11-01', '2026-11-20' ),        // expected day already past
-		'18'   => a( 'Example Hawk', 'released', '2026-10-30', null, '2026-12-20' ),       // "released" in the future: broken
-		'19'   => array_merge( a( 'Example Clown', 'released', '2026-10-30', null, '2026-11-27' ), [ 'tank' => 'QT-3' ] ), // outside the contract
-		'20'   => a( 'Example Chromis', 'released', 'soon', null, '2026-11-27' ),          // a bad date
-		'21:0' => a( 'Example Tang & <Co>', 'released', '2026-10-30', null, '2026-11-27' ), // a name to escape
-		'21:1' => a( 'Another Wrasse', 'released', '2026-10-30', null, '2026-11-27' ),      // not row 1's name
+		'11'   => a( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented Isle' ] ),
+		'12'   => a( 'Example Firefish', '2026-11-07', null, '2026-11-30', null, '2026-12-05' ),
+		'13'   => a( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27' ), // an ordinary shop line: never printed
+		'14'   => a( 'Another Name', '2026-10-30', '2026-11-14', null, '2026-11-27' ),      // name differs from the line
+		'15:1' => a( 'Blue Example Tang', [ '2026-10-20', '2026-10-30' ], '2026-11-14', null, '2026-11-27' ),
+		'15:2' => a( 'Example Wrasse', [ '2026-10-20', '2026-10-25', '2026-11-07' ], null, '2026-11-30', null, '2026-12-05', [ 'Coral Bay' ] ),
+		'16'   => a( 'Example Damsel', '2026-11-07', null, null, null, '2026-12-05' ),         // no plan: no Finished QT day
+		'18'   => a( 'Example Hawk', '2026-10-30', '2026-11-14', null, '2026-12-20' ),       // "ready" in the future: broken
+		'19'   => array_merge( a( 'Example Clown', '2026-10-30', '2026-11-14', null, '2026-11-27' ), [ 'tank' => 'QT-3' ] ), // outside the contract
+		'20'   => a( 'Example Chromis', 'soon', '2026-11-14', null, '2026-11-27' ),          // a bad date
+		'21:0' => a( 'Example Tang & <Co>', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Isle <b>&</b> Reef' ] ), // a name and a place to escape
+		'21:1' => a( 'Another Wrasse', '2026-10-30', '2026-11-14', null, '2026-11-27' ),      // not row 1's name
 	],
-	501 => [ '11' => a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ) ],
+	501 => [ '11' => a( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27' ) ],
 ];
 $GLOBALS['misc_throws'] = false;
 
@@ -196,6 +201,12 @@ function j( $v ) { return json_encode( $v, JSON_UNESCAPED_UNICODE | JSON_UNESCAP
 function out( $fn ) { ob_start(); $fn(); return ob_get_clean(); }
 /** What a reader sees. */
 function seen( $html ) { return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( strip_tags( preg_replace( '~<br\s*/?>|</(?:li|p|div)>~i', ' ', (string) $html ) ), ENT_QUOTES, 'UTF-8' ) ) ); }
+/** What a sighted reader sees (the screen-reader text left out). */
+function looks( $html ) { return seen( str_replace( [ '<span class="fh-inv-qt-list__', '<span class="fh-inv-qt-pill"' ], [ ' <span class="fh-inv-qt-list__', ' <span class="fh-inv-qt-pill"' ], preg_replace( '~<span class="fh-sr-only">.*?</span>~s', '', (string) $html ) ) ); }
+/** What a screen reader says (the visible short words left out). */
+function said( $html ) { preg_match_all( '~<span class="fh-sr-only">(.*?)</span>~s', (string) $html, $m ); return seen( implode( ' ', $m[1] ) ); }
+/** Every title. */
+function titles( $html ) { preg_match_all( '~title="([^"]*)"~', (string) $html, $m ); return array_map( function ( $t ) { return html_entity_decode( $t, ENT_QUOTES, 'UTF-8' ); }, $m[1] ); }
 
 check( 'inc/invoice-qt-dates.php exists', file_exists( $file ) );
 if ( file_exists( $file ) ) {
@@ -207,7 +218,7 @@ if ( ! class_exists( $D ) ) {
 	echo "\n$failures FAILED\n";
 	exit( 1 );
 }
-$need = [ 'available', 'clean', 'short_day', 'pill_words', 'pill', 'annotate_list', 'cart_item', 'checkout_row', 'includes_key', 'order_item', 'product_description', 'no_cache', 'forget', 'mini_cart_start', 'mini_cart_end' ];
+$need = [ 'available', 'clean', 'short_day', 'pill_words', 'pills', 'annotate_list', 'cart_item', 'checkout_row', 'includes_key', 'order_item', 'product_description', 'no_cache', 'forget', 'mini_cart_start', 'mini_cart_end' ];
 $missing = array_values( array_filter( $need, function ( $m ) use ( $D ) { return ! method_exists( $D, $m ); } ) );
 check( 'the module has its parts (' . implode( ', ', $need ) . ')', ! $missing, 'missing: ' . implode( ', ', $missing ) );
 check( 'FisHotel_Invoice_Lines::raw_fish_rows() and raw_rows() (rows with their raw JSON index)', method_exists( 'FisHotel_Invoice_Lines', 'raw_fish_rows' ) && method_exists( 'FisHotel_Invoice_Lines', 'raw_rows' ) );
@@ -294,60 +305,86 @@ check( 'filter false: nothing anywhere, Misc never asked', nothing_new( $p ) && 
 $GLOBALS['gate'] = null;
 check( 'the filter defaults to on', false !== strpos( (string) file_get_contents( $file ), "apply_filters( 'fishotel_invoice_qt_dates', true )" ) );
 
-echo "3. the pill's words, pure\n";
+echo "3. clean(): the answer's shape, checked\n";
+check( 'the keys the theme accepts: the three days and the origin', [ 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ] === $D::ANSWER_KEYS, j( $D::ANSWER_KEYS ) );
+$c = $D::clean( a( 'Blue Example Tang', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented Isle' ] ), 'Blue Example Tang', $today );
+check( 'clean(): a ready answer kept, every day reached', [ 'checked_in' => [ '2026-10-30' ], 'finished' => '2026-11-14', 'finished_planned' => false, 'ready' => '2026-11-27', 'ready_planned' => false, 'origin' => [ 'Invented Isle' ] ] === $c, j( $c ) );
+$q = $D::clean( a( 'Example Firefish', '2026-11-07', null, '2026-11-30', null, '2026-12-05' ), 'Example Firefish', $today );
+check( 'clean(): in QT: the planned days kept, marked planned', [ 'checked_in' => [ '2026-11-07' ], 'finished' => '2026-11-30', 'finished_planned' => true, 'ready' => '2026-12-05', 'ready_planned' => true, 'origin' => [] ] === $q, j( $q ) );
+$late = $D::clean( a( 'Example Goby', '2026-10-20', null, '2026-11-04', null, '2026-11-17' ), 'Example Goby', $today );
+check( 'clean(): a planned day already past is still shown (planned, never dropped: no hole)', is_array( $late ) && '2026-11-17' === $late['ready'] && true === $late['ready_planned'] && '2026-11-04' === $late['finished'], j( $late ) );
+$noplan = $D::clean( a( 'Example Damsel', '2026-11-07', null, null, null, '2026-12-05' ), 'Example Damsel', $today );
+check( 'clean(): no Finished QT day from Misc (no plan applies): kept, that one day empty', is_array( $noplan ) && null === $noplan['finished'], j( $noplan ) );
+$shipped = $D::clean( a( 'Example Wrasse', [ '2026-11-10', '2026-10-28' ], '2026-11-20', null, null, '2026-12-09', [], 'checked_in' ), 'Example Wrasse', $today );
+check( 'clean(): a shipped line (state checked_in) keeps its days; the check-in days sorted', is_array( $shipped ) && [ '2026-10-28', '2026-11-10' ] === $shipped['checked_in'], j( $shipped ) );
+check( 'the answer\'s name differs from the line: nothing', null === $D::clean( a( 'Another Name', '2026-10-30', '2026-11-14', null, '2026-11-27' ), 'Blue Example Tang', $today ) );
+check( 'names compare without case, spaces, dashes or entities', is_array( $D::clean( a( 'Example Pair &amp; Goby', '2026-10-30', '2026-11-14', null, '2026-11-27' ), '  example  PAIR & goby ', $today ) ) );
+check( 'a key outside the contract (a tank): nothing', null === $D::clean( array_merge( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27' ), [ 'tank' => 'QT-3' ] ), 'X', $today ) );
+check( 'the 0.46.28 answer of the first build (expected_release, released_on): nothing', null === $D::clean( [ 'name' => 'X', 'state' => 'released', 'checked_in' => [ '2026-10-30' ], 'expected_release' => null, 'released_on' => '2026-11-27' ], 'X', $today ) );
+check( 'a bad date: nothing', null === $D::clean( a( 'X', 'soon', '2026-11-14', null, '2026-11-27' ), 'X', $today ) );
+check( 'a "ready" day in the future: nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-12-20' ), 'X', $today ) );
+check( 'a "finished" day in the future: nothing (a day to come is planned)', null === $D::clean( a( 'X', '2026-10-30', '2026-12-01', null, null, '2026-12-20' ), 'X', $today ) );
+check( 'a day both reached and planned: nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', '2026-11-15', '2026-11-27' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', '2026-11-28' ), 'X', $today ) );
+check( 'ready before it was received: nothing', null === $D::clean( a( 'X', '2026-11-20', '2026-11-21', null, '2026-11-10' ), 'X', $today ) );
+check( 'a check-in day in the future: nothing', null === $D::clean( a( 'X', '2026-12-01', null, null, null, '2026-12-29' ), 'X', $today ) );
+check( 'no check-in day: nothing', null === $D::clean( a( 'X', [], null, null, null, '2026-12-29' ), 'X', $today ) );
+check( 'an unknown state ("released" is no word of this answer any more): nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [], 'released' ), 'X', $today ) );
+check( 'state "ready" with no ready day, or a ready day with another state: nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, null, '2026-12-01', [], 'ready' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [], 'in_quarantine' ), 'X', $today ) );
+check( 'an origin that is not a list of words: nothing', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, 'Fiji' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ [ 'Fiji' ] ] ), 'X', $today ) );
+$o = $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ '  Coral  Bay ', 'coral bay', '', str_repeat( 'Lagoon ', 12 ) ] ), 'X', $today );
+check( 'origins: trimmed, each once, blanks dropped, at most 40 characters each', is_array( $o ) && 2 === count( $o['origin'] ) && 'Coral Bay' === $o['origin'][0] && mb_strlen( $o['origin'][1] ) <= 40, j( $o ) );
+check( 'not an array: nothing', null === $D::clean( 'ready', 'X', $today ) );
+
+echo "4. the pills' words, pure: Received · Finished QT · Ready to ship · From\n";
 check( 'a day this year: MM-DD', '11-27' === $D::short_day( '2026-11-27', $today ) && '12-05' === $D::short_day( '2026-12-05', $today ) );
 check( 'a day in another year: MM-DD-YY', '01-05-27' === $D::short_day( '2027-01-05', $today ) && '12-20-25' === $D::short_day( '2025-12-20', $today ) );
-$c = $D::clean( a( 'Blue Example Tang', 'released', '2026-10-30', null, '2026-11-27' ), 'Blue Example Tang', $today );
-check( 'clean(): a released answer kept', is_array( $c ), j( $c ) );
-$w = $D::pill_words( (array) $c, $today );
-check( 'released: gold, "✓ Released 11-27"', 'released' === $w['tone'] && [ '✓ Released', '11-27' ] === $w['short'], j( $w ) );
-check( '… title: the full words, full days', 'Checked in 10-30-26 · released 11-27-26' === $w['long'], $w['long'] );
-$q = (array) $D::clean( a( 'Example Firefish', 'in_quarantine', '2026-11-07', '2026-12-05' ), 'Example Firefish', $today );
-$w = $D::pill_words( $q, $today );
-check( 'in quarantine: blue, "In QT · out 12-05"', 'qt' === $w['tone'] && [ 'In QT ·', 'out 12-05' ] === $w['short'] && 'Checked in 11-07-26 · expected release 12-05-26' === $w['long'], j( $w ) );
-$n = (array) $D::clean( a( 'Example Damsel', 'in_quarantine', [ '2026-11-07', '2026-11-01' ], null ), 'Example Damsel', $today );
-$w = $D::pill_words( $n, $today );
-check( 'in quarantine with no expected day: "In QT since" the first check-in day', 'qt' === $w['tone'] && [ 'In QT', 'since 11-01' ] === $w['short'] && 'Checked in 11-01-26 and 11-07-26 · still in quarantine' === $w['long'], j( $w ) );
-$k = (array) $D::clean( a( 'Example Wrasse', 'checked_in', [ '2026-11-10', '2026-10-28' ] ), 'Example Wrasse', $today );
-$w = $D::pill_words( $k, $today );
-check( 'checked in only (shipped, never released): grey, the last check-in day', 'in' === $w['tone'] && [ 'Checked in', '11-10' ] === $w['short'] && 'Checked in 10-28-26 and 11-10-26' === $w['long'], j( $w ) );
-$past = (array) $D::clean( a( 'Example Goby', 'in_quarantine', '2026-11-01', '2026-11-20' ), 'Example Goby', $today );
-check( 'an expected day already past is never shown', [ 'In QT', 'since 11-01' ] === $D::pill_words( $past, $today )['short'], j( $D::pill_words( $past, $today ) ) );
-$next = (array) $D::clean( a( 'Example Hawk', 'in_quarantine', '2026-11-20', '2027-01-05' ), 'Example Hawk', $today );
-check( 'an expected day next year carries its year', [ 'In QT ·', 'out 01-05-27' ] === $D::pill_words( $next, $today )['short'] );
+/** [ [ label, day words, title ], … ] of a clean answer. */
+function words3( $clean ) {
+	global $D, $today;
+	return array_map( function ( $p ) { return [ $p['k'], $p['d'], $p['long'] ]; }, $D::pill_words( (array) $clean, $today ) );
+}
+check( 'ready: four pills, every day reached', [
+	[ 'Received', '10-30', 'Received 10-30-26' ],
+	[ 'Finished QT', '11-14', 'Finished QT 11-14-26' ],
+	[ 'Ready to ship', '11-27', 'Ready to ship 11-27-26' ],
+	[ 'From', 'Invented Isle', 'From Invented Isle' ],
+] === words3( $c ), j( words3( $c ) ) );
+check( 'still in QT: the same pills with the planned days; "(planned)" only in the title; no origin pill when Misc has none', [
+	[ 'Received', '11-07', 'Received 11-07-26' ],
+	[ 'Finished QT', '11-30', 'Finished QT 11-30-26 (planned)' ],
+	[ 'Ready to ship', '12-05', 'Ready to ship 12-05-26 (planned)' ],
+] === words3( $q ), j( words3( $q ) ) );
+check( 'no "In QT" pill, no "out", no "since", no tick: always the three names', ! preg_match( '/In QT|\bout\b|since|✓|Checked/u', j( words3( $q ) ) . j( words3( $c ) ) . j( words3( $late ) ) ) );
+check( 'no Finished QT day known: that one pill left out, the others there', [ 'Received', 'Ready to ship' ] === array_column( words3( $noplan ), 0 ), j( words3( $noplan ) ) );
+$two = (array) $D::clean( a( 'Example Wrasse', [ '2026-11-03', '2026-10-25' ], '2026-11-20', null, null, '2026-12-09', [ 'Invented Isle', 'Coral Bay', 'Lagoon Reef' ] ), 'Example Wrasse', $today );
+check( 'a line over groups: Received lists each day, oldest first; the origins: two, then "+1"', [
+	[ 'Received', '10-25 & 11-03', 'Received 10-25-26 and 11-03-26' ],
+	[ 'Finished QT', '11-20', 'Finished QT 11-20-26' ],
+	[ 'Ready to ship', '12-09', 'Ready to ship 12-09-26 (planned)' ],
+	[ 'From', 'Invented Isle, Coral Bay +1', 'From Invented Isle, Coral Bay and Lagoon Reef' ],
+] === words3( $two ), j( words3( $two ) ) );
+$three = (array) $D::clean( a( 'Example Wrasse', [ '2026-10-20', '2026-10-25', '2026-11-07' ], null, '2026-11-30', null, '2026-12-05', [ 'Coral Bay', 'Invented Isle' ] ), 'Example Wrasse', $today );
+check( 'three check-in days: each listed; two origins joined with "&"', [ 'Received', '10-20, 10-25 & 11-07', 'Received 10-20-26, 10-25-26 and 11-07-26' ] === words3( $three )[0] && [ 'From', 'Coral Bay & Invented Isle', 'From Coral Bay and Invented Isle' ] === words3( $three )[3], j( words3( $three ) ) );
+$next = (array) $D::clean( a( 'Example Hawk', '2026-11-20', null, '2026-12-06', null, '2027-01-05' ), 'Example Hawk', $today );
+check( 'a day next year carries its year', [ 'Ready to ship', '01-05-27', 'Ready to ship 01-05-27 (planned)' ] === words3( $next )[2], j( words3( $next ) ) );
 
-echo "4. several check-in days collapse into one pill\n";
-$two = (array) $D::clean( a( 'Blue Example Tang', 'released', [ '2026-10-30', '2026-10-20' ], null, '2026-11-27' ), 'Blue Example Tang', $today );
-$w   = $D::pill_words( $two, $today );
-check( 'two days: one pill, "✓ Released 11-27"; the title names both days, oldest first', [ '✓ Released', '11-27' ] === $w['short'] && 'Checked in 10-20-26 and 10-30-26 · all released by 11-27-26' === $w['long'], j( $w ) );
-$three = (array) $D::clean( a( 'Example Wrasse', 'in_quarantine', [ '2026-10-20', '2026-10-25', '2026-11-07' ], '2026-12-05' ), 'Example Wrasse', $today );
-$w     = $D::pill_words( $three, $today );
-check( 'three days: one pill, the title says first to last', [ 'In QT ·', 'out 12-05' ] === $w['short'] && 'Checked in 10-20-26 to 11-07-26 · expected release 12-05-26' === $w['long'], j( $w ) );
-$h = $D::pill( $three, $today );
-check( 'one pill, no check-in day on it (they are in the title)', 1 === substr_count( $h, 'class="fh-inv-qt-pill ' ) && false === strpos( strip_tags( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), '10-20' ), $h );
+echo "5. the pills as HTML: one look for every pill, titles, screen readers\n";
+$h = $D::pills( (array) $c, $today );
+check( 'one row: span.fh-inv-qt-pills holding the four pills, in order', 0 === strpos( $h, '<span class="fh-inv-qt-pills">' ) && 4 === substr_count( $h, '<span class="fh-inv-qt-pill" ' ) && 'Received 10-30 Finished QT 11-14 Ready to ship 11-27 From Invented Isle' === looks( $h ), looks( $h ) );
+$hq = $D::pills( $q, $today );
+$classes = [];
+preg_match_all( '~class="(fh-inv-qt-pill[^"]*)"~', $h . $hq . $D::pills( $two, $today ), $mm );
+check( 'ALWAYS THE SAME LOOK: a day reached and a day still to come carry exactly the same classes (no tone, no "planned", no lighter style)', [ 'fh-inv-qt-pill', 'fh-inv-qt-pill__d', 'fh-inv-qt-pill__k', 'fh-inv-qt-pill__text', 'fh-inv-qt-pills' ] === array_values( array_unique( ( function ( $a ) { sort( $a ); return $a; } )( $mm[1] ) ) ), j( array_values( array_unique( $mm[1] ) ) ) );
+check( 'a pill: its label and its day, each never broken inside', false !== strpos( $h, '<span class="fh-inv-qt-pill" title="Finished QT 11-14-26"><span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__k">Finished QT</span> <span class="fh-inv-qt-pill__d">11-14</span></span>' ), $h );
+check( 'titles: the full dates, "(planned)" for a day still to come', [ 'Received 11-07-26', 'Finished QT 11-30-26 (planned)', 'Ready to ship 12-05-26 (planned)' ] === titles( $hq ), j( titles( $hq ) ) );
+check( 'screen readers hear the full words once per pill', 'Received 11-07-26. Finished QT 11-30-26 (planned). Ready to ship 12-05-26 (planned).' === said( $hq ), said( $hq ) );
+check( 'what a sighted reader sees on a fish still in QT: the same three names and days', 'Received 11-07 Finished QT 11-30 Ready to ship 12-05' === looks( $hq ), looks( $hq ) );
+check( 'no "Quarantine:" label, no bold', false === strpos( $h, 'Quarantine' ) && false === stripos( $h, '<strong' ) );
+$esc = (array) $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Isle <b>&</b> "Reef"' ] ), 'X', $today );
+$he  = $D::pills( $esc, $today );
+check( 'an origin is plain words: tags gone, escaped once', false === strpos( $he, '<b>' ) && false !== strpos( $he, 'Isle &amp; &quot;Reef&quot;' ) && false === strpos( $he, '&amp;amp;' ), $he );
 
-echo "5. the pill as HTML: aria, title\n";
-$h = $D::pill( (array) $c, $today );
-check( 'a span with the tone class', 0 === strpos( $h, '<span class="fh-inv-qt-pill fh-inv-qt-pill--released"' ), $h );
-check( 'title: the full words', false !== strpos( $h, 'title="Checked in 10-30-26 · released 11-27-26"' ), $h );
-check( 'the short words are hidden from screen readers, in two parts that never break inside (the state, the day) …', false !== strpos( $h, '<span class="fh-inv-qt-pill__text" aria-hidden="true"><span class="fh-inv-qt-pill__p">✓ Released</span> <span class="fh-inv-qt-pill__p">11-27</span></span>' ), $h );
-check( '… in quarantine: "In QT ·" then "out 12-05" (a narrow cell wraps the pill between them, never inside a date)', false !== strpos( $D::pill( $q, $today ), '<span class="fh-inv-qt-pill__p">In QT ·</span> <span class="fh-inv-qt-pill__p">out 12-05</span>' ), $D::pill( $q, $today ) );
-check( '… which read the whole sentence instead', false !== strpos( $h, '<span class="fh-sr-only">Quarantine: checked in 10-30-26, released 11-27-26</span>' ), $h );
-check( 'what a sighted reader sees: "✓ Released 11-27"', '✓ Released 11-27' === seen( preg_replace( '~<span class="fh-sr-only">.*?</span>~', '', $h ) ), $h );
-check( 'no "Quarantine:" label line, no bold', false === strpos( $h, 'fh-inv-qt__q' ) && false === stripos( $h, '<strong' ) );
-check( 'grey and blue tones', false !== strpos( $D::pill( $k, $today ), 'fh-inv-qt-pill--in' ) && false !== strpos( $D::pill( $q, $today ), 'fh-inv-qt-pill--qt' ) );
-
-echo "6. what is never printed\n";
-check( 'the answer\'s name differs from the line: nothing', null === $D::clean( a( 'Another Name', 'released', '2026-10-30', null, '2026-11-27' ), 'Blue Example Tang', $today ) );
-check( 'names compare without case, spaces, dashes or entities', is_array( $D::clean( a( 'Example Pair &amp; Goby', 'released', '2026-10-30', null, '2026-11-27' ), '  example  PAIR & goby ', $today ) ) );
-check( 'a key outside the contract (a tank): nothing', null === $D::clean( array_merge( a( 'X', 'released', '2026-10-30', null, '2026-11-27' ), [ 'tank' => 'QT-3' ] ), 'X', $today ) );
-check( 'a bad date: nothing', null === $D::clean( a( 'X', 'released', 'soon', null, '2026-11-27' ), 'X', $today ) );
-check( 'a "released" day in the future: nothing', null === $D::clean( a( 'X', 'released', '2026-10-30', null, '2026-12-20' ), 'X', $today ) );
-check( 'a check-in day in the future: nothing', null === $D::clean( a( 'X', 'checked_in', '2026-12-01' ), 'X', $today ) );
-check( 'released before it was checked in: nothing', null === $D::clean( a( 'X', 'released', '2026-11-20', null, '2026-11-10' ), 'X', $today ) );
-check( 'no check-in day: nothing', null === $D::clean( a( 'X', 'checked_in', [] ), 'X', $today ) );
-check( 'an unknown state: nothing', null === $D::clean( a( 'X', 'observation', '2026-10-30' ), 'X', $today ) );
-check( 'not an array: nothing', null === $D::clean( 'released', 'X', $today ) );
+echo "6. raw rows\n";
 $rows = FisHotel_Invoice_Lines::raw_fish_rows( $json900 );
 check( 'raw_fish_rows(): fish only, keyed by the raw JSON index (a nameless row before the fish counts)', [ 1, 2, 4, 5, 6 ] === array_keys( $rows ) && 'Blue Example Tang' === $rows[1]['name'], j( array_keys( $rows ) ) );
 check( 'raw_rows(): every named row (credits, notes too) by its raw index', [ 1, 2, 3, 4, 5, 6 ] === array_keys( FisHotel_Invoice_Lines::raw_rows( $json900 ) ) && 'credit' === FisHotel_Invoice_Lines::raw_rows( $json900 )[3]['kind'] );
@@ -356,16 +393,14 @@ check( 'raw_fish_rows(): unusable JSON gives nothing', [] === FisHotel_Invoice_L
 echo "7. the invoice's own page: <li>, <br> and <p> lines\n";
 $mark = function ( $k, $name ) { return '<span class="fh-inv-qt">D' . $k . '</span>'; };
 $li = "<ul><li>Blue Example Tang x1 — \$90</li><li>Credit: lost fish — -\$34</li><li>Example Firefish x2 — \$12</li></ul>";
-check( '<li>: the k-th fish line gets its pill; credits and notes untouched', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D0</span></li><li>Credit: lost fish — -\$34</li><li>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></li></ul>" === $D::annotate_list( $li, $mark ), $D::annotate_list( $li, $mark ) );
+check( '<li>: the k-th fish line gets its pills; credits and notes untouched', "<ul><li>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D0</span></li><li>Credit: lost fish — -\$34</li><li>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></li></ul>" === $D::annotate_list( $li, $mark ), $D::annotate_list( $li, $mark ) );
 $br = "<p>Blue Example Tang x1 — \$90<br>Credit: lost fish — -\$34<br>Example Firefish x2 — \$12</p><p>Thanks!</p>";
 check( '<br> lines', "<p>Blue Example Tang x1 — \$90 <span class=\"fh-inv-qt\">D0</span><br>Credit: lost fish — -\$34<br>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></p><p>Thanks!</p>" === $D::annotate_list( $br, $mark ), $D::annotate_list( $br, $mark ) );
 $pp = "<p><strong>Blue Example Tang</strong> x1 — \$90</p><p>Example Firefish x2 — \$12</p>";
 check( '<p> lines (bold kept)', "<p><strong>Blue Example Tang</strong> x1 — \$90 <span class=\"fh-inv-qt\">D0</span></p><p>Example Firefish x2 — \$12 <span class=\"fh-inv-qt\">D1</span></p>" === $D::annotate_list( $pp, $mark ), $D::annotate_list( $pp, $mark ) );
-foreach ( [ $li, $br, $pp ] as $h ) {
-	check( 'no dates for any line: the same bytes', $h === $D::annotate_list( $h, function () { return ''; } ) );
+foreach ( [ $li, $br, $pp ] as $hh ) {
+	check( 'no dates for any line: the same bytes', $hh === $D::annotate_list( $hh, function () { return ''; } ) );
 }
-/** What a sighted reader sees (the screen-reader text left out). */
-function looks( $html ) { return seen( str_replace( '<span class="fh-inv-qt-list__', ' <span class="fh-inv-qt-list__', preg_replace( '~<span class="fh-sr-only">.*?</span>~s', '', (string) $html ) ) ); }
 
 echo "   switch ON, Misc 0.46.28\n";
 $GLOBALS['switch'] = true;
@@ -373,12 +408,12 @@ $D::forget();
 $GLOBALS['order_asked'] = $GLOBALS['invoice_asked'] = [];
 $html = $D::product_description( $rich, $inv );
 $s    = looks( $html );
-check( 'invoice page: Blue Example Tang, one gold pill', false !== strpos( $s, 'Blue Example Tang x1 — $90 ✓ Released 11-27 Example Firefish' ) && false !== strpos( $html, 'fh-inv-qt-pill--released' ), $s );
-check( 'invoice page: Example Firefish still in quarantine: "In QT · out 12-05"', false !== strpos( $s, 'Example Firefish x2 — $12 In QT · out 12-05' ), $s );
-check( 'invoice page: Example Wrasse checked in only (grey)', false !== strpos( $s, 'Example Wrasse x1 — $82 Checked in 11-10' ) && false !== strpos( $html, 'fh-inv-qt-pill--in' ), $s );
+check( 'invoice page: Blue Example Tang: Received, Finished QT, Ready to ship, From', false !== strpos( $s, 'Blue Example Tang x1 — $90 Received 10-30 Finished QT 11-14 Ready to ship 11-27 From Invented Isle Example Firefish' ), $s );
+check( 'invoice page: Example Firefish still in QT: the same pills, planned days', false !== strpos( $s, 'Example Firefish x2 — $12 Received 11-07 Finished QT 11-30 Ready to ship 12-05 Credit' ), $s );
+check( 'invoice page: Example Wrasse from two groups', false !== strpos( $s, 'Example Wrasse x1 — $82 Received 10-25 & 11-03 Finished QT 11-20 Ready to ship 12-09 From Invented Isle, Coral Bay +1' ), $s );
 check( 'invoice page: a fish Misc has no group for: nothing', false !== strpos( $s, 'Invented Basslet x1 — $15 Example Pair' ) );
-check( 'invoice page: a name with "&" matched and escaped', false !== strpos( $s, 'Pair & Goby x1 — $20 ✓ Released 11-27' ) && false === strpos( $html, 'Pair & Goby' ) );
-check( 'invoice page: the pill sits in a block of its own under the line (span.fh-inv-qt)', 4 === substr_count( $html, '<span class="fh-inv-qt"><span class="fh-inv-qt-pill ' ), $html );
+check( 'invoice page: a name with "&" matched and escaped', false !== strpos( $s, 'Pair & Goby x1 — $20 Received 10-30' ) && false === strpos( $html, 'Pair & Goby' ) );
+check( 'invoice page: the pills sit in a block of their own under the line (span.fh-inv-qt)', 4 === substr_count( $html, '<span class="fh-inv-qt"><span class="fh-inv-qt-pills">' ), $html );
 check( 'invoice page: no "Quarantine:" label, no full-year date on the line', false === strpos( $s, 'Quarantine' ) && false === strpos( $s, '-26' ), $s );
 check( 'the decoy group\'s days (10-20-26, 11-17-26) are never printed', false === strpos( $html, '10-20' ) && false === strpos( $html, '11-17' ) );
 check( 'credit line untouched', false !== strpos( $html, '<li>Credit: lost fish — -$34</li>' ), $html );
@@ -387,7 +422,7 @@ $GLOBALS['products'][903]->desc = "<p>Blue Example Tang x1 — \$90</p><p>Exampl
 foreach ( [ 902 => '<br>', 903 => '<p>' ] as $id => $kind ) {
 	$r = FisHotel_Product_Facts::rich( $GLOBALS['products'][ $id ]->desc, [] )['html'];
 	$s = looks( $D::product_description( $r, $GLOBALS['products'][ $id ] ) );
-	check( "an invoice written with $kind lines gets its pills", false !== strpos( $s, 'Blue Example Tang x1 — $90 ✓ Released 11-27' ) && false !== strpos( $s, 'In QT · out 12-05' ), $s );
+	check( "an invoice written with $kind lines gets its pills", false !== strpos( $s, 'Blue Example Tang x1 — $90 Received 10-30' ) && false !== strpos( $s, 'Ready to ship 12-05' ), $s );
 }
 $swap = "<ul><li>Example Firefish x2 — \$12</li><li>Blue Example Tang x1 — \$90</li></ul>";
 check( 'a description whose fish are in another order than the JSON: the name check stops wrong days', false === strpos( $D::product_description( $swap, $inv ), 'fh-inv-qt' ) );
@@ -396,7 +431,7 @@ $hr   = "<ul><li>Blue Example Tang x1 — \$90</li></ul>";
 check( 'a hand-made invoice (Misc knows no group yet): nothing', $hr === $D::product_description( $hr, $hand ) );
 check( 'a page that is no invoice: untouched, Misc not asked for it', $rich === $D::product_description( $rich, $GLOBALS['products'][101] ) && ! in_array( 101, $GLOBALS['invoice_asked'], true ) );
 $pdp = (string) file_get_contents( $root . '/woocommerce/single-product.php' );
-check( 'the page lets the pill keep its class, title and aria-hidden (and nothing else), only when dates were added', 1 === preg_match( "/if \\( ! empty\\( \\\$pdp_desc_dated \\) \\) \\{\\s*\\\$pdp_rich_tags\\['span'\\] = \\[ 'class' => true, 'title' => true, 'aria-hidden' => true \\];/", $pdp ) && 1 === substr_count( $pdp, "\$pdp_rich_tags['span']" ) );
+check( 'the page lets the pills keep their class, title and aria-hidden (and nothing else), only when dates were added', 1 === preg_match( "/if \\( ! empty\\( \\\$pdp_desc_dated \\) \\) \\{\\s*\\\$pdp_rich_tags\\['span'\\] = \\[ 'class' => true, 'title' => true, 'aria-hidden' => true \\];/", $pdp ) && 1 === substr_count( $pdp, "\$pdp_rich_tags['span']" ) );
 
 echo "8. page cache on an invoice page\n";
 $GLOBALS['is_product'] = true;
@@ -414,16 +449,16 @@ check( 'an invoice page with the switch on: nocache_headers() and DONOTCACHEPAGE
 $GLOBALS['is_product'] = false;
 check( 'hooked at template_redirect', in_array( 'template_redirect', $GLOBALS['hooks'], true ) );
 
-echo "9. checkout and cart: the invoice's lines, one per row, pills in their own column\n";
+echo "9. checkout and cart: the invoice's lines, each with its row of pills under it\n";
 $GLOBALS['is_cart'] = false;
 $row = $D::checkout_row( [ 'data' => $inv ] );
 check( 'checkout: one list, no "Quarantine dates" heading', 0 === strpos( $row, '<div class="fh-inv-qt-list">' ) && false === stripos( $row, 'Quarantine dates' ) && false === strpos( $row, 'fh-inv-qt-block' ), $row );
 $names = [];
 preg_match_all( '~<span class="fh-inv-qt-list__name( fh-inv-qt-list__name--full)?">(.*?)</span>~', $row, $mm, PREG_SET_ORDER );
 foreach ( $mm as $m ) { $names[] = ( $m[1] ? 'FULL ' : '' ) . html_entity_decode( $m[2], ENT_QUOTES, 'UTF-8' ); }
-check( 'every line of the invoice in order: fish "Name × qty", the credit across both columns', [ 'Blue Example Tang × 1', 'Example Firefish × 2', 'FULL Credit: lost fish', 'Example Wrasse × 1', 'Invented Basslet × 1', 'Example Pair & Goby × 1' ] === $names, j( $names ) );
-check( 'each fish line has a pill cell (empty for a fish with no dates), so the pills line up', 5 === substr_count( $row, '<span class="fh-inv-qt-list__pill">' ) && false !== strpos( $row, 'Invented Basslet × 1</span><span class="fh-inv-qt-list__pill"></span>' ), $row );
-check( 'the pills: gold, blue, grey, gold', 4 === substr_count( $row, 'class="fh-inv-qt-pill ' ) && false !== strpos( looks( $row ), 'Blue Example Tang × 1 ✓ Released 11-27 Example Firefish × 2 In QT · out 12-05' ), looks( $row ) );
+check( 'every line of the invoice in order: fish "Name × qty", the credit across', [ 'Blue Example Tang × 1', 'Example Firefish × 2', 'FULL Credit: lost fish', 'Example Wrasse × 1', 'Invented Basslet × 1', 'Example Pair & Goby × 1' ] === $names, j( $names ) );
+check( 'each fish line has a pills cell (empty for a fish with no dates)', 5 === substr_count( $row, '<span class="fh-inv-qt-list__pill">' ) && false !== strpos( $row, 'Invented Basslet × 1</span><span class="fh-inv-qt-list__pill"></span>' ), $row );
+check( 'the pills: every dated fish its row of the three days', 4 === substr_count( $row, '<span class="fh-inv-qt-pills">' ) && false !== strpos( looks( $row ), 'Blue Example Tang × 1 Received 10-30 Finished QT 11-14 Ready to ship 11-27 From Invented Isle Example Firefish × 2 Received 11-07 Finished QT 11-30 Ready to ship 12-05' ), looks( $row ) );
 check( 'a name is escaped once', false !== strpos( $row, 'Example Pair &amp; Goby × 1' ) && false === strpos( $row, '&amp;amp;' ) );
 check( 'checkout: nothing for a hand-made invoice or a non-invoice', '' === $D::checkout_row( [ 'data' => $hand ] ) && '' === $D::checkout_row( [ 'data' => $GLOBALS['products'][101] ] ) && '' === $D::checkout_row( [] ) );
 check( 'the "Includes" key the list stands in for', 'Includes' === $D::includes_key() );
@@ -453,30 +488,30 @@ check( 'after the mini-cart the list is back', '' === ( $D::cart_item( $includes
 check( 'a cart line that is no invoice: untouched', $includes === $D::cart_item( $includes, [ 'data' => $GLOBALS['products'][101] ] ) );
 check( 'a hand-made invoice with no dates: the "Includes" row as it was', $includes === $D::cart_item( $includes, [ 'data' => $hand ] ) );
 
-echo "10. order confirmation and My Account: a pill under the fish line\n";
+echo "10. order confirmation and My Account: the pills under the fish line\n";
 foreach ( [ 'view-order', 'order-received' ] as $ep ) {
 	$GLOBALS['endpoint'] = $ep;
 	$pg = out( function () use ( $D, $fish, $o500 ) { $D::order_item( 11, $fish, $o500, false ); } );
-	check( "$ep: one gold pill in a block under the name", 0 === strpos( $pg, '<div class="fh-inv-qt"><span class="fh-inv-qt-pill fh-inv-qt-pill--released"' ) && '✓ Released 11-27' === looks( $pg ), $pg );
+	check( "$ep: the row of pills in a block under the name", 0 === strpos( $pg, '<div class="fh-inv-qt"><span class="fh-inv-qt-pills">' ) && 'Received 10-30 Finished QT 11-14 Ready to ship 11-27 From Invented Isle' === looks( $pg ), $pg );
 }
 $pf = out( function () use ( $D, $fire, $o500 ) { $D::order_item( 12, $fire, $o500, false ); } );
-check( 'in quarantine: "In QT · out 12-05" (read fresh)', 'In QT · out 12-05' === looks( $pf ), $pf );
+check( 'still in QT: the same names, the planned days (read fresh)', 'Received 11-07 Finished QT 11-30 Ready to ship 12-05' === looks( $pf ), $pf );
 $kept = new WC_Order_Item_Product( 15, 'exhandle Invoice (11/20/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
 	[ 'name' => 'Credit: lost fish', 'qty' => 1, 'price' => -34, 'kind' => 'credit', 'product_id' => 0 ],
 	[ 'name' => 'Blue Example Tang', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
 	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
 ] ) ] );
 $kp = out( function () use ( $D, $kept, $o500 ) { $D::order_item( 15, $kept, $o500, false ); } );
-check( 'an invoice kept as one line: each dated fish named, with its pill (several days collapsed)', 0 === strpos( $kp, '<div class="fh-inv-qt-list">' ) && 'Blue Example Tang × 1 ✓ Released 11-27 Example Wrasse × 1 In QT · out 12-05' === looks( $kp ), looks( $kp ) );
-check( '… the titles keep the days', false !== strpos( $kp, 'title="Checked in 10-20-26 and 10-30-26 · all released by 11-27-26"' ) && false !== strpos( $kp, 'title="Checked in 10-20-26 to 11-07-26 · expected release 12-05-26"' ), $kp );
+check( 'an invoice kept as one line: each dated fish named, with its pills', 0 === strpos( $kp, '<div class="fh-inv-qt-list">' ) && 'Blue Example Tang × 1 Received 10-20 & 10-30 Finished QT 11-14 Ready to ship 11-27 Example Wrasse × 1 Received 10-20, 10-25 & 11-07 Finished QT 11-30 Ready to ship 12-05 From Coral Bay' === looks( $kp ), looks( $kp ) );
+check( '… the titles keep the full days', in_array( 'Received 10-20-26 and 10-30-26', titles( $kp ), true ) && in_array( 'Received 10-20-26, 10-25-26 and 11-07-26', titles( $kp ), true ), j( titles( $kp ) ) );
 check( '… the credit gets nothing', false === strpos( $kp, 'Credit' ) );
 $esc = new WC_Order_Item_Product( 21, 'exhandle Invoice (11/21/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
 	[ 'name' => 'Example Tang &amp; &lt;Co&gt;', 'qty' => 1, 'price' => 90, 'kind' => 'fish', 'product_id' => 0 ],
 	[ 'name' => 'Example Wrasse', 'qty' => 1, 'price' => 82, 'kind' => 'fish', 'product_id' => 0 ],
 ] ) ] );
 $wp = out( function () use ( $D, $esc, $o500 ) { $D::order_item( 21, $esc, $o500, false ); } );
-check( 'a fish name with & and < > is escaped', false !== strpos( $wp, 'Example Tang &amp; &lt;Co&gt; × 1' ) && false === strpos( $wp, '<Co>' ), $wp );
-check( 'kept as one line: an answer whose name is not its row\'s gets nothing (row 1)', false === strpos( $wp, 'Wrasse' ) && 1 === substr_count( $wp, 'class="fh-inv-qt-pill ' ), $wp );
+check( 'a fish name with & and < > is escaped; the place is plain words', false !== strpos( $wp, 'Example Tang &amp; &lt;Co&gt; × 1' ) && false === strpos( $wp, '<Co>' ) && false === strpos( $wp, '<b>' ) && false !== strpos( looks( $wp ), 'From Isle & Reef' ), $wp );
+check( 'kept as one line: an answer whose name is not its row\'s gets nothing (row 1)', false === strpos( $wp, 'Wrasse' ) && 1 === substr_count( $wp, '<span class="fh-inv-qt-pills">' ), $wp );
 $shop = new WC_Order_Item_Product( 13, 'Blue Example Tang', 101, [] );
 check( 'an ordinary shop line (no invoice): nothing, even if keyed', '' === out( function () use ( $D, $shop, $o500 ) { $D::order_item( 13, $shop, $o500, false ); } ) );
 $other = new WC_Order_Item_Product( 14, 'Blue Example Tang', 0, [ '_fh_invoice_fish' => 1 ] );
@@ -485,9 +520,11 @@ foreach ( [ 18 => 'Example Hawk', 19 => 'Example Clown', 20 => 'Example Chromis'
 	$it = new WC_Order_Item_Product( $id, $name, 0, [ '_fh_invoice_fish' => 1 ] );
 	check( "a broken answer ($name): nothing", '' === out( function () use ( $D, $it, $o500 ) { $D::order_item( $it->id, $it, $o500, false ); } ) );
 }
+$dm = new WC_Order_Item_Product( 16, 'Example Damsel', 0, [ '_fh_invoice_fish' => 1 ] );
+check( 'no Finished QT day (no plan applies): Received and Ready to ship only', 'Received 11-07 Ready to ship 12-05' === looks( out( function () use ( $D, $dm, $o500 ) { $D::order_item( 16, $dm, $o500, false ); } ) ) );
 $GLOBALS['endpoint'] = '';
 
-echo "11. e-mails and the PDF invoice: no dates at all, whatever the mode\n";
+echo "11. e-mails and the PDF invoice: no dates and no origin at all, whatever the mode\n";
 $D::forget();
 $GLOBALS['order_asked'] = [];
 $modes = [
@@ -511,6 +548,11 @@ $GLOBALS['endpoint'] = '';
 check( 'Misc is not even asked for an e-mail', [] === $GLOBALS['order_asked'], j( $GLOBALS['order_asked'] ) );
 check( 'the PDF invoice hook is gone (WP Overnight prints the invoice as before 1.34.0)', ! in_array( 'wpo_wcpdf_after_item_meta', $GLOBALS['hooks'], true ) && ! method_exists( $D, 'pdf_item' ) && false === strpos( $src = (string) file_get_contents( $file ), 'wpo_wcpdf' ) );
 check( 'no inline e-mail styling left in the module', false === strpos( $src, 'style="' ) && false === strpos( $src, "'email'" ) );
+$mailers = '';
+foreach ( [ '/inc/order-emails.php', '/inc/pdf-invoice.php' ] as $f ) {
+	$mailers .= is_file( $root . $f ) ? (string) file_get_contents( $root . $f ) : '';
+}
+check( 'the theme\'s e-mail and PDF code never asks for the days or the origin', '' !== $mailers && false === strpos( $mailers, 'FisHotel_Invoice_QT_Dates' ) && false === strpos( $mailers, 'fishotel_cleanroom_order_dates' ) && ! preg_match( '/\borigins?\b/i', $mailers ) );
 
 echo "12. one question per order / invoice, never a fulfillment copy\n";
 $D::forget();
@@ -537,13 +579,13 @@ $GLOBALS['endpoint'] = '';
 
 echo "   nothing private\n";
 $all = $row . $pg . $pf . $kp . $D::product_description( $rich, $inv );
-check( 'only dates and plain words: no tank, batch, supplier, cost, count, group', ! preg_match( '/tank|batch|supplier|cost|group|count|qt-\d/i', seen( $all ) ), seen( $all ) );
+check( 'only dates, the three names and the place: no tank, batch, supplier, cost, count, group', ! preg_match( '/tank|batch|supplier|cost|group|count|qt-\d/i', seen( $all ) ), seen( $all ) );
 check( 'no name look-up and no fish-page answer in the module', false === strpos( $src, 'get_posts(' ) && false === strpos( $src, 'fishotel_cleanroom_public_facts' ) && false === strpos( $src, 'FisHotel_QT_Record::answer(' ) && false === strpos( $src, 'product_for_name' ) );
 check( 'Misc asked only through its two per-line functions', false !== strpos( $src, 'fishotel_cleanroom_order_dates(' ) && false !== strpos( $src, 'fishotel_cleanroom_invoice_dates(' ) );
 check( 'the module is loaded', false !== strpos( (string) file_get_contents( $root . '/functions.php' ), "'/inc/invoice-qt-dates.php'" ) );
 check( 'the invoice page passes its description through product_description()', false !== strpos( $pdp, 'FisHotel_Invoice_QT_Dates::product_description( $pdp_desc_html, $product )' ) );
 
-echo "13. CSS: small quiet pills from the theme's colours, wrapping cleanly\n";
+echo "13. CSS: small calm capsules, one look, wrapping cleanly\n";
 $css = (string) file_get_contents( $root . '/assets/css/woocommerce.css' );
 // Each rule that names a dates class, with the @media it sits in ('' = none).
 $rules = [];
@@ -574,24 +616,20 @@ function decl( array $rules, $sel ) {
 	}
 	return [];
 }
+$row_css = decl( $rules, '.fh-inv-qt-pills' );
+check( 'the row of pills: wraps between pills, a small gap, never wider than its cell', 'flex' === ( $row_css['display'] ?? '' ) && 'wrap' === ( $row_css['flex-wrap'] ?? '' ) && '' !== ( $row_css['gap'] ?? '' ) && '100%' === ( $row_css['max-width'] ?? '' ), j( $row_css ) );
 $pill = decl( $rules, '.fh-inv-qt-pill' );
-check( 'the pill: inline-block, a capsule on one line (radius = half its 18px height), 11px', 'inline-block' === ( $pill['display'] ?? '' ) && '9px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ), j( $pill ) );
-check( 'the pill: not bold (500), a 16px line', '500' === ( $pill['font-weight'] ?? '' ) && '16px' === ( $pill['line-height'] ?? '' ), j( $pill ) );
-check( 'a pill is never wider than its cell: it may wrap, but only between its two parts', '100%' === ( $pill['max-width'] ?? '' ) && 'normal' === ( $pill['white-space'] ?? '' ), j( $pill ) );
-check( 'a part never breaks, so a date never splits at its dashes (white-space: nowrap)', 'nowrap' === ( decl( $rules, '.fh-inv-qt-pill__p' )['white-space'] ?? '' ), j( decl( $rules, '.fh-inv-qt-pill__p' ) ) );
+check( 'a pill: inline-block capsule (radius = half its 18px height), 11px, not bold, a 16px line', 'inline-block' === ( $pill['display'] ?? '' ) && '9px' === ( $pill['border-radius'] ?? '' ) && '11px' === ( $pill['font-size'] ?? '' ) && '500' === ( $pill['font-weight'] ?? '' ) && '16px' === ( $pill['line-height'] ?? '' ), j( $pill ) );
+check( 'a pill never wider than its cell: it may wrap, but only between its label and its day', '100%' === ( $pill['max-width'] ?? '' ) && 'normal' === ( $pill['white-space'] ?? '' ) && 'nowrap' === ( decl( $rules, '.fh-inv-qt-pill__k' )['white-space'] ?? '' ) && 'nowrap' === ( decl( $rules, '.fh-inv-qt-pill__d' )['white-space'] ?? '' ), j( $pill ) );
+check( 'ONE look: no tone or planned rule at all (no --released / --qt / --in / planned / opacity / dashed)', ! array_filter( $rules, function ( $r ) { return preg_match( '/fh-inv-qt-pill--|planned/', $r[1] ) || preg_match( '/opacity|dashed|dotted/', $r[2] ); } ) );
 $contained = decl( $rules, '.woocommerce-table--order-details .fh-inv-qt' );
-check( 'order confirmation and My Account: a pill never makes the product column wider, so the price column stays where it is with no dates (contain: inline-size)', 'inline-size' === ( $contained['contain'] ?? '' ) && 'inline-size' === ( decl( $rules, '.woocommerce-table--order-details .fh-inv-qt-list' )['contain'] ?? '' ), j( $contained ) );
-check( 'an invoice written with <br> lines: the <br> right after a pill is hidden (the pill already ends the line), so no empty line follows it', 'none' === ( decl( $rules, '.fh-story__prose .fh-inv-qt + br' )['display'] ?? '' ) );
+check( 'order confirmation and My Account: the pills never make the product column wider (contain: inline-size)', 'inline-size' === ( $contained['contain'] ?? '' ) && 'inline-size' === ( decl( $rules, '.woocommerce-table--order-details .fh-inv-qt-list' )['contain'] ?? '' ), j( $contained ) );
+check( 'an invoice written with <br> lines: the <br> right after the pills is hidden', 'none' === ( decl( $rules, '.fh-story__prose .fh-inv-qt + br' )['display'] ?? '' ) );
 check( 'the block under the name: a small gap only', 'block' === ( decl( $rules, '.fh-inv-qt' )['display'] ?? '' ) && '3px' === ( decl( $rules, '.fh-inv-qt' )['margin-top'] ?? '' ), j( decl( $rules, '.fh-inv-qt' ) ) );
 $list = decl( $rules, '.fh-inv-qt-list' );
-check( 'the list: two columns, the names give way, the pills are never broken (never pushes the price)', 'grid' === ( $list['display'] ?? '' ) && 'minmax(0, max-content) max-content' === ( $list['grid-template-columns'] ?? '' ), j( $list ) );
-$phone_list = '';
-foreach ( $rules as $r ) {
-	if ( false !== strpos( $r[0], 'max-width: 480px' ) ) { $phone_list .= $r[1] . ' {' . $r[2] . '} '; }
-}
-check( 'on a phone (480px and narrower) the list is one column: each pill under its name, no empty pill cell', 1 === preg_match( '/\.fh-inv-qt-list \{[^}]*grid-template-columns: minmax\(0, 1fr\)/', $phone_list ) && 1 === preg_match( '/\.fh-inv-qt-list__pill:empty \{[^}]*display: none/', $phone_list ), $phone_list );
-check( 'a long name breaks inside a word only when it must, never letter by letter ("anywhere")', 'break-word' === ( decl( $rules, '.fh-inv-qt-list__name' )['overflow-wrap'] ?? '' ) && false === strpos( j( $rules ), 'anywhere' ) );
-check( 'credits and notes span both columns', '1 / -1' === ( decl( $rules, '.fh-inv-qt-list__name--full' )['grid-column'] ?? '' ) );
+check( 'the list: one column, each fish name then its row of pills under it (never pushes the price)', 'flex' === ( $list['display'] ?? '' ) && 'column' === ( $list['flex-direction'] ?? '' ) && '0' === ( $list['min-width'] ?? '' ), j( $list ) );
+check( 'an empty pills cell (a fish with no dates) takes no room', 'none' === ( decl( $rules, '.fh-inv-qt-list__pill:empty' )['display'] ?? '' ) );
+check( 'a long name breaks inside a word only when it must ("break-word", never "anywhere")', 'break-word' === ( decl( $rules, '.fh-inv-qt-list__name' )['overflow-wrap'] ?? '' ) && false === strpos( j( $rules ), 'anywhere' ) );
 /** Contrast of a text colour on a tint laid over a background (WCAG). */
 function rgb( $c ) {
 	if ( preg_match( '/^#([0-9a-f]{6})$/i', $c, $m ) ) { return [ hexdec( substr( $m[1], 0, 2 ) ), hexdec( substr( $m[1], 2, 2 ) ), hexdec( substr( $m[1], 4, 2 ) ), 1.0 ]; }
@@ -605,20 +643,61 @@ function contrast( $fg, $tint, $bg ) {
 	$x = lum( rgb( $fg ) ); $y = lum( $mix );
 	return ( max( $x, $y ) + 0.05 ) / ( min( $x, $y ) + 0.05 );
 }
-foreach ( [ 'released' => 'gold', 'qt' => 'blue', 'in' => 'grey' ] as $tone => $word ) {
-	$d  = decl( $rules, '.fh-inv-qt-pill--' . $tone );
-	$ok = isset( $d['color'], $d['background'], $d['border-color'] ) && rgb( $d['color'] ) && rgb( $d['background'] );
-	$worst = $ok ? min( contrast( $d['color'], $d['background'], '#1a1a1a' ), contrast( $d['color'], $d['background'], '#383838' ) ) : 0;
-	check( sprintf( '%s pill: its own colours, contrast at least 4.5:1 on the lightest card (#383838): %.2f', $word, $worst ), $ok && $worst >= 4.5, j( $d ) );
+$k_css = decl( $rules, '.fh-inv-qt-pill__k' );
+foreach ( [ 'the label' => $k_css['color'] ?? ( $pill['color'] ?? '' ), 'the day' => $pill['color'] ?? '' ] as $what => $fg ) {
+	$ok    = rgb( $fg ) && isset( $pill['background'] ) && rgb( $pill['background'] );
+	$worst = $ok ? min( contrast( $fg, $pill['background'], '#1a1a1a' ), contrast( $fg, $pill['background'], '#383838' ) ) : 0;
+	check( sprintf( '%s: contrast at least 4.5:1 on the darkest and the lightest card: %.2f', $what, $worst ), $ok && $worst >= 4.5, j( [ $fg, $pill ] ) );
 }
-check( 'gold is the theme\'s gold, blue the theme\'s blue', '#deb96a' === strtolower( decl( $rules, '.fh-inv-qt-pill--released' )['color'] ?? '' ) && false !== strpos( decl( $rules, '.fh-inv-qt-pill--qt' )['background'] ?? '', '74, 157, 184' ) );
+$phone = '';
+foreach ( $rules as $r ) {
+	if ( false !== strpos( $r[0], 'max-width: 480px' ) ) { $phone .= $r[1] . ' {' . $r[2] . '} '; }
+}
 $bad = [];
 foreach ( $rules as $r ) {
 	if ( '' !== $r[0] && ! preg_match( '/max-width: (767|480)px/', $r[0] ) ) { $bad[] = $r[0] . ' ' . $r[1]; }
-	if ( preg_match( '/fh-inv-qt__(q|pair|sep)\b|fh-inv-qt-block|fh-inv-qt-line/', $r[1] ) ) { $bad[] = 'old: ' . $r[1]; }
+	if ( preg_match( '/fh-inv-qt__(q|pair|sep)\b|fh-inv-qt-block|fh-inv-qt-line|fh-inv-qt-pill__p\b/', $r[1] ) ) { $bad[] = 'old: ' . $r[1]; }
 }
-check( 'the old "Quarantine:" label, pair, dot and block rules are gone; no odd @media', ! $bad, j( $bad ) );
+check( 'the old label, pair, dot, block and two-part rules are gone; no odd @media', ! $bad, j( $bad ) );
 check( 'the checkout list row has rules of its own', (bool) array_filter( $rules, function ( $r ) { return false !== strpos( $r[1], 'fh-statement-item__qt' ); } ) );
+
+echo "14. the word \"release\" is in nothing a customer reads\n";
+$GLOBALS['switch'] = true;
+$D::forget();
+$GLOBALS['endpoint'] = 'view-order';
+$read = $D::product_description( $rich, $inv ) . $D::checkout_row( [ 'data' => $inv ] ) . j( $D::cart_item( $includes, [ 'data' => $inv ] ) )
+	. out( function () use ( $D, $fish, $fire, $kept, $esc, $dm, $o500 ) { foreach ( [ 11 => $fish, 12 => $fire, 15 => $kept, 21 => $esc, 16 => $dm ] as $id => $it ) { $D::order_item( $id, $it, $o500, false ); } } );
+foreach ( [ $c, $q, $late, $noplan, $shipped, $two, $three, $next ] as $one ) {
+	$read .= $D::pills( (array) $one, $today );
+}
+$GLOBALS['endpoint'] = '';
+check( 'every page, title and screen-reader text of the dates: no "release" in any form', '' !== $read && false === stripos( html_entity_decode( $read, ENT_QUOTES, 'UTF-8' ), 'releas' ), $read );
+check( '… and no "In QT", "out", "Checked in" or "Expected" either', ! preg_match( '/In QT|\bout \d|Checked in|Expected/u', looks( $read ) . ' ' . implode( ' ', titles( $read ) ) . ' ' . said( $read ) ) );
+// The fish page's quarantine box and the cart pill (theme QT dates features), word by word.
+$R = 'FisHotel_QT_Record';
+$box = j( $R::lines( [ 'state' => 'released', 'checkin_from' => '2026-10-30', 'checkin_to' => '2026-10-30', 'release_from' => '2026-11-27', 'release_to' => '2026-11-27' ] ) )
+	. j( $R::lines( [ 'state' => 'released', 'checkin_from' => '2026-10-20', 'checkin_to' => '2026-10-30', 'release_from' => '2026-11-17', 'release_to' => '2026-11-27' ] ) )
+	. j( $R::every_size_lines( [ [ 'release_to' => '2026-11-27' ] ] ) );
+check( 'the fish page\'s box: Received / Ready to ship (All ready to ship by, Every size ready to ship by), never "release"', false !== strpos( $box, '"Received"' ) && false !== strpos( $box, '"Ready to ship"' ) && false !== strpos( $box, '"All ready to ship by"' ) && false !== strpos( $box, '"Received on different days"' ) && false !== strpos( $box, '"Every size ready to ship by"' ) && false === stripos( $box, 'releas' ), $box );
+/** String literals a customer could read in a file: words with a space or a capital, comments left out. */
+function customer_strings( $path ) {
+	$out = [];
+	foreach ( token_get_all( (string) file_get_contents( $path ) ) as $t ) {
+		if ( is_array( $t ) && in_array( $t[0], [ T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ], true ) && preg_match( '/releas/i', $t[1] ) && ! preg_match( '/^[\'"][a-z0-9_]*[\'"]$/', $t[1] ) ) {
+			$out[] = trim( $t[1] );
+		}
+	}
+	return $out;
+}
+$found = [];
+foreach ( [ 'inc/invoice-qt-dates.php', 'inc/qt-record.php', 'woocommerce/cart/cart.php', 'woocommerce/checkout/review-order.php' ] as $f ) {
+	foreach ( customer_strings( $root . '/' . $f ) as $str ) { $found[] = "$f: $str"; }
+}
+check( 'no customer string with "release" in the invoice dates, the fish page\'s box or the cart and checkout templates', [] === $found, j( $found ) );
+foreach ( [ 'woocommerce/cart/cart.php', 'woocommerce/checkout/review-order.php' ] as $f ) {
+	$t = (string) file_get_contents( $root . '/' . $f );
+	check( "$f: the cart pill says \"Finished QT\" (was \"QT Complete\"), its look unchanged", false !== strpos( $t, "<span class=\"fh-cart-pill fh-cart-pill--qt\"><?php esc_html_e( 'Finished QT', 'fishotel' ); ?></span>" ) && false === strpos( $t, "'QT Complete'" ) );
+}
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";
 exit( $failures ? 1 : 0 );

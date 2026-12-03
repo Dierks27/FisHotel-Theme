@@ -10,13 +10,14 @@
  *
  * What a fish page prints from it:
  *   - a fish that can be bought and whose fish are released: the green box
- *     "Quarantine Complete / Checked in 10-30-26 / Released 11-27-26"
- *     ("Released" is the stored sale date, never the cleared date: that is
- *     the day observation began);
+ *     "Quarantine Complete / Received 10-30-26 / Ready to ship 11-27-26"
+ *     (the owner's words since theme 1.35.0, the same as the invoice lines;
+ *     "Ready to ship" is the stored sale date, never the cleared date: that
+ *     is the day observation began);
  *   - a fish that can be bought but is NOT released (still in a QT tank, or
- *     its sale date is ahead): no box, and no "QT Complete" pill in the cart;
+ *     its sale date is ahead): no box, and no "Finished QT" pill in the cart;
  *   - a Coming Soon fish in its observation week: the arrival panel says
- *     "In Observation", the check-in day and the release moment
+ *     "In Observation", the Received day and the Ready to ship moment
  *     (inc/coming-soon.php);
  *   - anything the records cannot vouch for, Misc missing, older or switched
  *     off: exactly what 1.31.0 prints (fishotel_render_purchase_badge(), the
@@ -283,8 +284,8 @@ final class FisHotel_QT_Record {
 		return [
 			self::checkin_line( $answer ),
 			$answer['release_from'] === $answer['release_to']
-				? [ 'Released', $answer['release_to'] ]
-				: [ 'All released by', $answer['release_to'] ],
+				? [ 'Ready to ship', $answer['release_to'] ]
+				: [ 'All ready to ship by', $answer['release_to'] ],
 		];
 	}
 
@@ -301,7 +302,7 @@ final class FisHotel_QT_Record {
 				$last = $answer['release_to'];
 			}
 		}
-		return [ [ 'Every size released by', $last ], [ 'Pick a size to see its dates', null ] ];
+		return [ [ 'Every size ready to ship by', $last ], [ 'Pick a size to see its dates', null ] ];
 	}
 
 	/**
@@ -419,7 +420,7 @@ final class FisHotel_QT_Record {
 	}
 
 	/**
-	 * Whether a cart or checkout line keeps its "QT Complete" pill off.
+	 * Whether a cart or checkout line keeps its "Finished QT" pill off.
 	 *
 	 * @param int $product_id   The parent product.
 	 * @param int $variation_id The line's variation (0 for a one-size fish).
@@ -621,11 +622,11 @@ final class FisHotel_QT_Record {
 		return [ 'look' => 'green', 'tag' => (string) $tag, 'lines' => $lines, 'key' => '', 'current' => false ];
 	}
 
-	/** "Checked in 10-30-26", or "Checked in on different days" with no date. */
+	/** "Received 10-30-26", or "Received on different days" with no date. */
 	private static function checkin_line( array $answer ) {
 		return $answer['checkin_from'] === $answer['checkin_to']
-			? [ 'Checked in', $answer['checkin_to'] ]
-			: [ 'Checked in on different days', null ];
+			? [ 'Received', $answer['checkin_to'] ]
+			: [ 'Received on different days', null ];
 	}
 
 	/** A line as HTML: the grey label, then the day in <time>, written by the US-date helper. */

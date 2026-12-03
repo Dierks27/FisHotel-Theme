@@ -334,6 +334,17 @@ check( 'an origin that is not a list of words: nothing', null === $D::clean( a( 
 $o = $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ '  Coral  Bay ', 'coral bay', '', str_repeat( 'Lagoon ', 12 ) ] ), 'X', $today );
 check( 'origins: trimmed, each once, blanks dropped, at most 40 characters each', is_array( $o ) && 2 === count( $o['origin'] ) && 'Coral Bay' === $o['origin'][0] && mb_strlen( $o['origin'][1] ) <= 40, j( $o ) );
 check( 'not an array: nothing', null === $D::clean( 'ready', 'X', $today ) );
+// Review of 1.35.0 (finding 3 and the guards no test caught: T2, T8, T9).
+check( 'a Finished QT day before the fish were received: nothing (T2)', null === $D::clean( a( 'X', '2026-11-15', '2026-11-10', null, null, '2026-12-13' ), 'X', $today ) );
+check( 'a planned Finished QT day before the fish were received (a tank set up before they came): nothing', null === $D::clean( a( 'X', '2026-11-15', null, '2026-10-15', null, '2026-12-13' ), 'X', $today ) );
+check( 'a planned Ready to ship day before the fish were received (a sale day typed too early): nothing', null === $D::clean( a( 'X', '2026-11-22', null, '2026-12-07', null, '2026-11-01' ), 'X', $today ) );
+check( 'a planned day that is no date: nothing (T9)', null === $D::clean( a( 'X', '2026-11-07', null, 'soon', null, '2026-12-05' ), 'X', $today ) && null === $D::clean( a( 'X', '2026-11-07', null, '2026-11-30', null, '2026-13-01' ), 'X', $today ) );
+check( 'a place that is a number or true: nothing (T8)', null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 42 ] ), 'X', $today ) && null === $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ true ] ), 'X', $today ) );
+$lp = $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented and Extremely Long Lagoon Reef of the Southern Sea' ] ), 'X', $today );
+$lp = is_array( $lp ) ? (string) $lp['origin'][0] : '';
+check( 'a long place is cut at a word with "…" (never mid-word), at most 40 characters', mb_strlen( $lp ) <= 40 && '…' === mb_substr( $lp, -1 ) && 0 === strpos( 'Invented and Extremely Long Lagoon Reef of the Southern Sea', mb_substr( $lp, 0, -1 ) . ' ' ), $lp );
+$mp = $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Invented and Extremely Long Lagoon Reef…' ] ), 'X', $today );
+check( 'a place Misc already cut is printed as it came (not cut again)', is_array( $mp ) && 'Invented and Extremely Long Lagoon Reef…' === $mp['origin'][0], j( $mp ) );
 
 echo "4. the pills' words, pure: Received · Finished QT · Ready to ship · From\n";
 check( 'a day this year: MM-DD', '11-27' === $D::short_day( '2026-11-27', $today ) && '12-05' === $D::short_day( '2026-12-05', $today ) );
@@ -385,6 +396,7 @@ check( 'no "Quarantine:" label, no bold', false === strpos( $h, 'Quarantine' ) &
 $esc = (array) $D::clean( a( 'X', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Isle <b>&</b> "Reef"' ] ), 'X', $today );
 $he  = $D::pills( $esc, $today );
 check( 'an origin is plain words: tags gone, escaped once', false === strpos( $he, '<b>' ) && false !== strpos( $he, 'Isle &amp; &quot;Reef&quot;' ) && false === strpos( $he, '&amp;amp;' ), $he );
+check( 'the title is escaped too: a quote in a place never ends the attribute (T17)', false !== strpos( $he, 'title="From Isle &amp; &quot;Reef&quot;"' ) && false !== strpos( $he, '<span class="fh-sr-only">From Isle &amp; &quot;Reef&quot;.</span>' ), $he );
 
 echo "6. raw rows\n";
 $rows = FisHotel_Invoice_Lines::raw_fish_rows( $json900 );
@@ -698,7 +710,9 @@ foreach ( [ 'inc/invoice-qt-dates.php', 'inc/qt-record.php', 'woocommerce/cart/c
 check( 'no customer string with "release" in the invoice dates, the fish page\'s box or the cart and checkout templates', [] === $found, j( $found ) );
 foreach ( [ 'woocommerce/cart/cart.php', 'woocommerce/checkout/review-order.php' ] as $f ) {
 	$t = (string) file_get_contents( $root . '/' . $f );
-	check( "$f: the cart pill says \"Finished QT\" (was \"QT Complete\"), its look unchanged", false !== strpos( $t, "<span class=\"fh-cart-pill fh-cart-pill--qt\"><?php esc_html_e( 'Finished QT', 'fishotel' ); ?></span>" ) && false === strpos( $t, "'QT Complete'" ) );
+	// Review finding 4: the words come from FisHotel_QT_Record::cart_pill() — "Finished QT" while the dates are
+	// shown, "QT Complete" (as before 1.35.0) while they are not (tests/qt-record-test.php covers the words).
+	check( "$f: the cart pill's words from cart_pill(), its look unchanged", false !== strpos( $t, "<span class=\"fh-cart-pill fh-cart-pill--qt\"><?php echo esc_html( \$qt_pill ); ?></span>" ) && false !== strpos( $t, 'FisHotel_QT_Record::cart_pill( $product_id, $cart_item )' ) );
 }
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";

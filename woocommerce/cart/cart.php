@@ -113,10 +113,12 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 
 					$is_fish_item = function_exists( 'fishotel_is_quarantined_fish' )
 						&& fishotel_is_quarantined_fish( $product_id );
-					// "Finished QT" (was "QT Complete" before 1.35.0) is left off a line the Clean Room's stored
-					// answer says is not released yet (v1.32.0, inc/qt-record.php).
-					$qt_pill = $is_fish_item && ! ( class_exists( 'FisHotel_QT_Record' )
-						&& FisHotel_QT_Record::line_not_released( $product_id, isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0 ) );
+					// The quarantine pill's words (inc/qt-record.php, cart_pill()): "Finished QT" while the
+					// quarantine dates are shown, "QT Complete" as before 1.35.0 while they are not; none on a
+					// line the Clean Room's stored answer says is not released yet (v1.32.0), nor on a sticker.
+					$qt_pill = class_exists( 'FisHotel_QT_Record' )
+						? FisHotel_QT_Record::cart_pill( $product_id, $cart_item )
+						: ( $is_fish_item ? __( 'QT Complete', 'fishotel' ) : '' );
 
 					$unit_price = apply_filters(
 						'woocommerce_cart_item_price',
@@ -188,8 +190,8 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 							<?php foreach ( $variation_pills as $pill_val ) : ?>
 								<span class="fh-cart-pill fh-cart-pill--size"><?php echo esc_html( $pill_val ); ?></span>
 							<?php endforeach; ?>
-							<?php if ( $qt_pill ) : ?>
-								<span class="fh-cart-pill fh-cart-pill--qt"><?php esc_html_e( 'Finished QT', 'fishotel' ); ?></span>
+							<?php if ( '' !== $qt_pill ) : ?>
+								<span class="fh-cart-pill fh-cart-pill--qt"><?php echo esc_html( $qt_pill ); ?></span>
 							<?php endif; ?>
 						</div>
 						<?php endif; ?>

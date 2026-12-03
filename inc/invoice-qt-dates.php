@@ -108,11 +108,13 @@ final class FisHotel_Invoice_QT_Dates {
 	 * One line answer, checked. Null for nothing: not the contract's shape
 	 * (a missing or unknown key, an unknown state, a bad day), a name that
 	 * is not the line's, a check-in day after today, a day that came
-	 * (Finished QT, Ready to ship) after today or before the first check-in,
-	 * a day both came and planned, "ready" without its day (or a ready day
-	 * with another state), an origin that is not a list of words. A planned
-	 * day is kept even when it is already past: Misc names it from the
-	 * records, and the owner wants no hole in what the customer reads.
+	 * (Finished QT, Ready to ship) after today, any Finished QT or Ready to
+	 * ship day (came or planned) before the first check-in (no fish finish
+	 * quarantine before they arrive), a day both came and planned, "ready"
+	 * without its day (or a ready day with another state), an origin that
+	 * is not a list of words. A planned day is kept even when it is already
+	 * past: Misc names it from the records, and the owner wants no hole in
+	 * what the customer reads.
 	 *
 	 * @param mixed  $answer What Misc gave for the line.
 	 * @param string $name   The line's own name.
@@ -160,8 +162,13 @@ final class FisHotel_Invoice_QT_Dates {
 		if ( ( null !== $answer['finished_qt'] && null !== $answer['finished_qt_planned'] ) || ( null !== $answer['ready'] && null !== $answer['ready_planned'] ) ) {
 			return null;
 		}
-		if ( null !== $answer['finished_qt'] && ( $answer['finished_qt'] > $today || $answer['finished_qt'] < $first ) ) {
+		if ( null !== $answer['finished_qt'] && $answer['finished_qt'] > $today ) {
 			return null;
+		}
+		foreach ( [ 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' ] as $key ) {
+			if ( null !== $answer[ $key ] && $answer[ $key ] < $first ) {
+				return null; // never a day before the fish arrived
+			}
 		}
 		if ( ( 'ready' === $state ) !== ( null !== $answer['ready'] ) ) {
 			return null;
@@ -195,12 +202,25 @@ final class FisHotel_Invoice_QT_Dates {
 		];
 	}
 
-	/** A place as printed: plain words (tags dropped, spaces folded), at most ORIGIN_MAX characters. */
+	/**
+	 * A place as printed: plain words (tags dropped, spaces folded), at most
+	 * ORIGIN_MAX characters — cut as Misc cuts it (Line_Dates::short()): at
+	 * the last space in the second half, then "…", so a place Misc already
+	 * cut is printed as it came and never cut mid-word.
+	 */
 	private static function place( $text ) {
 		$text = html_entity_decode( strip_tags( (string) $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		$text = trim( (string) preg_replace( '/[\x00-\x1F\x7F\s]+/u', ' ', $text ) );
-		$cut  = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::ORIGIN_MAX, 'UTF-8' ) : substr( $text, 0, self::ORIGIN_MAX );
-		return rtrim( (string) $cut );
+		$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $text, 'UTF-8' ) : strlen( $text );
+		if ( $len <= self::ORIGIN_MAX ) {
+			return $text;
+		}
+		$cut = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::ORIGIN_MAX - 1, 'UTF-8' ) : substr( $text, 0, self::ORIGIN_MAX - 1 );
+		$sp  = function_exists( 'mb_strrpos' ) ? mb_strrpos( $cut, ' ', 0, 'UTF-8' ) : strrpos( $cut, ' ' );
+		if ( false !== $sp && $sp >= (int) floor( self::ORIGIN_MAX / 2 ) ) {
+			$cut = function_exists( 'mb_substr' ) ? mb_substr( $cut, 0, $sp, 'UTF-8' ) : substr( $cut, 0, $sp );
+		}
+		return rtrim( (string) $cut, ' ,;:&/-' ) . "\u{2026}";
 	}
 
 	/**

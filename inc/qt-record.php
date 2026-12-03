@@ -447,6 +447,49 @@ final class FisHotel_QT_Record {
 	}
 
 	/**
+	 * The words of a cart or checkout line's quarantine pill ('' = no pill):
+	 *
+	 *   - while Misc shows the quarantine dates (fishotel_cleanroom_dates_shown(),
+	 *     Misc 0.46.28+): "Finished QT" — the owner's words, the same as the
+	 *     invoice lines — on a quarantined fish the records do not call
+	 *     unreleased (line_not_released()), never on a sticker giveaway line
+	 *     (cart item data fh_sticker: no fish);
+	 *   - switched off, or Misc older or missing: exactly as before 1.35.0,
+	 *     "QT Complete" on every quarantined-fish line (the sticker line too,
+	 *     as it always did).
+	 *
+	 * @param int   $product_id The parent product.
+	 * @param array $cart_item  The cart line (variation_id, fh_sticker).
+	 * @return string
+	 */
+	public static function cart_pill( $product_id, $cart_item ) {
+		$cart_item = is_array( $cart_item ) ? $cart_item : [];
+		$on        = self::dates_shown();
+		if ( $on && ! empty( $cart_item['fh_sticker'] ) ) {
+			return '';
+		}
+		if ( (int) $product_id <= 0 || ! function_exists( 'fishotel_is_quarantined_fish' ) || ! fishotel_is_quarantined_fish( (int) $product_id ) ) {
+			return '';
+		}
+		if ( self::line_not_released( (int) $product_id, isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0 ) ) {
+			return '';
+		}
+		return $on ? __( 'Finished QT', 'fishotel' ) : __( 'QT Complete', 'fishotel' );
+	}
+
+	/** Whether Misc shows the quarantine dates now (its switch); false when Misc cannot say. */
+	public static function dates_shown() {
+		if ( ! function_exists( 'fishotel_cleanroom_dates_shown' ) ) {
+			return false;
+		}
+		try {
+			return true === fishotel_cleanroom_dates_shown();
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
 	 * Misc's answer for a product, as the fish page reads it (null when the
 	 * switch is off, Misc is missing, or there is no record). For other
 	 * theme modules, so that every page reaches Misc through this one door

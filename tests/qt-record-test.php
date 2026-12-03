@@ -109,6 +109,9 @@ if ( ! $NO_MISC ) {
 		return isset( $GLOBALS['facts'][ $id ] ) ? $GLOBALS['facts'][ $id ] : null;
 	}
 	function fishotel_cleanroom_size_key( $v ) { return trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( trim( (string) $v ) ) ), '-' ); }
+	// Misc 0.46.28+: whether the quarantine dates are shown (the switch).
+	$GLOBALS['dates_shown'] = true;
+	function fishotel_cleanroom_dates_shown() { return $GLOBALS['dates_shown']; }
 }
 
 require_once dirname( __DIR__ ) . '/inc/us-dates.php';
@@ -399,6 +402,27 @@ forget();
 $GLOBALS['facts'][501] = facts( ans( 'waiting', '2026-11-07' ) );
 check( '20 an answer that fails clean(): the pill', false === $R::line_not_released( 501, 0 ) );
 
+// Review of 1.35.0, finding 4: the pill's words follow the switch, and a sticker is no fish.
+echo "cart_pill(): the words of the cart and checkout pill\n";
+check( 'cart_pill() exists', method_exists( $R, 'cart_pill' ) );
+if ( method_exists( $R, 'cart_pill' ) ) {
+	forget();
+	$GLOBALS['facts'][501] = facts( rel( '2026-10-05', '2026-11-03' ) );
+	$GLOBALS['dates_shown'] = true;
+	check( 'dates shown: a ready fish says "Finished QT"', 'Finished QT' === $R::cart_pill( 501, [ 'variation_id' => 0 ] ) );
+	check( 'dates shown: a free sticker line gets no pill (it is no fish)', '' === $R::cart_pill( 501, [ 'variation_id' => 0, 'fh_sticker' => 'free' ] ) );
+	check( 'dates shown: not a quarantined fish (dry goods): no pill', '' === $R::cart_pill( 777, [] ) );
+	forget();
+	$GLOBALS['facts'][501] = facts( bare( 'in_quarantine' ) );
+	check( 'dates shown: a fish still in QT: no pill', '' === $R::cart_pill( 501, [] ) );
+	forget();
+	$GLOBALS['facts'][501] = null;
+	$GLOBALS['dates_shown'] = false;
+	check( 'switch off: "QT Complete", as before 1.35.0', 'QT Complete' === $R::cart_pill( 501, [] ) );
+	check( 'switch off: the sticker line keeps its old pill too (the site exactly as before)', 'QT Complete' === $R::cart_pill( 501, [ 'fh_sticker' => 'free' ] ) );
+	$GLOBALS['dates_shown'] = true;
+}
+
 // ── 63, 64, 65, 68: the Coming Soon panel ────────────────────────────────
 echo "the Coming Soon panel\n";
 $moment = gmmktime( 15, 0, 0, 12, 5, 2026 ); // Sat 12-05-26 9:00 AM CST
@@ -406,6 +430,9 @@ $cs     = new WC_Product( 503 );
 $obsf   = facts( ans( 'observation', '2026-11-07', null, '2026-12-05' ) );
 function panel_now( $product, $ts, $obs ) { ob_start(); fishotel_cs_render_arrival_panel( $product, $ts, $obs ); return ob_get_clean(); }
 function panel_131( $product, $ts ) { ob_start(); fishotel_cs_render_arrival_panel_131( $product, $ts ); return ob_get_clean(); }
+// The owner's words since 1.35.0 (review finding 5): no customer reads "release", so the one 1.31.0 phrase that
+// said it reads "available when ready"; every other byte of the 1.31.0 panel stays.
+function panel_131w( $product, $ts ) { return str_replace( 'available at release', 'available when ready', panel_131( $product, $ts ) ); }
 forget();
 $GLOBALS['facts'][503] = $obsf;
 $obs = $R::panel( 503, $moment );
@@ -436,12 +463,13 @@ foreach ( $panel_cases as $why => $f ) {
 	forget();
 	$GLOBALS['facts'][503] = $f;
 	$o = $R::panel( 503, $moment );
-	check( "64 $why: the 1.31.0 panel, byte for byte", null === $o && panel_131( $cs, $moment ) === panel_now( $cs, $moment, $o ) );
+	check( "64 $why: the 1.31.0 panel, byte for byte (but \"available when ready\")", null === $o && panel_131w( $cs, $moment ) === panel_now( $cs, $moment, $o ) );
 }
-check( '64 no third argument at all: byte for byte 1.31.0', panel_131( $cs, $moment ) === ( function () use ( $cs, $moment ) { ob_start(); fishotel_cs_render_arrival_panel( $cs, $moment ); return ob_get_clean(); } )() );
+check( '64 the panel outside observation never says "release" to a customer (it said "3 available at release")', false === stripos( text( panel_now( $cs, $moment, null ) ), 'releas' ) && false !== strpos( text( panel_now( $cs, $moment, null ) ), '3 available when ready' ), text( panel_now( $cs, $moment, null ) ) );
+check( '64 no third argument at all: byte for byte (but "available when ready") 1.31.0', panel_131w( $cs, $moment ) === ( function () use ( $cs, $moment ) { ob_start(); fishotel_cs_render_arrival_panel( $cs, $moment ); return ob_get_clean(); } )() );
 $var_cs = new WC_Product( 504, 'variable' );
-check( '64 a non-fish product (no $obs): byte for byte 1.31.0', panel_131( $var_cs, $moment ) === panel_now( $var_cs, $moment, null ) );
-check( '64 junk for $obs: byte for byte 1.31.0', panel_131( $cs, $moment ) === panel_now( $cs, $moment, [ 'tank' => 'T-12' ] ) && panel_131( $cs, $moment ) === panel_now( $cs, $moment, 'In Observation' ) );
+check( '64 a non-fish product (no $obs): byte for byte (but "available when ready") 1.31.0', panel_131w( $var_cs, $moment ) === panel_now( $var_cs, $moment, null ) );
+check( '64 junk for $obs: byte for byte (but "available when ready") 1.31.0', panel_131w( $cs, $moment ) === panel_now( $cs, $moment, [ 'tank' => 'T-12' ] ) && panel_131w( $cs, $moment ) === panel_now( $cs, $moment, 'In Observation' ) );
 
 // Release morning: today 12-05-26 08:00 CST, the moment 09:00 still ahead.
 $keep = $GLOBALS['now'];
@@ -554,7 +582,7 @@ check( 'the template keeps the literal 1.31.0 panel call', 1 === substr_count( $
 check( 'the template asks FisHotel_QT_Record for a fish only, with $is_unavailable', false !== strpos( $pdp, "( \$is_fish && ! \$is_gift_card && class_exists( 'FisHotel_QT_Record' ) )" ) && false !== strpos( $pdp, 'FisHotel_QT_Record::render( $product, $variations_data, $is_unavailable )' ) && false !== strpos( $pdp, "( \$is_fish && class_exists( 'FisHotel_QT_Record' ) )\n                ? FisHotel_QT_Record::panel( \$product_id, \$cs_release_ts )" ) );
 foreach ( [ 'woocommerce/cart/cart.php', 'woocommerce/checkout/review-order.php' ] as $tpl ) {
 	$src = $files[ $tpl ];
-	check( "25 $tpl: the pill is printed only when the line is not known unreleased", 1 === substr_count( $src, 'FisHotel_QT_Record::line_not_released( $product_id, ' ) && 1 === substr_count( $src, "<?php if ( \$qt_pill ) : ?>" ) && 1 === substr_count( $src, "'Finished QT'" ) && false === strpos( $src, "'QT Complete'" ) );
+	check( "25 $tpl: the pill's words come from FisHotel_QT_Record::cart_pill() (the switch decides them)", 1 === substr_count( $src, 'FisHotel_QT_Record::cart_pill( $product_id, $cart_item )' ) && 1 === substr_count( $src, "<?php if ( '' !== \$qt_pill ) : ?>" ) && 1 === substr_count( $src, 'esc_html( $qt_pill )' ) );
 }
 $js = $files['assets/js/main.js'];
 $early = strpos( $js, "if (typeof window === 'undefined' || typeof document === 'undefined') return;" );

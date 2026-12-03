@@ -94,8 +94,9 @@ function fishotel_cs_render_card_line( $product_id ) {
  * line, a small "Ready to ship" label over the same moment written
  * "Sat 12-05-26 · 9:00 AM CST", "N available when ready" and "Notify Me
  * When Ready" (the owner's words since theme 1.35.0: no customer reads
- * "release" in a quarantine panel). Without $obs (every other product,
- * every other answer) it prints exactly as 1.31.0.
+ * "release" anywhere). Without $obs (every other product, every other
+ * answer) it prints exactly as 1.31.0 but for one phrase: "N available at
+ * release" reads "N available when ready" there too.
  *
  * @param WC_Product $product
  * @param int        $release_ts
@@ -129,7 +130,7 @@ function fishotel_cs_render_arrival_panel( $product, $release_ts, $obs = null ) 
 	if ( $stock_qty > 0 ) {
 		$avail_line .= ' <span class="fh-arrival-panel__avail-sep">·</span> ' . sprintf(
 			/* translators: %d is stock count */
-			$obs ? esc_html( _n( '%d available when ready', '%d available when ready', $stock_qty, 'fishotel' ) ) : esc_html( _n( '%d available at release', '%d available at release', $stock_qty, 'fishotel' ) ),
+			esc_html( _n( '%d available when ready', '%d available when ready', $stock_qty, 'fishotel' ) ),
 			$stock_qty
 		);
 	}

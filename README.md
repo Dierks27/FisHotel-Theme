@@ -105,7 +105,9 @@ attribute, JSON or the fish page (test section 15 marks it and scans every place
 | From | where the fish came from: the fish order's Origin (Misc; only when it has one and the Clean Room setting "Show where fish came from (origin) to customers" is on; it lives under Systems → Settings in Misc) | — |
 
 A shipped line shows the ready day it shipped with (Misc keeps the days as they stood on the day its
-fish went). No Finished QT day is ever before the first Received day: the theme drops an answer that
+fish went). Once the order has left (shipped or completed), a line shows only a ready day its fish reached;
+a planned one is left out, Received and From stay (`left_line()`; the review found "Finished QT 12-18"
+under a fish shipped from the Spa on 12-03). No Finished QT day is ever before the first Received day: the theme drops an answer that
 has one. Misc's Clean Room day (`finished_qt`, `finished_qt_planned`) is checked for its shape and
 then dropped by `clean()`; it is never judged against today or the check-in, so an odd one cannot
 hide a line either.
@@ -125,7 +127,9 @@ hide a line either.
   10-30-26` / `Finished QT 11-27-26`, `Received on different days`, `All finished QT by …`, `Every
   size finished QT by …`; the day is the stored sale day, as before), the Coming Soon panel in its
   observation week (`Finished QT` over the moment the fish is ready, `N available when ready`,
-  `Notify Me When Ready`), the Coming Soon panel outside that week (`N available when ready`, was `N
+  `Notify Me When Ready`; it turns to this on the day Misc says the fish is in observation, so a fish
+  late in the Spa keeps `Arriving Soon` until it moves — left as it is for the owner to decide, the
+  theme cannot tell it apart without Misc), the Coming Soon panel outside that week (`N available when ready`, was `N
   available at release`) or the cart pill — words only, no layout change, no other day. The tests
   scan all of them.
 - **The cart and checkout pill** (`FisHotel_QT_Record::cart_pill()`): `Finished QT` while Misc shows
@@ -139,11 +143,13 @@ hide a line either.
   weight 500, 16px line.
 - **Wrapping:** a capsule has two parts, the label and the day; the label and each date never break,
   so a date never splits at its dashes. The row wraps between capsules; in a cell too narrow for one
-  capsule (the product column of My Account on a phone) it wraps between its two parts, and the
-  words of a long place wrap inside their capsule (found on the walk at 390px: "Invented Isle &
-  Lagoon Reef" ran out of its capsule). In the order tables
-  the capsules never make the product column wider (`contain: inline-size`), so the price column
-  stays where it is with no dates. In the checkout and cart lists each name has its row of capsules
+  capsule it wraps between its two parts, and the words of a long place wrap inside their capsule
+  (found on the walk at 390px: "Invented Isle & Lagoon Reef" ran out of its capsule). In the order
+  tables the capsules never make the product column wider (`contain: inline-size`), so on a wide
+  screen the price column stays where it is with no dates. On a phone (767px and less) an order table
+  that holds capsules gives its price column only the room its price needs (`:has(.fh-inv-qt-pills)`),
+  so the capsules keep one line on My Account as on the approved mock-up; with no capsules the table is
+  as before. In the checkout and cart lists each name has its row of capsules
   under it. Nothing scrolls sideways.
 - On an invoice written with `<br>` lines, the `<br>` right after the capsules is hidden.
 
@@ -181,7 +187,7 @@ invoice's `_fh_invoice_lines`, as `FisHotel_Invoice_Lines::raw_fish_rows()` give
 once per order or invoice per page, checks each answer (exactly `name, state, checked_in,
 finished_qt, finished_qt_planned, ready, ready_planned, origin`; real dates; no check-in and no day
 that came after today; a day never both came and planned; the answer's name equal to the line's
-name; no ready day, came or planned, before the first check-in; the origin a
+name; a ready day that came never before the last check-in, a planned one never before the first; the origin a
 list of plain words, cut as Misc cuts it — at a word with "…", at most 40 characters — so a place Misc
 already cut is printed as it came) and prints nothing on any doubt. It does not look
 products up by name or read the fish-page answer (`FisHotel_QT_Record::answer()`), which only knows
@@ -201,8 +207,8 @@ written in the theme's files that still said "checked in", "cleared", "release" 
 about a fish now reads: the footer line `Every fish received, observed, treated, and finished QT
 before it ever reaches your tank.` (medication pages: `Every fish received and observed before it
 ever reaches your tank.`, still with no treatment word — "QT" is one there); the Hotel Journal entry type `Finished QT`
-(was `Cleared`; its stored type `cleared` and green style are unchanged); the cart's heading `Your
-Reservations` (was `Checked In`); the home page's first stage `Received` (was `Check-In`) and its
+(was `Cleared`; its stored type `cleared` and green style are unchanged); the cart card's eyebrow `Items`
+over `Price · Qty · Total` (was `Checked In`; not a second `Your Reservations` under the page title); the home page's first stage `Received` (was `Check-In`) and its
 "it ships only once it has finished QT"; the QT Scheduler's last marker `End QT — quarantine
 finished.`; and these defaults, which show only where the owner never saved their own text: the first
 quarantine stage `Received` ("… before any fish goes in."), the empty cart's `No fish in your cart

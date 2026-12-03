@@ -52,6 +52,9 @@ foreach ( $files as $rel => $old ) {
 	qtw_check( "$rel: none of the old words", '' !== $src && ! preg_match( $old, $src ) );
 }
 
+// Review of the two days (nit): the cart card's eyebrow said "Your Reservations" right under the page title
+// "Your Reservations". It now names what the card lists, "Items", over "Price · Qty · Total".
+qtw_check( 'the cart card\'s eyebrow is "Items", not a second "Your Reservations"', false !== strpos( qtw_src( 'woocommerce/cart/cart.php' ), "<span class=\"fh-cart-card__eyebrow\"><?php esc_html_e( 'Items', 'fishotel' ); ?></span>" ) && false === strpos( qtw_src( 'woocommerce/cart/cart.php' ), "esc_html_e( 'Your Reservations'" ) );
 qtw_check( 'the Hotel Journal entry type reads "Finished QT"', false !== strpos( qtw_src( 'inc/hotel-journal.php' ), "'label' => 'Finished QT'" ) );
 qtw_check( 'the protocol lines\' description names Systems', false !== strpos( qtw_src( 'inc/admin-settings.php' ), 'These two lines show on a fish page when Systems has no quarantine dates for that fish.' ) );
 qtw_check( 'the protocol lines\' description (staff) says what customers see instead: Received and Finished QT, the ready-to-ship day', false !== strpos( qtw_src( 'inc/admin-settings.php' ), 'When it has them, customers see Received and Finished QT instead; Finished QT is the day the fish is ready to ship, not the day it moved into the Clean Room.' ) );

@@ -58,8 +58,10 @@
  * A line over two or more groups: "Received 10-25 & 11-03" (each day), the
  * latest ready day as Finished QT (Misc's combine()), the places "A & B" /
  * "A, B +1". A line that already shipped: the ready day it shipped with
- * (Misc keeps it). The origin capsule only when Misc names a place; the
- * Finished QT capsule only when Misc gives a ready day (set or planned).
+ * (Misc keeps it); once the order has left (shipped or completed), only a
+ * ready day the fish reached (left_line()). The origin capsule only when
+ * Misc names a place; the Finished QT capsule only when Misc gives a ready
+ * day (set or planned).
  * Days are MM-DD, with "-YY" only when the year is not this one; the title
  * has the full MM-DD-YY ("Finished QT 12-08-26 (planned)").
  *
@@ -101,6 +103,12 @@ final class FisHotel_Invoice_QT_Dates {
 
 	/** The only keys a line answer may hold (Misc Line_Dates::ANSWER_KEYS). */
 	const ANSWER_KEYS = [ 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ];
+
+	/**
+	 * An order in one of these statuses has left (Misc Reserve::LEFT_STATUSES):
+	 * its lines show only a ready day their fish reached (left_line()).
+	 */
+	const LEFT_STATUSES = [ 'shipped', 'completed' ];
 
 	/** The longest place printed (characters); Misc cuts there too. */
 	const ORIGIN_MAX = 40;
@@ -217,6 +225,23 @@ final class FisHotel_Invoice_QT_Dates {
 			'finished_planned' => null === $answer['ready'] && null !== $finished,
 			'origin'           => array_values( $places ),
 		];
+	}
+
+	/**
+	 * A line whose order has left (LEFT_STATUSES): only a ready day the fish
+	 * REACHED is its Finished QT; a planned one is left out (the fish went
+	 * before it, so "Finished QT 12-18" under a fish shipped 12-03 would be
+	 * untrue). Received and From stay. A reached day is kept as it is.
+	 *
+	 * @param array $clean From clean().
+	 * @return array
+	 */
+	public static function left_line( array $clean ) {
+		if ( ! empty( $clean['finished_planned'] ) ) {
+			$clean['finished']         = null;
+			$clean['finished_planned'] = false;
+		}
+		return $clean;
 	}
 
 	/**
@@ -750,8 +775,12 @@ final class FisHotel_Invoice_QT_Dates {
 		}
 		$today = self::today();
 		$id    = (string) $item->get_id();
+		$left  = $order instanceof WC_Order && $order->has_status( self::LEFT_STATUSES );
 		if ( $fish ) {
 			$clean = isset( $answers[ $id ] ) ? self::clean( $answers[ $id ], $item->get_name(), $today ) : null;
+			if ( null !== $clean && $left ) {
+				$clean = self::left_line( $clean );
+			}
 			return null === $clean ? [] : [ [ 'name' => '', 'pill' => self::pills( $clean, $today ) ] ];
 		}
 		$rows = [];
@@ -762,6 +791,7 @@ final class FisHotel_Invoice_QT_Dates {
 			}
 			$clean = self::clean( $answers[ $key ], $line['name'], $today );
 			if ( null !== $clean ) {
+				$clean  = $left ? self::left_line( $clean ) : $clean;
 				$rows[] = [ 'name' => $line['name'] . ' × ' . max( 1, (int) $line['qty'] ), 'pill' => self::pills( $clean, $today ) ];
 			}
 		}

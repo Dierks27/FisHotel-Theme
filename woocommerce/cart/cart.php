@@ -62,7 +62,7 @@ $subtitle   = fishotel_cart_resolve_subtitle( $sub_tpl, $cart_count );
 			        only tests for the class's existence, so any wrapper qualifies. */ ?>
 			<section class="fh-cart-card fh-cart-items woocommerce-cart-form__contents">
 				<header class="fh-cart-card__header">
-					<span class="fh-cart-card__eyebrow"><?php esc_html_e( 'Your Reservations', 'fishotel' ); ?></span>
+					<span class="fh-cart-card__eyebrow"><?php esc_html_e( 'Items', 'fishotel' ); ?></span>
 					<span class="fh-cart-card__cols"><?php esc_html_e( 'Price · Qty · Total', 'fishotel' ); ?></span>
 				</header>
 

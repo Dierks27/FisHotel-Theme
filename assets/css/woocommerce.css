@@ -2657,10 +2657,11 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    label and each date never break, so a date never splits at its dashes,
    while the words of a long place may wrap inside its capsule. The row wraps
    between pills; a pill is never wider than its cell: in a cell too narrow
-   for it (My Account on a phone) it wraps between its two parts into a
-   small rounded box, and in the order tables the pills never make the
-   product column wider (contain: inline-size), so the price column stays
-   exactly where it is with no dates. On an invoice written with <br> lines
+   for it it wraps between its two parts into a small rounded box. In the
+   order tables the pills never make the product column wider (contain:
+   inline-size), so on a wide screen the price column stays exactly where
+   it is with no dates; on a phone the price column shrinks to its price,
+   so the capsules keep one line. On an invoice written with <br> lines
    the <br> after the pills is hidden: they already end the line.
 ───────────────────────────────────────── */
 .fh-inv-qt {
@@ -2702,6 +2703,13 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 .fh-story__prose .fh-inv-qt + br { display: none; }
 .woocommerce-table--order-details .fh-inv-qt,
 .woocommerce-table--order-details .fh-inv-qt-list { contain: inline-size; }
+/* On a phone, an order table that holds capsules gives its price column
+   only the room the price needs, so the product column (and its capsules)
+   gets the rest and a capsule stays on one line. Without capsules (dates
+   switched off) the table is as before. */
+@media (max-width: 767px) {
+  .woocommerce-table--order-details:has(.fh-inv-qt-pills) .product-total { width: 1%; white-space: nowrap; }
+}
 /* The invoice's lines one per row (checkout, cart; an invoice kept as one
    order line): each name, then its row of pills under it. One column, so a
    row of four pills never widens the card or pushes the price; a long name

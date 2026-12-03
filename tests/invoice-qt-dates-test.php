@@ -805,5 +805,90 @@ $GLOBALS['invoice_answers'] = $keep_inv;
 $GLOBALS['order_answers']   = $keep_ord;
 $D::forget();
 
-echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";
+echo "16. review of the two days: a line that has left never shows a Finished QT day it did not reach; phones\n";
+// Review finding 4: a fish shipped from the Spa on 12-03 read "Finished QT 12-18" weeks later. Once the order has
+// left (Misc's own rule: status shipped or completed), only a ready day the fish REACHED is shown; a planned one
+// is left out (Received and From stay). An order still here keeps its planned day.
+check( 'the statuses that mean the order has left are Misc\'s (Reserve::LEFT_STATUSES): shipped, completed', defined( "$D::LEFT_STATUSES" ) && [ 'shipped', 'completed' ] === constant( "$D::LEFT_STATUSES" ) );
+check( 'left_line() exists (pure)', method_exists( $D, 'left_line' ) );
+if ( method_exists( $D, 'left_line' ) ) {
+	$pl = $D::clean( a( 'Example Clown', '2026-11-20', null, '2026-12-05', null, '2026-12-18', [ 'Lagoon Reef' ] ), 'Example Clown', $today );
+	$rl = $D::clean( a( 'Example Goby', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Sample Atoll' ] ), 'Example Goby', $today );
+	$lp = $D::left_line( $pl );
+	check( 'left_line(): a planned ready day is dropped; Received and From stay', is_array( $lp ) && null === $lp['finished'] && false === $lp['finished_planned'] && [ '2026-11-20' ] === $lp['checked_in'] && [ 'Lagoon Reef' ] === $lp['origin'], j( $lp ) );
+	check( 'left_line(): a reached ready day is kept as it is', $rl === $D::left_line( $rl ), j( $D::left_line( $rl ) ) );
+	check( '… and its pills: Received · From, no Finished QT word at all, not even in a title', 'Received 11-20 From Lagoon Reef' === looks( $D::pills( $lp, $today ) ) && false === strpos( $D::pills( $lp, $today ), 'Finished QT' ) );
+}
+$GLOBALS['switch'] = true;
+$GLOBALS['order_answers'][510] = [
+	'31'   => a( 'Example Clown', '2026-11-20', null, '2026-12-05', null, '2026-12-18', [ 'Lagoon Reef' ] ),
+	'32'   => a( 'Example Goby', '2026-10-30', '2026-11-14', null, '2026-11-27', null, [ 'Sample Atoll' ] ),
+	'33:0' => a( 'Example Clown', '2026-11-20', null, '2026-12-05', null, '2026-12-18' ),
+	'33:1' => a( 'Example Goby', '2026-10-30', '2026-11-14', null, '2026-11-27' ),
+];
+$clown = new WC_Order_Item_Product( 31, 'Example Clown', 0, [ '_fh_invoice_fish' => 1 ], 510 );
+$goby  = new WC_Order_Item_Product( 32, 'Example Goby', 0, [ '_fh_invoice_fish' => 1 ], 510 );
+$whole = new WC_Order_Item_Product( 33, 'exleft Invoice (11/25/26)', 900, [ '_fh_invoice_product_id' => 900, '_fh_invoice_lines' => json_encode( [
+	[ 'name' => 'Example Clown', 'qty' => 1, 'price' => 30, 'kind' => 'fish', 'product_id' => 0 ],
+	[ 'name' => 'Example Goby', 'qty' => 1, 'price' => 30, 'kind' => 'fish', 'product_id' => 0 ],
+] ) ], 510 );
+$left_pages = [];
+foreach ( [ 'shipped', 'completed', 'processing', 'on-hold' ] as $status ) {
+	$ord = new WC_Order( 510, $status );
+	foreach ( [ 'view-order', 'order-received' ] as $ep ) {
+		$GLOBALS['endpoint'] = $ep;
+		$D::forget();
+		$c1 = out( function () use ( $D, $clown, $ord ) { $D::order_item( 31, $clown, $ord, false ); } );
+		$g1 = out( function () use ( $D, $goby, $ord ) { $D::order_item( 32, $goby, $ord, false ); } );
+		$w1 = out( function () use ( $D, $whole, $ord ) { $D::order_item( 33, $whole, $ord, false ); } );
+		$left_pages[ "$status $ep" ] = $c1 . $g1 . $w1;
+		if ( in_array( $status, [ 'shipped', 'completed' ], true ) ) {
+			check( "order $status, $ep: a fish that left before its planned ready day shows Received and From only", 'Received 11-20 From Lagoon Reef' === looks( $c1 ), looks( $c1 ) );
+			check( "order $status, $ep: a fish that left after its ready day keeps it", 'Received 10-30 Finished QT 11-27 From Sample Atoll' === looks( $g1 ), looks( $g1 ) );
+			check( "order $status, $ep: an invoice kept as one line, the same rule per fish", 'Example Clown × 1 Received 11-20 Example Goby × 1 Received 10-30 Finished QT 11-27' === looks( $w1 ), looks( $w1 ) );
+			check( "order $status, $ep: the planned day is in no title or screen-reader text either", false === strpos( $c1 . $w1, '12-18' ) );
+		} else {
+			check( "order $status (still here), $ep: the planned ready day is shown", 'Received 11-20 Finished QT 12-18 From Lagoon Reef' === looks( $c1 ) && false !== strpos( $w1, 'Finished QT 12-18' ), looks( $c1 ) );
+		}
+	}
+}
+$GLOBALS['endpoint'] = '';
+$hits = [];
+foreach ( $left_pages as $where => $html ) {
+	foreach ( cr_patterns( [ '2026-11-14', '2026-12-05' ] ) as $p ) {
+		if ( false !== stripos( html_entity_decode( $html, ENT_QUOTES, 'UTF-8' ), $p ) ) {
+			$hits[] = "$where: $p";
+		}
+	}
+}
+check( 'left or not: the Clean Room days of these lines (11-14 reached, 12-05 planned) are on no page', [] === $hits && '' !== implode( '', $left_pages ), j( $hits ) );
+unset( $GLOBALS['order_answers'][510] );
+$D::forget();
+
+// Review finding 5: on a phone, My Account's product column was so narrow that every capsule folded into a
+// two-line box ("Received / 11-02"). On a phone, while the table holds capsules, the price column takes only
+// the room its price needs, so the product column (and its capsules) gets the rest. With no capsules (dates
+// switched off) nothing changes: the rule needs :has(.fh-inv-qt-pills).
+/** The declarations of the rule in an @media holding $media whose selector list holds exactly $sel. */
+function decl_in( array $rules, $media, $sel ) {
+	foreach ( $rules as $r ) {
+		if ( false !== strpos( $r[0], $media ) && in_array( $sel, array_map( 'trim', explode( ',', $r[1] ) ), true ) ) {
+			$out = [];
+			foreach ( explode( ';', $r[2] ) as $d ) {
+				if ( false !== strpos( $d, ':' ) ) { list( $k, $v ) = array_map( 'trim', explode( ':', $d, 2 ) ); $out[ $k ] = $v; }
+			}
+			return $out;
+		}
+	}
+	return [];
+}
+$narrow = decl_in( $rules, 'max-width: 767px', '.woocommerce-table--order-details:has(.fh-inv-qt-pills) .product-total' );
+check( 'phones (767px and less), an order table with capsules: the price column only as wide as its price (width 1%, no wrap)', '1%' === ( $narrow['width'] ?? '' ) && 'nowrap' === ( $narrow['white-space'] ?? '' ), j( $narrow ) );
+check( '… only while the table holds capsules: no rule widens or narrows an order table\'s columns without :has(.fh-inv-qt-pills)', ! array_filter( $rules, function ( $r ) { return preg_match( '/product-(total|name)/', $r[1] ) && false === strpos( $r[1], ':has(.fh-inv-qt-pills)' ); } ) );
+$readme = (string) file_get_contents( $root . '/README.md' );
+check( 'README (review nit): says the rule as the code has it — a ready day that came is never before the LAST check-in; a planned one never before the first', false !== strpos( $readme, 'a ready day that came never before the last check-in, a planned one never before the first' ) && false === strpos( $readme, 'no ready day, came or planned, before the first check-in' ) );
+check( 'README: a line on an order that has left shows only a ready day it reached', false !== strpos( $readme, 'Once the order has left (shipped or completed), a line shows only a ready day its fish reached' ) );
+check( '… and not on a wide screen (the 1440 layout is the approved one)', [] === decl( $rules, '.woocommerce-table--order-details:has(.fh-inv-qt-pills) .product-total' ) );
+
+echo $failures ?"\n$failures FAILED\n" : "\nall passed\n";
 exit( $failures ? 1 : 0 );

@@ -127,7 +127,8 @@ function fishotel_is_valid_delivery_date( $date_ymd ) {
 
 /**
  * The line under the delivery day on the My Account page of an order that
- * is not paid yet and whose day has already passed (v1.34.1), '' otherwise.
+ * is not paid yet and whose day has already passed, or is a day the pay
+ * page will ask to replace (v1.34.1), '' otherwise.
  *
  * The Batch plugin's pay page (10.40.1, FisHotel_Pay_Day) gives such an
  * order a new delivery day before the payment is taken — one the customer
@@ -151,6 +152,15 @@ function fishotel_unpaid_order_day_line( $order, $today_ymd = '' ) {
 		$today_ymd = ( new DateTimeImmutable( 'today', wp_timezone() ) )->format( 'Y-m-d' );
 	}
 	if ( strcmp( $day, (string) $today_ymd ) >= 0 ) {
+		// Not passed. The pay page may still ask for a new day (the shop no
+		// longer delivers on it): its own decision says so, for the order's
+		// customer only.
+		if ( method_exists( 'FisHotel_Pay_Day', 'state' ) ) {
+			$state = (array) FisHotel_Pay_Day::state( $order );
+			if ( ! empty( $state['ask'] ) && empty( $state['stranger'] ) ) {
+				return __( 'This day is no longer available. You will get a new delivery day when you pay.', 'fishotel' );
+			}
+		}
 		return '';
 	}
 	return __( 'This day has passed. You will get a new delivery day when you pay.', 'fishotel' );

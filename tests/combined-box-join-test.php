@@ -285,9 +285,9 @@ pay( 7113 );
 check( 'it joins the box', $box72 === box_of( 7113 ) );
 check( 'the box is not moved to a day that has passed', '2026-12-09' === box_day( $box72 ), box_day( $box72 ) );
 
-echo "\nAn open order of the customer is on its own beside their box, and the customer orders again\n";
+echo "\nAn open order of the customer is on its own beside their box (same day), and the customer orders again\n";
 $box73 = open_box( 7121, 7122, 73, home( 73 ), '2026-12-09' );
-$alone = fh_order( 7123, 'ship', [ 'customer' => 73, 'email' => 'c73@example.test', 'address' => home( 73 ), 'meta' => [ '_fishotel_shipping_date' => '2026-12-10', '_fishotel_piggyback_of' => 7122 ] ] );
+$alone = fh_order( 7123, 'ship', [ 'customer' => 73, 'email' => 'c73@example.test', 'address' => home( 73 ), 'meta' => [ '_fishotel_shipping_date' => '2026-12-09', '_fishotel_piggyback_of' => 7122 ] ] );
 $alone->d['shipping'] = 0;
 $made = boxes_made();
 $t    = told( 73, 'c73@example.test', home( 73 ) );
@@ -299,6 +299,16 @@ check( 'after paying: the new order AND the order that was on its own are in the
 check( 'no second box was made', $made === boxes_made(), 'boxes: ' . boxes_made() );
 check( 'card day = e-mailed day = the day the box keeps', '2026-12-09' === box_day( $box73 ) && '2026-12-09' === emailed_day( 7124 ), box_day( $box73 ) . ' / ' . emailed_day( 7124 ) );
 
+echo "\nThe same, but the order on its own was told another day (December 10; the box keeps December 9)\n";
+$box89 = open_box( 7181, 7182, 89, home( 89 ), '2026-12-09' );
+$alone = fh_order( 7183, 'ship', [ 'customer' => 89, 'email' => 'c89@example.test', 'address' => home( 89 ), 'meta' => [ '_fishotel_shipping_date' => '2026-12-10' ] ] );
+$t     = told( 89, 'c89@example.test', home( 89 ) );
+check( 'the day shown and handed over is the box\'s day: December 9', '2026-12-09' === $t['day'] && 'Wednesday, December 9, 2026' === $t['card_day'], $t['day'] . ' / ' . $t['card_day'] );
+place( 7184, $t );
+pay( 7184 );
+check( 'the new order joins the box', $box89 === box_of( 7184 ) && '2026-12-09' === box_day( $box89 ) );
+check( 'the order with the other day is not moved to a day its customer was not told', 0 === box_of( 7183 ) && '2026-12-10' === (string) $alone->get_meta( '_fishotel_shipping_date' ) && [] === $alone->notes, json_encode( $alone->notes ) );
+
 /* ---- 6. The switches -------------------------------------------------- */
 
 echo "\nAuto-combine switched off (option fishotel_auto_fulfillment = 0)\n";
@@ -307,7 +317,8 @@ $GLOBALS['fh_options']['fishotel_auto_fulfillment'] = '0';
 $t   = told( 74, 'c74@example.test', home( 74 ) );
 $off = place( 7133, $t );
 pay( 7133 );
-check( 'a paid third order is put in no box and gets no note', 0 === box_of( 7133 ) && [ 7131, 7132 ] === box_orders( $box74 ) && [] === $off->notes, json_encode( $off->notes ) );
+check( 'a paid third order is put in no box', 0 === box_of( 7133 ) && [ 7131, 7132 ] === box_orders( $box74 ) );
+check( 'staff get one note, for them only: the checkout said it combines, and combining is switched off', 1 === count( $off->notes ) && has_note( $off, 'switched off' ) && has_note( $off, '#7132' ) && [] === $off->customer_notes, json_encode( $off->notes ) );
 unset( $GLOBALS['fh_options']['fishotel_auto_fulfillment'] );
 
 echo "\nThe $0 shipping rule switched off (option fishotel_checkout_reuse = 0)\n";

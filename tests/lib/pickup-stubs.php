@@ -87,8 +87,20 @@ if ( ! function_exists( 'wp_date' ) ) {
 // Who is logged in: 0 = a visitor who is not logged in. An open order is
 // only ever looked up for the logged-in customer (v1.34.1).
 $GLOBALS['fh_user_id'] = 0;
-function is_user_logged_in() { return (int) $GLOBALS['fh_user_id'] > 0; }
+function is_user_logged_in() { return isset( $GLOBALS['fh_logged_in'] ) ? (bool) $GLOBALS['fh_logged_in'] : (int) $GLOBALS['fh_user_id'] > 0; }
 function get_current_user_id() { return (int) $GLOBALS['fh_user_id']; }
+
+/** A refund of an order: only its shipping lines matter here. */
+class WC_Order_Refund {
+	private $shipping;
+	public function __construct( $shipping_refunded ) { $this->shipping = (float) $shipping_refunded; }
+	public function get_items( $type = 'line_item' ) { return 'shipping' === $type ? [ new FH_Refund_Line( $this->shipping ) ] : []; }
+}
+class FH_Refund_Line {
+	private $total;
+	public function __construct( $total ) { $this->total = $total; }
+	public function get_total() { return -1 * $this->total; }
+}
 
 class WP_Error {
 	private $code;
@@ -244,9 +256,12 @@ class WC_Order {
 	public function set_created_via( $via ) {}
 	public function get_billing_email() { return $this->d['email']; }
 	public function get_billing_last_name() { return isset( $this->d['address']['last_name'] ) ? $this->d['address']['last_name'] : ''; }
-	public function get_billing_postcode() { return $this->part( 'postcode' ); }
-	public function get_billing_address_1() { return $this->part( 'address_1' ); }
-	public function get_address( $type = 'billing' ) { return $this->d['address']; }
+	// 'billing' is only set by a test that needs a billing address different from the shipping one.
+	private function bill( $key ) { $b = isset( $this->d['billing'] ) ? $this->d['billing'] : $this->d['address']; return isset( $b[ $key ] ) ? $b[ $key ] : ''; }
+	public function get_billing_postcode() { return $this->bill( 'postcode' ); }
+	public function get_billing_address_1() { return $this->bill( 'address_1' ); }
+	public function get_billing_city() { return $this->bill( 'city' ); }
+	public function get_address( $type = 'billing' ) { return ( 'billing' === $type && isset( $this->d['billing'] ) ) ? $this->d['billing'] : $this->d['address']; }
 	public function set_address( $address, $type = 'billing' ) { $this->d['address'] = $address; }
 	private function part( $key ) { return isset( $this->d['address'][ $key ] ) ? $this->d['address'][ $key ] : ''; }
 	public function get_shipping_first_name() { return $this->part( 'first_name' ); }
@@ -263,7 +278,11 @@ class WC_Order {
 	public function set_total( $total ) {}
 	public function get_shipping_total() { return $this->d['shipping']; }
 	public function get_total_shipping_refunded() { return 0; }
-	public function get_refunds() { return []; }
+	public function get_refunds() { return isset( $this->d['refunds'] ) ? $this->d['refunds'] : []; }
+	/** null = not paid. A test sets 'paid'; otherwise Processing / Completed orders count as paid. */
+	public function get_date_paid() { return array_key_exists( 'paid', $this->d ) ? $this->d['paid'] : ( in_array( $this->d['status'], [ 'processing', 'completed', 'shipped' ], true ) ? '2026-11-30' : null ); }
+	public function remove_item( $item_id ) { unset( $this->d['items'][ $item_id ] ); }
+	public function delete( $force = false ) { unset( $GLOBALS['fh_orders'][ $this->d['id'] ] ); return true; }
 	public function get_qty_refunded_for_item( $item_id ) { return 0; }
 	public function get_edit_order_url() { return 'https://shop.test/wp-admin/admin.php?page=wc-orders&action=edit&id=' . $this->get_id(); }
 }

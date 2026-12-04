@@ -9,8 +9,8 @@
  * address → shipping charges normally with a soft heads-up.
  *
  * "A customer" is the logged-in account (v1.34.1). A visitor who is not
- * logged in has no existing order here, whatever e-mail is in the checkout
- * session: shipping stays at its price and no notice names an order.
+ * logged in has no existing order here: shipping stays at its price and no
+ * notice names an order.
  *
  * Shipping-class guard: a cart may only piggyback (get $0 shipping) onto a
  * source order that is ALREADY shipping at a tier able to carry it. Live fish

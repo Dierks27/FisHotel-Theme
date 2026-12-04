@@ -4,7 +4,7 @@
  *
  * When a logged-in repeat customer already has an open unshipped order
  * (v1.34.1: a logged-in customer only — a visitor who is not logged in has
- * no open order here, whatever e-mail they typed), the new checkout must ship to the
+ * no open order here), the new checkout must ship to the
  * SAME destination so the order auto-combines (FisHotel_Fulfillment) and
  * piggybacks on the existing shipping charge (FisHotel_Checkout_Reuse,
  * Piece 2b). This module locks the destination at the source:
@@ -88,9 +88,8 @@ class FisHotel_Reorder_Checkout_Lock {
 	 * The logged-in customer's anchor order (their most recent open unshipped
 	 * order), cached per request by account id.
 	 *
-	 * Null for every visitor who is not logged in (v1.34.1): the e-mail in
-	 * the checkout session is only something somebody typed, so it is never
-	 * used to find an order. Everything this class prints or forces — the
+	 * Null for every visitor who is not logged in (v1.34.1): an open order
+	 * is looked up for the logged-in account only. Everything this class prints or forces — the
 	 * card, the shipping boxes, the package address, the address stamped on
 	 * the new order — and everything FisHotel_Checkout_Reuse, the Batch
 	 * plugin's delivery-day lock and the Misc plugin's sticker letter read
@@ -311,6 +310,15 @@ class FisHotel_Reorder_Checkout_Lock {
 		}
 		$ship = self::anchor_shipping( $order );
 		$num  = $order->get_order_number();
+		// One order number on the page: when the shipping line names the open
+		// order this cart rides with (FisHotel_Checkout_Reuse), the card names
+		// that same order. Both go to the address shown here.
+		if ( class_exists( 'FisHotel_Checkout_Reuse' ) && method_exists( 'FisHotel_Checkout_Reuse', 'host_order_for_cart' ) ) {
+			$host = FisHotel_Checkout_Reuse::host_order_for_cart();
+			if ( $host instanceof WC_Order ) {
+				$num = $host->get_order_number();
+			}
+		}
 		$name = trim( (string) ( $ship['first_name'] ?? '' ) . ' ' . (string) ( $ship['last_name'] ?? '' ) );
 
 		$line2 = trim( implode( ', ', array_filter( [

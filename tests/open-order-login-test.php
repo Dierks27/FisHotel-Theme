@@ -80,7 +80,7 @@ class FST_Shipment {
 /**
  * Who is at the checkout. $logged_in_as = the account id, 0 for a visitor
  * who is not logged in. $session_email = the e-mail WooCommerce holds for
- * this visitor (typed in the form, or sent to the Store API). $session_id =
+ * this visitor (however it got there). $session_id =
  * the customer id WooCommerce's session object reports (0 for a visitor).
  */
 function visitor( $logged_in_as, $session_email, array $address, $session_id = null ) {
@@ -128,7 +128,7 @@ function everything_shown( array $dest ) {
 // The invented customers.
 $home_a  = fh_address( '12 Sample Lane', 'MN' );              // customer 51 (has an account)
 $home_g  = [ 'first_name' => 'Robin', 'last_name' => 'Madeup', 'address_1' => '40 Pretend Street', 'address_2' => '', 'city' => 'Mockville', 'state' => 'WI', 'postcode' => '53000', 'country' => 'US' ]; // a customer who ordered without an account
-$home_s  = [ 'first_name' => 'Sam', 'last_name' => 'Stranger', 'address_1' => '9 Nowhere Loop', 'address_2' => '', 'city' => 'Fakeville', 'state' => 'IA', 'postcode' => '50000', 'country' => 'US' ];   // the visitor's own address
+$home_s  = [ 'first_name' => 'Sam', 'last_name' => 'Visitor', 'address_1' => '9 Nowhere Loop', 'address_2' => '', 'city' => 'Fakeville', 'state' => 'IA', 'postcode' => '50000', 'country' => 'US' ];   // the visitor's own address
 $account = fh_order( 6101, 'ship', [ 'customer' => 51, 'email' => 'account@example.test', 'address' => $home_a ] );
 $guest   = fh_order( 6102, 'ship', [ 'customer' => 0, 'email' => 'guest@example.test', 'address' => $home_g, 'meta' => [ '_fishotel_shipping_date' => '2026-12-09' ] ] );
 
@@ -165,11 +165,11 @@ foreach ( $secrets as $typed => $needles ) {
 	check( 'the card prints nothing', '' === card_html(), card_html() );
 	$shown = everything_shown( $dest );
 	$found = array_values( array_filter( $needles, static function ( $n ) use ( $shown ) { return false !== strpos( $shown, $n ); } ) );
-	check( 'nothing of the other order reaches the page: number, street, town, ZIP, name, day', [] === $found, json_encode( $found ) );
+	check( 'the page holds nothing of any other order', [] === $found, json_encode( $found ) );
 	check( 'no notice at all is queued', [] === $GLOBALS['fh_notices'], json_encode( $GLOBALS['fh_notices'] ) );
 	$rates = FisHotel_Checkout_Reuse::maybe_zero_shipping( [ 'flat_rate:1' => rate() ], [ 'destination' => $dest ] );
 	check( 'shipping stays at its price, the label unchanged', 59.99 === $rates['flat_rate:1']->get_cost() && 'UPS Overnight' === $rates['flat_rate:1']->get_label(), $rates['flat_rate:1']->get_label() . ' ' . $rates['flat_rate:1']->get_cost() );
-	check( 'the same when the visitor types the other order\'s own address (a guess earns nothing)', 59.99 === FisHotel_Checkout_Reuse::maybe_zero_shipping( [ 'flat_rate:1' => rate() ], [ 'destination' => visitor( 0, $typed, 'guest@example.test' === $typed ? $home_g : $home_a ) ] )['flat_rate:1']->get_cost() );
+	check( 'the same whatever address is in the form', 59.99 === FisHotel_Checkout_Reuse::maybe_zero_shipping( [ 'flat_rate:1' => rate() ], [ 'destination' => visitor( 0, $typed, 'guest@example.test' === $typed ? $home_g : $home_a ) ] )['flat_rate:1']->get_cost() );
 	$dest = visitor( 0, $typed, $home_s );
 	check( 'host_order_for_cart() names no order (the Batch plugin reads this)', null === FisHotel_Checkout_Reuse::host_order_for_cart( $dest ) );
 	$tagged = FisHotel_Checkout_Reuse::tag_packages( [ [ 'destination' => $dest ] ] );
@@ -280,6 +280,7 @@ check( 'the two orders of the account are put in one box', box_of( 6304 ) > 0 &&
 check( 'the order paid without logging in is still on its own', 0 === box_of( 6302 ) );
 $other = fh_order( 6305, 'ship', [ 'customer' => 52, 'email' => 'guest@example.test', 'address' => $home_g ] );
 FisHotel_Fulfillment::maybe_auto_create( 6305 );
-check( 'an account\'s paid order is never joined to another person\'s order by e-mail (as before)', 0 === box_of( 6305 ) && [] === $other->notes, json_encode( $other->notes ) );
+check( 'an account\'s paid order is never joined to another person\'s order by e-mail (as before)', 0 === box_of( 6305 ) && 0 === box_of( 6102 ) );
+check( 'staff get one note on it, for them only, naming the open order with that e-mail (tests/same-email-note-test.php)', 1 === count( $other->notes ) && false !== strpos( (string) $other->notes[0], '#6102' ) && [] === $other->customer_notes, json_encode( $other->notes ) );
 
 finish();

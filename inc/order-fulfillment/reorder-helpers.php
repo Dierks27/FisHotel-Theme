@@ -54,20 +54,23 @@ function fishotel_reorder_customer_id() {
  * to ride in). An order in a combined box that is still open does count:
  * the next order joins that box.
  *
+ * It is the newest order that can still take another one. An order that
+ * cannot (its box has left, every line is packed) is passed over, exactly
+ * as the $0 shipping rule and the payment step pass it over
+ * (fishotel_get_open_unshipped_orders_for_customer()): the card, the
+ * shipping line and the box are then decided from the same orders.
+ *
  * @param int $customer_id_or_email The customer's account id (the name is kept for callers written before v1.34.1).
  * @return WC_Order|null
  */
 function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email ) {
-	// The newest order that is not a local pickup decides, exactly as the
-	// newest order decided before v1.33.0: when it is filtered out (a box has
-	// left, fully shipped, a combined box) there is no open order. Only a
-	// pickup is passed over, so a newest pickup never hides the shipped order
-	// behind it — and nothing changes for a customer with no pickup.
 	foreach ( fishotel_open_order_candidates( $customer_id_or_email, 10 ) as $order ) {
 		if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order ) ) {
 			continue;
 		}
-		return fishotel_open_order_is_unshipped( $order ) ? $order : null;
+		if ( fishotel_open_order_is_unshipped( $order ) ) {
+			return $order;
+		}
 	}
 	return null;
 }
@@ -203,10 +206,40 @@ function fishotel_day_has_passed( $ymd ) {
 }
 
 /**
+ * True when a stored delivery day is a real day that can still happen:
+ * written YYYY-MM-DD and not before today.
+ *
+ * @param string $ymd
+ * @return bool
+ */
+function fishotel_day_is_ahead( $ymd ) {
+	$ymd = (string) $ymd;
+	return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $ymd ) && ! fishotel_day_has_passed( $ymd );
+}
+
+/**
+ * True when two orders with these delivery days can share a box without
+ * either customer promise being broken: the days are the same, or one of
+ * them is no promise at all (no day, an unreadable day, a day that has
+ * passed — such a day gives way to the other).
+ *
+ * @param string $a YYYY-MM-DD or ''.
+ * @param string $b YYYY-MM-DD or ''.
+ * @return bool
+ */
+function fishotel_days_agree( $a, $b ) {
+	if ( ! fishotel_day_is_ahead( $a ) || ! fishotel_day_is_ahead( $b ) ) {
+		return true;
+	}
+	return (string) $a === (string) $b;
+}
+
+/**
  * The day a box keeps when orders with these days share it: the earliest
  * day that has not passed; when every day has passed, the earliest of
  * them; '' when there is no day at all. A day that has passed never wins
- * over a day that can still happen.
+ * over a day that can still happen. Text that is not a YYYY-MM-DD day is
+ * not a day and is ignored.
  *
  * @param string[] $days YYYY-MM-DD strings; empty ones are ignored.
  * @return string
@@ -216,7 +249,7 @@ function fishotel_day_a_box_keeps( array $days ) {
 	$passed = [];
 	foreach ( $days as $day ) {
 		$day = (string) $day;
-		if ( '' === $day ) {
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ) {
 			continue;
 		}
 		if ( fishotel_day_has_passed( $day ) ) {

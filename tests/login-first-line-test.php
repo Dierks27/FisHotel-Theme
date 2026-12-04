@@ -11,9 +11,9 @@
  *     to the log-in page that comes back to the page they were on; nothing
  *     for a logged-in customer; the log-in form only goes back to an
  *     address on this site;
- *   - woocommerce/checkout/form-checkout.php: WooCommerce's standard check
- *     ("You must be logged in to checkout.") runs before any part of the
- *     form is printed, and the line is printed above the form;
+ *   - woocommerce/checkout/form-checkout.php: the order form is printed
+ *     for every visitor (it never stops on the shop's account settings),
+ *     and the line is printed above the form;
  *   - woocommerce/myaccount/form-login.php: the log-in form carries the way
  *     back;
  *   - a customer's invoice page prints the line above its button.
@@ -152,15 +152,16 @@ if ( $have ) {
 
 echo "\nThe checkout template\n";
 $tpl   = (string) file_get_contents( $theme . '/woocommerce/checkout/form-checkout.php' );
-$check = strpos( $tpl, '! $checkout->is_registration_enabled() && $checkout->is_registration_required() && ! is_user_logged_in()' );
-check( 'it makes WooCommerce\'s standard check: registration off, an account required, not logged in', false !== $check );
-check( 'with WooCommerce\'s standard words and filter', false !== strpos( $tpl, "apply_filters( 'woocommerce_checkout_must_be_logged_in_message', __( 'You must be logged in to checkout.', 'woocommerce' ) )" ) );
 $form = strpos( $tpl, '<form name="checkout" method="post"' ); // the form tag itself, not a comment that mentions it
-check( 'the check comes before the checkout form', false !== $check && false !== $form && $check < $form );
-$after_check = false !== $check ? substr( $tpl, $check, 1800 ) : '';
-check( 'when it applies the template stops there (return) after offering the log-in form that comes back to the checkout', false !== strpos( $after_check, 'return;' ) && false !== strpos( $after_check, 'woocommerce_login_form(' ) && false !== strpos( $after_check, "'redirect' => wc_get_checkout_url()" ), $after_check );
-$stop = false !== $check ? strpos( $tpl, 'return;', $check ) : false;
-check( 'no billing box, no hook of the customer details and no order button are printed before that stop', false !== $stop && false === strpos( substr( $tpl, 0, $stop ), "do_action( 'woocommerce_checkout_billing' )" ) && false === strpos( substr( $tpl, 0, $stop ), 'woocommerce_checkout_before_customer_details' ) && false === strpos( substr( $tpl, 0, $stop ), 'woocommerce_checkout_payment()' ) );
+$top  = false !== $form ? substr( $tpl, 0, $form ) : $tpl;
+// Whatever the shop's two account settings say, a new customer always gets
+// the order form (as before 1.34.1): WooCommerce itself makes the account
+// when one is required. A page that only says "log in" would stop every
+// first-time buyer of a shop that has both settings switched off.
+check( 'the order form is printed for every visitor: the template never stops on the account settings', false === strpos( $tpl, 'is_registration_required()' ) && false === strpos( $tpl, 'is_registration_enabled()' ) );
+check( 'no "You must be logged in to checkout." page is printed in place of the form', false === strpos( $tpl, 'You must be logged in' ) && false === strpos( $tpl, 'woocommerce_checkout_must_be_logged_in_message' ) );
+check( 'the only early stop before the form is the "session has expired" one', 1 === substr_count( $top, 'return;' ) && false !== strpos( $top, 'Sorry, your session has expired.' ), (string) substr_count( $top, 'return;' ) );
+check( 'the form itself is still there, with the billing boxes and the payment box', false !== $form && false !== strpos( $tpl, "do_action( 'woocommerce_checkout_billing' )" ) && false !== strpos( $tpl, 'woocommerce_checkout_payment' ) );
 $line = strpos( $tpl, 'fishotel_login_first_line( wc_get_checkout_url() )' );
 check( 'the "log in first" line is printed, coming back to the checkout', false !== $line );
 check( 'above the checkout form (never inside it)', false !== $line && false !== $form && $line < $form );

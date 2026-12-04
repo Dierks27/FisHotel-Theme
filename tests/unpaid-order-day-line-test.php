@@ -68,6 +68,26 @@ function line( $status, $day ) {
 echo "Without the Batch plugin that asks on the pay page, nothing is promised\n";
 same( 'unpaid, day passed, old Batch', '', line( 'pending', '2026-11-24' ) );
 
+// A second run of this file: the Batch plugin can say what its pay page will do about the day.
+if ( getenv( 'FH_T_PAY_PAGE_ASKS' ) ) {
+	class FisHotel_Pay_Day {
+		public static $ask      = '';
+		public static $stranger = false;
+		public static function state( $order ) { return [ 'ask' => self::$ask, 'day' => '', 'join_day' => '', 'stranger' => self::$stranger ]; }
+	}
+	echo "\nThe day has not passed, but the pay page will ask for a new one\n";
+	FisHotel_Pay_Day::$ask = 'unavailable';
+	same( 'the order\'s page says so', 'This day is no longer available. You will get a new delivery day when you pay.', line( 'pending', '2026-12-02' ) );
+	FisHotel_Pay_Day::$stranger = true;
+	same( 'nothing for anybody but the order\'s own customer', '', line( 'pending', '2026-12-02' ) );
+	FisHotel_Pay_Day::$stranger = false;
+	FisHotel_Pay_Day::$ask      = '';
+	same( 'nothing when the pay page will not ask', '', line( 'pending', '2026-12-08' ) );
+	same( 'a passed day keeps its own sentence', LINE, line( 'pending', '2026-11-24' ) );
+	echo "\n" . ( $failures ? "FAILED: $failures" : 'all passed' ) . "\n";
+	exit( $failures ? 1 : 0 );
+}
+
 // Batch Manager 10.40.1 arrives (declared inside an if, so PHP does not define it before this line runs).
 if ( ! class_exists( 'FisHotel_Pay_Day' ) ) {
 	class FisHotel_Pay_Day {}
@@ -85,6 +105,12 @@ foreach ( [ 'processing', 'on-hold', 'completed', 'cancelled', 'refunded' ] as $
 }
 check( 'something that is not an order', function_exists( 'fishotel_unpaid_order_day_line' ) && '' === fishotel_unpaid_order_day_line( null, TODAY ) );
 check( 'with no day handed in, today is the shop\'s own calendar day', function_exists( 'fishotel_unpaid_order_day_line' ) && LINE === fishotel_unpaid_order_day_line( new WC_Order( 'pending', '2020-01-07' ) ) && '' === fishotel_unpaid_order_day_line( new WC_Order( 'pending', '2999-01-05' ) ) );
+
+echo "\nA day that has not passed but that the pay page will ask to replace\n";
+$out = [];
+$rc  = 0;
+exec( 'FH_T_PAY_PAGE_ASKS=1 ' . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' 2>&1', $out, $rc );
+check( 'the order\'s page says a new day will be asked for (this file run again with a pay page that asks)', 0 === $rc && false !== strpos( implode( "\n", $out ), 'the order\'s page says so' ), implode( "\n", array_slice( $out, -6 ) ) );
 
 echo "\nThe order's page in My Account\n";
 $view = (string) file_get_contents( $theme . '/woocommerce/myaccount/view-order.php' );

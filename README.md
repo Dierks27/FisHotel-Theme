@@ -128,6 +128,24 @@ What a returning customer who is not logged in gets: the line, the ordinary form
 price, their own choice of delivery day, their own order. Logging in first gives them the combined
 box as before. If they do not, staff see the note on the new order and combine by hand.
 
+### An unpaid order whose delivery day has passed (v1.34.1 — Batch Manager 10.40.1)
+Files: `inc/customer/shipping-days-helper.php` (`fishotel_unpaid_order_day_line()`),
+`woocommerce/myaccount/view-order.php`. Test: `tests/unpaid-order-day-line-test.php`.
+
+An order that was placed but not paid keeps the delivery day picked at the checkout. When the
+customer pays it later (My Account → the order → Pay), the **Batch plugin's pay page** (10.40.1,
+`FisHotel_Pay_Day`) now gives it a new day before the payment is taken: the customer picks one
+("The delivery day you picked, …, has passed. Please pick a new one."), or — when they are logged
+in and have another open order to the same address — the order takes that order's day, the day
+`FisHotel_Fulfillment::day_for_next_order()` gives, because the paid order is packed with it.
+
+The theme's part is one line. The order's page in My Account used to show the passed day under
+"Your Reserved Delivery Date" with "Date changes are no longer available for this order". For an
+order that still waits for its payment, whose own day is before today (the shop's calendar day),
+it now reads: **"This day has passed. You will get a new delivery day when you pay."** Nothing
+changes for a paid order, a day that is today or later, an order with no day, or next to a Batch
+plugin older than 10.40.1 (which does not ask on the pay page, so nothing is promised).
+
 ### A logged-in customer's next order joins their open combined box (v1.34.1 — Batch Manager 10.40.1)
 Files: `inc/order-fulfillment/class-fishotel-fulfillment.php`, `reorder-helpers.php`,
 `class-fishotel-reorder-checkout-lock.php`, `class-fishotel-checkout-reuse.php`.

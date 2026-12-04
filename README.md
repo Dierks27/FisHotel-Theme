@@ -99,8 +99,9 @@ mark on the new order — happens for **the logged-in customer who owns that ord
   it in a box with another order that has the same e-mail. When open orders carry that e-mail it
   writes one note **only staff can read** (never sent to the customer): which open order, same or
   different shipping address, and how to combine by hand when it really is the same customer —
-  open the open order, **Combine Orders** box, search for the new order, **Combine**; then the
-  combined box's "Shipping refund pending" box offers the refund of the second shipping charge.
+  open the open order, **Combine Orders** box, search for the new order, **Combine**; the
+  combined box takes the earlier delivery day, and its "Shipping refund pending" box offers the
+  refund of the second shipping charge.
   **Scan Combinable** lists such a pair too when both orders were placed without an account and
   both are Processing (it groups account orders by account and the rest by e-mail), and the note
   says so only then. An order whose open partner ships to another address still gets the yellow
@@ -111,13 +112,17 @@ mark on the new order — happens for **the logged-in customer who owns that ord
   order ships in the same box.* (`fishotel_login_first_line()`; it reads no order and no session.)
   The link goes to My Account with `?redirect_to=<the page>`; `form-login.php` hands an address
   on this site (`fishotel_login_return_url()`, `wp_validate_redirect`) to WooCommerce as its own
-  `redirect` field, so the customer lands back on the checkout. A customer's invoice page prints
-  the same line above its button, coming back to the invoice.
+  `redirect` field, so the customer lands back on the checkout. (WooCommerce 11 prints such a
+  field for `redirect_to` by itself; the theme's own does not depend on that, and either way
+  WooCommerce checks the address again before it sends the customer anywhere — another site ends
+  on My Account.) A customer's invoice page prints the same line above its button, coming back
+  to the invoice.
 - **"You must be logged in to checkout."** With guest checkout off and "create an account during
   checkout" off, WooCommerce's own template prints that sentence instead of the form. The theme's
   template now makes the same check with the same words (and the same filter,
   `woocommerce_checkout_must_be_logged_in_message`), prints no part of the form, and offers the
-  log-in form (the theme unhooks WooCommerce's own), coming back to the checkout.
+  log-in form (the theme unhooks WooCommerce's own) as the page's own "returning customer" row,
+  opened, coming back to the checkout.
 
 What a returning customer who is not logged in gets: the line, the ordinary form, shipping at its
 price, their own choice of delivery day, their own order. Logging in first gives them the combined

@@ -242,6 +242,7 @@ check( 'the note says the order was placed without logging in', false !== strpos
 check( 'the note says the shipping address is the same', false !== strpos( $note, 'same shipping address' ), $note );
 check( 'the note says how to combine by hand: the Combine Orders box', false !== strpos( $note, 'Combine Orders' ) && false !== strpos( $note, 'Combine' ), $note );
 check( 'the note says the pair is on the Scan Combinable screen', false !== strpos( $note, 'Scan Combinable' ), $note );
+check( 'the note says what happens to the delivery day and the second shipping charge after combining', false !== strpos( $note, 'earlier of the delivery days' ) && false !== strpos( $note, 'tell the customer' ) && false !== strpos( $note, 'Shipping refund pending' ), $note );
 check( 'the note never uses the words "release" or "released"', false === stripos( $note, 'releas' ), $note );
 FisHotel_Fulfillment::maybe_auto_create( 6301 );
 check( 'paid a second time round (a gateway that reports twice): still one note, still no box', 1 === count( $paid->notes ) && 0 === box_of( 6301 ) );

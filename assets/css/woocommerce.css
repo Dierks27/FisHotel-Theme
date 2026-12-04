@@ -1546,7 +1546,7 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 .fh-login-first a:hover, .fh-login-first a:focus { color: var(--fh-gold-pale); }
 .fh-checkout-wrap > .fh-login-first:last-of-type { margin-bottom: 24px; }
 .fh-checkout-wrap > .fh-login-first + .fh-checkout-prompts { margin-top: -18px; }
-.fh-checkout-must-log-in .fh-checkout-login-body { padding: 18px; }
+.fh-checkout-must-log-in { padding-top: 40px; }
 form.cart ~ .fh-login-first, .fh-login-first + form.cart { margin-top: 0; }
 .fh-checkout-prompts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 24px; }
 .fh-checkout-accordion {

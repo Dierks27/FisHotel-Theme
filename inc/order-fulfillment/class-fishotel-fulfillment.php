@@ -999,9 +999,9 @@ class FisHotel_Fulfillment {
 				$order->get_order_number()
 			);
 			if ( $scan ) {
-				$parts[] = __( 'The Scan Combinable screen lists the two orders together as well.', 'fishotel' );
+				$parts[] = __( 'The Scan Combinable screen lists these orders together too.', 'fishotel' );
 			}
-			$parts[] = __( 'After combining, look at the combined box: when it shows "Shipping refund pending", refund the second shipping charge there.', 'fishotel' );
+			$parts[] = __( 'After combining, look at the combined box: it takes the earlier of the delivery days, so tell the customer if their day changes; and when it shows "Shipping refund pending", refund the second shipping charge there.', 'fishotel' );
 		} elseif ( $boxed > 0 ) {
 			$parts[] = __( 'The Combine Orders box cannot add an order to a combined box that already exists. If you are sure it is the same customer, pack this order with that box by hand and refund this order\'s shipping charge.', 'fishotel' );
 		}

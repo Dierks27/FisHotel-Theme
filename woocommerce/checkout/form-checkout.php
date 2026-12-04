@@ -26,13 +26,16 @@ do_action( 'woocommerce_before_checkout_form', $checkout );
 if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_required() && ! is_user_logged_in() ) {
 	echo '<div class="fh-cart-wrap fh-checkout-wrap fh-checkout-must-log-in">';
 	echo '<p class="fh-login-first">' . esc_html( apply_filters( 'woocommerce_checkout_must_be_logged_in_message', __( 'You must be logged in to checkout.', 'woocommerce' ) ) ) . '</p>';
-	echo '<div class="fh-checkout-accordion fh-checkout-login-body">';
+	// The same "returning guest" row the page prints further down, opened.
+	echo '<div class="fh-checkout-prompts"><details class="fh-cart-discount-row fh-checkout-accordion" open><summary><span>'
+		. esc_html( (string) FisHotel_Admin_Settings::get( 'fh_checkout_section_returning' ) )
+		. '</span><span class="fh-cart-discount-row__icon" aria-hidden="true">+</span></summary><div class="fh-cart-discount-row__body fh-checkout-login-body">';
 	woocommerce_login_form( [
 		'redirect' => wc_get_checkout_url(),
 		'hidden'   => false,
 		'message'  => '',
 	] );
-	echo '</div></div>';
+	echo '</div></details></div></div>';
 	return;
 }
 

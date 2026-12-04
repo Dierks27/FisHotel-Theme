@@ -1530,6 +1530,24 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
 /* Accordion prompts (returning customer + coupon) — same look as cart.
    Sits above the two-column checkout layout, OUTSIDE <form name="checkout">
    (a nested coupon <form> is invalid HTML and would submit the checkout). */
+/* "Already have an open order with us? Log in first…" (v1.34.1, inc/login-first.php):
+   one quiet row in the look of the rows under it; on an invoice page it sits above the button. */
+.fh-login-first {
+  margin: 0 0 6px;
+  padding: 14px 18px;
+  background: var(--fh-bg-dk);
+  border: 1px solid var(--fh-border-md);
+  border-radius: 6px;
+  color: var(--fh-text-1);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.fh-login-first a { color: var(--fh-gold-lt); font-weight: 600; text-decoration: underline; }
+.fh-login-first a:hover, .fh-login-first a:focus { color: var(--fh-gold-pale); }
+.fh-checkout-wrap > .fh-login-first:last-of-type { margin-bottom: 24px; }
+.fh-checkout-wrap > .fh-login-first + .fh-checkout-prompts { margin-top: -18px; }
+.fh-checkout-must-log-in .fh-checkout-login-body { padding: 18px; }
+form.cart ~ .fh-login-first, .fh-login-first + form.cart { margin-top: 0; }
 .fh-checkout-prompts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 24px; }
 .fh-checkout-accordion {
   background: var(--fh-bg-dk);

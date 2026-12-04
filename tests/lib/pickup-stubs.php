@@ -77,6 +77,12 @@ function add_query_arg( $key, $value = null, $url = null ) {
 }
 function remove_meta_box( $id, $screen, $context ) { $GLOBALS['fh_removed'][] = [ $id, $screen, $context ]; }
 
+// Who is logged in: 0 = a visitor who is not logged in. An open order is
+// only ever looked up for the logged-in customer (v1.34.1).
+$GLOBALS['fh_user_id'] = 0;
+function is_user_logged_in() { return (int) $GLOBALS['fh_user_id'] > 0; }
+function get_current_user_id() { return (int) $GLOBALS['fh_user_id']; }
+
 class WP_Error {
 	private $code;
 	private $message;
@@ -157,6 +163,7 @@ class WC_Shipping_Rate {
 class WC_Order {
 	public $d;
 	public $notes = [];
+	public $customer_notes = [];
 	public $saves = 0;
 	public $log   = [];
 
@@ -200,7 +207,13 @@ class WC_Order {
 	public function update_meta_data( $key, $value ) { $this->d['meta'][ $key ] = $value; }
 	public function delete_meta_data( $key ) { unset( $this->d['meta'][ $key ] ); }
 	public function save() { $this->saves++; return $this->get_id(); }
-	public function add_order_note( $note ) { $this->notes[] = $note; return 1; }
+	public function add_order_note( $note, $is_customer_note = 0, $added_by_user = false ) {
+		$this->notes[] = $note;
+		if ( $is_customer_note ) {
+			$this->customer_notes[] = $note; // a note the customer is sent and can read
+		}
+		return 1;
+	}
 	public function get_items( $type = 'line_item' ) { return $this->d['items']; }
 	public function add_item( $item ) { $this->d['items'][] = $item; }
 	public function get_shipping_methods() { return $this->d['methods']; }

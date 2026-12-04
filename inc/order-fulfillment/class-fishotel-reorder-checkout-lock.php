@@ -2,8 +2,9 @@
 /**
  * FisHotel Re-Order Checkout Lock — Piece 2a.
  *
- * When a logged-in repeat customer (or a guest matched by billing email)
- * already has an open unshipped order, the new checkout must ship to the
+ * When a logged-in repeat customer already has an open unshipped order
+ * (v1.34.1: a logged-in customer only — a visitor who is not logged in has
+ * no open order here, whatever e-mail they typed), the new checkout must ship to the
  * SAME destination so the order auto-combines (FisHotel_Fulfillment) and
  * piggybacks on the existing shipping charge (FisHotel_Checkout_Reuse,
  * Piece 2b). This module locks the destination at the source:
@@ -82,32 +83,37 @@ class FisHotel_Reorder_Checkout_Lock {
 	}
 
 	/**
-	 * The current shopper's anchor order (most recent open unshipped order),
-	 * cached per request keyed by the resolved customer key so it recomputes
-	 * once a guest's billing email becomes known mid-checkout.
+	 * The logged-in customer's anchor order (their most recent open unshipped
+	 * order), cached per request by account id.
+	 *
+	 * Null for every visitor who is not logged in (v1.34.1): the e-mail in
+	 * the checkout session is only something somebody typed, so it is never
+	 * used to find an order. Everything this class prints or forces — the
+	 * card, the shipping boxes, the package address, the address stamped on
+	 * the new order — and everything FisHotel_Checkout_Reuse, the Batch
+	 * plugin's delivery-day lock and the Misc plugin's sticker letter read
+	 * through this method follow from that one answer.
 	 *
 	 * @return WC_Order|null
 	 */
 	public static function anchor_order() {
 		if ( self::disabled()
 			|| ! function_exists( 'WC' ) || ! WC() || ! WC()->customer
+			|| ! function_exists( 'fishotel_reorder_customer_id' )
 			|| ! function_exists( 'fishotel_get_open_unshipped_order_for_customer' ) ) {
 			return null;
 		}
-		$customer_id = (int) WC()->customer->get_id();
-		$key         = $customer_id > 0
-			? (string) $customer_id
-			: strtolower( trim( (string) WC()->customer->get_billing_email() ) );
-		if ( '' === $key ) {
+		$customer_id = fishotel_reorder_customer_id();
+		if ( $customer_id <= 0 ) {
 			return null;
 		}
 
 		static $cache = [];
-		if ( array_key_exists( $key, $cache ) ) {
-			return $cache[ $key ];
+		if ( array_key_exists( $customer_id, $cache ) ) {
+			return $cache[ $customer_id ];
 		}
-		$cache[ $key ] = fishotel_get_open_unshipped_order_for_customer( $customer_id > 0 ? $customer_id : $key );
-		return $cache[ $key ];
+		$cache[ $customer_id ] = fishotel_get_open_unshipped_order_for_customer( $customer_id );
+		return $cache[ $customer_id ];
 	}
 
 	/**

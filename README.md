@@ -72,6 +72,57 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### An open order is used at the checkout only for the logged-in customer (v1.34.1 — Batch Manager 10.40.1)
+Files: `inc/order-fulfillment/reorder-helpers.php`, `class-fishotel-reorder-checkout-lock.php`,
+`class-fishotel-checkout-reuse.php`, `class-fishotel-fulfillment.php`, `inc/login-first.php` (new),
+`woocommerce/checkout/form-checkout.php`, `woocommerce/myaccount/form-login.php`,
+`assets/css/woocommerce.css`, `functions.php`.
+Tests: `tests/open-order-login-test.php`, `tests/login-first-line-test.php` (and
+`tests/pickup-open-orders-test.php`, whose shoppers are now logged in).
+
+The rule: **an e-mail address typed into a form proves nothing.** Everything the checkout does
+with a customer's open order — the card "We are using the shipping address and delivery date from
+your existing order #…", the filled-in shipping boxes, "Shipping combined", the $0 "Piggybacking
+on order #…" line, the inherited delivery day (Batch plugin), the address and the "rides with"
+mark on the new order — happens for **the logged-in customer who owns that order, and nobody else**.
+
+- **One answer, one place.** `fishotel_reorder_customer_id()` is the account id of the logged-in
+  customer, 0 for a visitor who is not logged in. `fishotel_open_order_candidates()` (and so
+  `fishotel_get_open_unshipped_order_for_customer()` / `…orders_for_customer()`) answers for an
+  account id only: asked with an e-mail address it finds nothing, whoever asks. The lock
+  (`anchor_order()`), the $0 rule (`reuse_state()`), the Batch plugin's delivery-day lock and the
+  Misc plugin's sticker letter all read through these, so the classic checkout, its refreshes and
+  WooCommerce's Store API all get the same answer.
+- **A logged-in customer with their own open order: nothing changed.** Same card, same $0 line,
+  same day, same combined box after payment.
+- **An order paid without logging in stays its own order.** `maybe_auto_create()` no longer puts
+  it in a box with another order that has the same e-mail. When open orders carry that e-mail it
+  writes one note **only staff can read** (never sent to the customer): which open order, same or
+  different shipping address, and how to combine by hand when it really is the same customer —
+  open the open order, **Combine Orders** box, search for the new order, **Combine**; then the
+  combined box's "Shipping refund pending" box offers the refund of the second shipping charge.
+  **Scan Combinable** lists such a pair too when both orders were placed without an account and
+  both are Processing (it groups account orders by account and the rest by e-mail), and the note
+  says so only then. An order whose open partner ships to another address still gets the yellow
+  "auto-combine skipped" box with its buttons. Nothing is noted when auto-combine is switched off
+  (`FISHOTEL_AUTO_FULFILLMENT_OFF`, option `fishotel_auto_fulfillment` = '0') or for a pickup.
+- **"Log in first".** Every visitor who is not logged in reads one line above the checkout form,
+  the same words whatever they typed: *Already have an open order with us? Log in first and this
+  order ships in the same box.* (`fishotel_login_first_line()`; it reads no order and no session.)
+  The link goes to My Account with `?redirect_to=<the page>`; `form-login.php` hands an address
+  on this site (`fishotel_login_return_url()`, `wp_validate_redirect`) to WooCommerce as its own
+  `redirect` field, so the customer lands back on the checkout. A customer's invoice page prints
+  the same line above its button, coming back to the invoice.
+- **"You must be logged in to checkout."** With guest checkout off and "create an account during
+  checkout" off, WooCommerce's own template prints that sentence instead of the form. The theme's
+  template now makes the same check with the same words (and the same filter,
+  `woocommerce_checkout_must_be_logged_in_message`), prints no part of the form, and offers the
+  log-in form (the theme unhooks WooCommerce's own), coming back to the checkout.
+
+What a returning customer who is not logged in gets: the line, the ordinary form, shipping at its
+price, their own choice of delivery day, their own order. Logging in first gives them the combined
+box as before. If they do not, staff see the note on the new order and combine by hand.
+
 ### Shop polish: suitability lines, unavailable cards, solid tags, phone widths (v1.34.0; invoice dates parked)
 Files: `inc/product-facts.php`, `inc/card-price.php` (new), `inc/invoice-qt-dates.php` (new),
 `inc/qt-record.php`, `template-parts/product/fish-card.php`, `woocommerce/single-product.php`,

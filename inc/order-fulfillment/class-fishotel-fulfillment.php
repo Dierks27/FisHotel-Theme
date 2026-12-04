@@ -25,6 +25,13 @@
  * (FISHOTEL_AUTO_FULFILLMENT_OFF constant or the
  * `fishotel_auto_fulfillment` option = '0').
  *
+ * Only an order of a logged-in customer is put in a box by itself, with that
+ * same account's open orders (v1.34.1). An order placed without logging in
+ * stays its own order — the e-mail on it is only something somebody typed —
+ * and gets a note only staff can read, naming the open order(s) with the
+ * same e-mail and saying how to combine them by hand (the Combine Orders
+ * box on the order screen; Scan Combinable where it lists the pair).
+ *
  * @package FisHotel
  */
 
@@ -124,6 +131,8 @@ class FisHotel_Fulfillment {
 	const META_COMBINE_SKIPPED_REASON    = '_fishotel_combine_skipped_reason';
 	const META_COMBINE_SKIPPED_WITH      = '_fishotel_combine_skipped_with_order_id';
 	const META_COMBINE_SKIPPED_DISMISSED = '_fishotel_combine_skipped_dismissed';
+	// Set once the "same e-mail as an open order" staff note was written.
+	const META_SAME_EMAIL_NOTED          = '_fishotel_same_email_noted';
 
 	const ACTION_DELETE          = 'fishotel_delete_fulfillment';
 	const ACTION_COMBINE_SELECTED = 'fishotel_combine_selected';
@@ -755,6 +764,14 @@ class FisHotel_Fulfillment {
 				return;
 			}
 
+			// An order placed without logging in (v1.34.1) is never put in a
+			// box with another order by itself: nothing proves who typed the
+			// e-mail on it. It stays its own order, and staff are told.
+			if ( (int) $order->get_customer_id() <= 0 ) {
+				self::note_same_email_open_orders( $order );
+				return;
+			}
+
 			$others = self::customer_open_orders( $order );
 			if ( empty( $others ) ) {
 				return; // Standalone — nothing to combine with.
@@ -809,11 +826,12 @@ class FisHotel_Fulfillment {
 	}
 
 	/**
-	 * Other pre-ship orders for the same customer, excluding $order, any
-	 * fulfillment, any already-fulfilled source, and any order whose box
+	 * Other pre-ship orders of the same customer ACCOUNT, excluding $order,
+	 * any fulfillment, any already-fulfilled source, and any order whose box
 	 * has already left per ShipTracker (same rule as the checkout lock /
 	 * piggyback — see fishotel_order_has_shiptracker_shipment()). Newest
-	 * first, capped.
+	 * first, capped. An order with no account has none (v1.34.1: orders are
+	 * never matched by e-mail here).
 	 *
 	 * @return int[]
 	 */
@@ -829,16 +847,9 @@ class FisHotel_Fulfillment {
 
 		$found       = [];
 		$customer_id = (int) $order->get_customer_id();
-		if ( $customer_id ) {
+		if ( $customer_id > 0 ) {
 			foreach ( (array) wc_get_orders( $base + [ 'customer_id' => $customer_id ] ) as $id ) {
 				$found[ (int) $id ] = true;
-			}
-		} else {
-			$email = (string) $order->get_billing_email();
-			if ( '' !== $email ) {
-				foreach ( (array) wc_get_orders( $base + [ 'billing_email' => $email ] ) as $id ) {
-					$found[ (int) $id ] = true;
-				}
 			}
 		}
 
@@ -863,6 +874,138 @@ class FisHotel_Fulfillment {
 			$out[] = $id;
 		}
 		return $out;
+	}
+
+	/**
+	 * Open orders (Processing / On hold, not a combined-box wrapper, not a
+	 * local pickup, box not yet out) that carry the same billing e-mail as
+	 * $order. Read for the staff note only — never to combine anything.
+	 *
+	 * @return WC_Order[] Newest first.
+	 */
+	private static function same_email_open_orders( WC_Order $order ) {
+		$email = strtolower( trim( (string) $order->get_billing_email() ) );
+		if ( '' === $email ) {
+			return [];
+		}
+		$ids = (array) wc_get_orders( [
+			'limit'         => 20,
+			'status'        => [ 'wc-processing', 'wc-on-hold' ],
+			'orderby'       => 'date',
+			'order'         => 'DESC',
+			'return'        => 'ids',
+			'exclude'       => [ $order->get_id() ],
+			'billing_email' => $email,
+		] );
+		$out = [];
+		foreach ( $ids as $id ) {
+			$candidate = wc_get_order( $id );
+			if ( ! $candidate instanceof WC_Order || self::is_fulfillment( $candidate ) || self::is_pickup( $candidate ) ) {
+				continue;
+			}
+			if ( function_exists( 'fishotel_order_has_shiptracker_shipment' ) && fishotel_order_has_shiptracker_shipment( $candidate ) ) {
+				continue;
+			}
+			$out[] = $candidate;
+		}
+		return $out;
+	}
+
+	/**
+	 * An order placed without logging in was paid (v1.34.1). When open
+	 * orders carry the same e-mail, leave everything as it is and write ONE
+	 * note that only staff can read (never sent to the customer): which
+	 * open order(s), same or different shipping address, and how to combine
+	 * them by hand when it really is the same customer. Written once.
+	 *
+	 * When none of them ships to the same address, the order also gets the
+	 * yellow "auto-combine skipped" box it got before, with its buttons.
+	 */
+	private static function note_same_email_open_orders( WC_Order $order ) {
+		if ( '1' === (string) $order->get_meta( self::META_SAME_EMAIL_NOTED ) ) {
+			return;
+		}
+		$open = self::same_email_open_orders( $order );
+		if ( empty( $open ) ) {
+			return;
+		}
+		$order->update_meta_data( self::META_SAME_EMAIL_NOTED, '1' );
+		$order->save();
+		// false = a private note: staff only, never e-mailed, never in My Account.
+		$order->add_order_note( self::same_email_note_text( $order, $open ), false );
+
+		$differing = null;
+		foreach ( $open as $candidate ) {
+			if ( self::get_fulfillment( $candidate ) ) {
+				continue;
+			}
+			if ( self::shipping_matches( $order, $candidate ) ) {
+				return;
+			}
+			if ( null === $differing ) {
+				$differing = $candidate;
+			}
+		}
+		if ( null !== $differing ) {
+			self::flag_combine_skipped( $order, $differing );
+		}
+	}
+
+	/**
+	 * The staff note for an order placed without logging in whose e-mail is
+	 * also on open orders. Plain words; it says what to do.
+	 *
+	 * @param WC_Order   $order The order just paid.
+	 * @param WC_Order[] $open  Open orders with the same e-mail, newest first.
+	 * @return string
+	 */
+	public static function same_email_note_text( WC_Order $order, array $open ) {
+		$parts = [ __( 'Not combined by itself: this order was placed without logging in, and an e-mail address alone does not prove who placed it.', 'fishotel' ) ];
+
+		$by_hand  = null;  // the newest open order the Combine Orders box can take
+		$scan     = false; // Scan Combinable lists it together with this order
+		$boxed    = 0;
+		foreach ( array_slice( $open, 0, 3 ) as $candidate ) {
+			$same = self::shipping_matches( $order, $candidate );
+			$line = $same
+				/* translators: %s = order number */
+				? sprintf( __( 'Open order #%s has the same e-mail address and the same shipping address.', 'fishotel' ), $candidate->get_order_number() )
+				/* translators: %s = order number */
+				: sprintf( __( 'Open order #%s has the same e-mail address but a different shipping address.', 'fishotel' ), $candidate->get_order_number() );
+			$box = self::get_fulfillment( $candidate );
+			if ( $box ) {
+				$boxed++;
+				/* translators: %d = combined box number */
+				$line .= ' ' . sprintf( __( 'It is already in combined box #FF-%d.', 'fishotel' ), (int) $box );
+			} elseif ( null === $by_hand ) {
+				$by_hand = $candidate;
+				// Scan Combinable pairs two Processing orders that both have no account, by their e-mail.
+				$scan = (int) $candidate->get_customer_id() <= 0 && $candidate->has_status( 'processing' ) && $order->has_status( 'processing' );
+			}
+			$parts[] = $line;
+		}
+		if ( count( $open ) > 3 ) {
+			/* translators: %d = how many more open orders */
+			$parts[] = sprintf( __( '%d more open orders have this e-mail address.', 'fishotel' ), count( $open ) - 3 );
+		}
+
+		$parts[] = __( 'The orders were left separate. This order keeps its own address, delivery day and shipping charge.', 'fishotel' );
+
+		if ( null !== $by_hand ) {
+			$parts[] = sprintf(
+				/* translators: 1: the open order's number, 2: this order's number */
+				__( 'If you are sure it is the same customer and the orders should ship in one box: open order #%1$s, find the Combine Orders box on that screen, search for #%2$s and press Combine.', 'fishotel' ),
+				$by_hand->get_order_number(),
+				$order->get_order_number()
+			);
+			if ( $scan ) {
+				$parts[] = __( 'The Scan Combinable screen lists the two orders together as well.', 'fishotel' );
+			}
+			$parts[] = __( 'After combining, look at the combined box: when it shows "Shipping refund pending", refund the second shipping charge there.', 'fishotel' );
+		} elseif ( $boxed > 0 ) {
+			$parts[] = __( 'The Combine Orders box cannot add an order to a combined box that already exists. If you are sure it is the same customer, pack this order with that box by hand and refund this order\'s shipping charge.', 'fishotel' );
+		}
+		return implode( ' ', $parts );
 	}
 
 	/** Compare the two orders' shipping destinations. */

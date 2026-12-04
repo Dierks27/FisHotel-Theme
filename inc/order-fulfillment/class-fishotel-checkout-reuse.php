@@ -8,6 +8,10 @@
  * it into one fulfillment on payment, so it ships as one box). Different
  * address → shipping charges normally with a soft heads-up.
  *
+ * "A customer" is the logged-in account (v1.34.1). A visitor who is not
+ * logged in has no existing order here, whatever e-mail is in the checkout
+ * session: shipping stays at its price and no notice names an order.
+ *
  * Shipping-class guard: a cart may only piggyback (get $0 shipping) onto a
  * source order that is ALREADY shipping at a tier able to carry it. Live fish
  * ship overnight in their own class (see fishotel_overnight_shipping_classes,
@@ -236,17 +240,20 @@ class FisHotel_Checkout_Reuse {
 			];
 		}
 
-		$customer_id = (int) $customer->get_id();
-		$email       = strtolower( trim( (string) $customer->get_billing_email() ) );
+		// The logged-in account, never the session's e-mail (v1.34.1).
+		$customer_id = function_exists( 'fishotel_reorder_customer_id' ) ? fishotel_reorder_customer_id() : 0;
+		if ( $customer_id <= 0 ) {
+			return [ 'state' => 'none', 'order' => null ];
+		}
 		$dest_hash   = self::normalize_address( $destination );
-		$key         = $customer_id . '|' . $email . '|' . $dest_hash;
+		$key         = $customer_id . '|' . $dest_hash;
 		if ( isset( $cache[ $key ] ) ) {
 			return $cache[ $key ];
 		}
 
 		$result = [ 'state' => 'none', 'order' => null ];
 
-		$existing = self::existing_unshipped_orders( $customer_id, $email );
+		$existing = self::existing_unshipped_orders( $customer_id );
 		if ( empty( $existing ) ) {
 			$cache[ $key ] = $result;
 			return $result;
@@ -302,22 +309,21 @@ class FisHotel_Checkout_Reuse {
 	 * naturally excluded.
 	 *
 	 * Resolves the customer exactly like the re-order lock and auto-combine
-	 * do (customer_id when logged in, otherwise billing email — never both)
-	 * via the shared reorder helper. Matching by customer_id OR email used to
-	 * grant $0 shipping on an order auto-combine would never fold in (e.g. a
-	 * guest-placed order plus a logged-in follow-up), and the old status list
-	 * included wc-fulfillment, so the piggyback label/meta could point at the
-	 * internal #FF entity instead of a customer order. The helper excludes
-	 * fulfillment entities and already-shipped orders for us.
+	 * do: by the logged-in account id, via the shared reorder helper (never
+	 * by e-mail — v1.34.1). The old status list included wc-fulfillment, so
+	 * the piggyback label/meta could point at the internal #FF entity instead
+	 * of a customer order. The helper excludes fulfillment entities and
+	 * already-shipped orders for us.
 	 *
+	 * @param int $customer_id The logged-in customer's account id.
 	 * @return WC_Order[]
 	 */
-	private static function existing_unshipped_orders( $customer_id, $email ) {
-		$key = $customer_id > 0 ? (int) $customer_id : (string) $email;
-		if ( '' === $key ) {
+	private static function existing_unshipped_orders( $customer_id ) {
+		$customer_id = (int) $customer_id;
+		if ( $customer_id <= 0 ) {
 			return [];
 		}
-		return fishotel_get_open_unshipped_orders_for_customer( $key, 10 );
+		return fishotel_get_open_unshipped_orders_for_customer( $customer_id, 10 );
 	}
 
 	/** Normalize an address into a comparable lowercase string. */

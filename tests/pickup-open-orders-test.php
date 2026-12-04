@@ -64,7 +64,8 @@ function WC() { return $GLOBALS['fh_wc']; }
 
 /** Sign a customer in with a cart: 'premium' is a live fish, '' dry goods. */
 function shopper( $customer_id, array $cart_classes = [ 'premium' ], $address = null ) {
-	$address          = null === $address ? fh_address() : $address;
+	$address               = null === $address ? fh_address() : $address;
+	$GLOBALS['fh_user_id'] = (int) $customer_id; // logged in (v1.34.1: an open order is only found for the logged-in customer)
 	$GLOBALS['fh_wc'] = (object) [
 		'customer' => new FH_Customer( $customer_id, 'c' . $customer_id . '@example.test', $address ),
 		'cart'     => new FH_Cart( $cart_classes ),
@@ -150,11 +151,10 @@ fh_order( 5126, 'ship', [ 'customer' => 10 ] );
 fh_order( 5127, 'pickup', [ 'customer' => 10 ] );
 $GLOBALS['fh_boxes_out'][5126] = true;
 check( 'a pickup is passed over; the order behind it decides as the newest did before (box gone: none)', null === fishotel_get_open_unshipped_order_for_customer( 10 ) );
-// Guests are looked up by e-mail.
+// An order placed without an account is never looked up by its e-mail (v1.34.1; tests/open-order-login-test.php).
 fh_order( 5131, 'ship', [ 'customer' => 0, 'email' => 'guest@example.test' ] );
 fh_order( 5132, 'pickup', [ 'customer' => 0, 'email' => 'guest@example.test' ] );
-$newest = fishotel_get_open_unshipped_order_for_customer( 'guest@example.test' );
-check( 'a guest: the same, by billing e-mail', $newest instanceof WC_Order && 5131 === $newest->get_id() );
+check( 'asked with an e-mail address: no open order', null === fishotel_get_open_unshipped_order_for_customer( 'guest@example.test' ) );
 
 /* ---- 2. The $0 rule -------------------------------------------------- */
 

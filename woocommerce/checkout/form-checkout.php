@@ -17,6 +17,25 @@ defined( 'ABSPATH' ) || exit;
 
 do_action( 'woocommerce_before_checkout_form', $checkout );
 
+// WooCommerce's standard check, as in its own checkout/form-checkout.php
+// (v1.34.1): with guest checkout off and "create an account during checkout"
+// off, a visitor who is not logged in cannot check out — no part of the form
+// is printed. WooCommerce's own log-in form above this message is unhooked by
+// the theme (inc/woocommerce.php), so it is offered here, and it comes back
+// to the checkout.
+if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_required() && ! is_user_logged_in() ) {
+	echo '<div class="fh-cart-wrap fh-checkout-wrap fh-checkout-must-log-in">';
+	echo '<p class="fh-login-first">' . esc_html( apply_filters( 'woocommerce_checkout_must_be_logged_in_message', __( 'You must be logged in to checkout.', 'woocommerce' ) ) ) . '</p>';
+	echo '<div class="fh-checkout-accordion fh-checkout-login-body">';
+	woocommerce_login_form( [
+		'redirect' => wc_get_checkout_url(),
+		'hidden'   => false,
+		'message'  => '',
+	] );
+	echo '</div></div>';
+	return;
+}
+
 // Bail-out if checkout fields aren't ready (e.g. cart emptied via AJAX).
 if ( ! $checkout->get_checkout_fields() ) {
 	echo '<div class="woocommerce-error">' . esc_html__( 'Sorry, your session has expired.', 'fishotel' ) . ' <a href="' . esc_url( wc_get_page_permalink( 'shop' ) ) . '" class="wc-backward">' . esc_html__( 'Return to shop', 'fishotel' ) . '</a></div>';
@@ -65,6 +84,12 @@ $show_coupon_form    = wc_coupons_enabled() && WC()->cart && ! WC()->cart->is_em
 </div>
 
 <div class="fh-cart-wrap fh-checkout-wrap">
+
+	<?php /* One calm line for every visitor who is not logged in (v1.34.1,
+	        inc/login-first.php): the same words whatever they typed, so it
+	        says nothing about anybody. Nothing for a logged-in customer.
+	        Outside <form name="checkout">, like the accordions below. */ ?>
+	<?php echo fishotel_login_first_line( wc_get_checkout_url() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 
 	<?php /* Returning customer + coupon accordions — collapsed by default,
 	        same pattern as cart's discount rows. WC's default top-of-page

@@ -10,9 +10,14 @@
  *
  * One conceptual question — "does this customer have an open order still in
  * flight?" — asked from several invocation points: checkout render, package
- * rate calculation, and My Account address save. Resolution mirrors the
- * auto-combine (FisHotel_Fulfillment::customer_open_orders): customer_id for
- * logged-in shoppers, billing email for guests.
+ * rate calculation, and My Account address save.
+ *
+ * Who "this customer" is (v1.34.1): the logged-in account, and nobody else.
+ * An e-mail address typed into a form proves nothing, so the look-ups below
+ * answer for a customer account id only. Asked with anything else (an
+ * e-mail address, 0, nothing) they find no order. A visitor who is not
+ * logged in therefore has no open order as far as the checkout is concerned:
+ * no card, no forced address, no $0 shipping, no inherited delivery day.
  *
  * @package FisHotel
  */
@@ -20,10 +25,25 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * The customer the checkout may look an open order up for: the account id
+ * of the logged-in customer, 0 for a visitor who is not logged in. The ONE
+ * place the re-order lock, the $0 shipping rule and the Batch plugin's
+ * delivery-day lock learn who is asking.
+ *
+ * @return int
+ */
+function fishotel_reorder_customer_id() {
+	if ( ! function_exists( 'is_user_logged_in' ) || ! is_user_logged_in() ) {
+		return 0;
+	}
+	return function_exists( 'get_current_user_id' ) ? max( 0, (int) get_current_user_id() ) : 0;
+}
+
+/**
  * The customer's most recent open, unshipped order — or null when none.
  *
- * Pass a numeric customer ID for logged-in shoppers, or a billing email for
- * guests (the caller decides, same precedence as auto-combine).
+ * Pass the customer's account id. Anything else finds no order (see the
+ * note at the top of this file).
  *
  * Considers wc-processing and wc-on-hold orders. Excludes fulfillment
  * entities (_fishotel_is_fulfillment = '1'), orders whose every line item
@@ -31,7 +51,7 @@ defined( 'ABSPATH' ) || exit;
  * already have a ShipTracker shipment row (a box is in motion), and local
  * pickups (v1.33.0: the customer collects them — there is no box to ride in).
  *
- * @param int|string $customer_id_or_email
+ * @param int $customer_id_or_email The customer's account id (the name is kept for callers written before v1.34.1).
  * @return WC_Order|null
  */
 function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email ) {
@@ -52,39 +72,34 @@ function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email )
 /**
  * The customer's Processing and On hold orders, newest first, unfiltered.
  *
- * @param int|string $customer_id_or_email
- * @param int        $limit
+ * Answers for a customer account id only (v1.34.1). An e-mail address is
+ * not an account: it finds nothing, whoever asks.
+ *
+ * @param int $customer_id_or_email The customer's account id.
+ * @param int $limit
  * @return WC_Order[]
  */
 function fishotel_open_order_candidates( $customer_id_or_email, $limit ) {
 	if ( ! function_exists( 'wc_get_orders' ) ) {
 		return [];
 	}
-	$customer_id = 0;
-	$email       = '';
-	if ( is_numeric( $customer_id_or_email ) ) {
-		$customer_id = (int) $customer_id_or_email;
-	} else {
-		$email = strtolower( trim( (string) $customer_id_or_email ) );
-	}
-	if ( $customer_id <= 0 && '' === $email ) {
+	$customer_id = ( is_int( $customer_id_or_email ) || ( is_string( $customer_id_or_email ) && ctype_digit( $customer_id_or_email ) ) )
+		? (int) $customer_id_or_email
+		: 0;
+	if ( $customer_id <= 0 ) {
 		return [];
 	}
 
 	// HPOS-safe: wc_get_orders abstracts the storage backend. Mirrors the
 	// arg shape already used by FisHotel_Fulfillment::customer_open_orders.
 	$args = [
-		'limit'   => max( 1, (int) $limit ),
-		'type'    => 'shop_order',
-		'status'  => [ 'wc-processing', 'wc-on-hold' ],
-		'orderby' => 'date',
-		'order'   => 'DESC',
+		'limit'       => max( 1, (int) $limit ),
+		'type'        => 'shop_order',
+		'status'      => [ 'wc-processing', 'wc-on-hold' ],
+		'orderby'     => 'date',
+		'order'       => 'DESC',
+		'customer_id' => $customer_id,
 	];
-	if ( $customer_id > 0 ) {
-		$args['customer_id'] = $customer_id;
-	} else {
-		$args['billing_email'] = $email;
-	}
 	$out = [];
 	foreach ( (array) wc_get_orders( $args ) as $order ) {
 		if ( $order instanceof WC_Order ) {
@@ -124,8 +139,8 @@ function fishotel_open_order_is_unshipped( $order ) {
  * Same resolution and filtering as the singular helper; used by address
  * propagation (Piece 3), where every open order is updated.
  *
- * @param int|string $customer_id_or_email
- * @param int        $limit Max orders to scan/return (default 20).
+ * @param int $customer_id_or_email The customer's account id.
+ * @param int $limit Max orders to scan/return (default 20).
  * @return WC_Order[]
  */
 function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, $limit = 20 ) {

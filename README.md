@@ -128,6 +128,57 @@ What a returning customer who is not logged in gets: the line, the ordinary form
 price, their own choice of delivery day, their own order. Logging in first gives them the combined
 box as before. If they do not, staff see the note on the new order and combine by hand.
 
+### A logged-in customer's next order joins their open combined box (v1.34.1 — Batch Manager 10.40.1)
+Files: `inc/order-fulfillment/class-fishotel-fulfillment.php`, `reorder-helpers.php`,
+`class-fishotel-reorder-checkout-lock.php`, `class-fishotel-checkout-reuse.php`.
+Tests: `tests/combined-box-join-test.php` (second, third and fourth order and every case below),
+`tests/invoice-box-join-test.php` (an invoice paid while a box is open); both walk the real files
+through `tests/lib/checkout-stubs.php`: what the checkout **tells** the customer, the order it
+**saves**, the payment hook.
+
+The promise the checkout makes to a logged-in customer with an open order — "ships with your open
+order #…", no shipping charge, the same delivery day — now holds for every order, not only the
+second.
+
+- **One box.** A logged-in customer's open orders to one address share one combined box.
+  `FisHotel_Fulfillment::maybe_auto_create()` asks `join_plan()`: when one of those orders is
+  already in a combined box that can still take an order, the paid order **joins that box** (the
+  third order, the fourth, an invoice); only when none is in a box is a new one made, as before.
+  An open order of theirs to the same address that is still on its own goes into that box at the
+  same moment, so there is never a second box.
+- **A box that takes no more orders is never promised.** `fishotel_box_takes_orders()`: the box
+  exists, its status is still Fulfillment (not Shipped, Completed, Cancelled), not every line is
+  marked shipped, no shipment covers it. `fishotel_open_order_is_unshipped()` asks it for an order
+  that is in a box — and the checkout (card, forced address, "Shipping combined", the $0 line, the
+  inherited day, the "rides with" mark) and the payment hook both ask that one function. So when
+  the box has shipped or is fully packed: no card, shipping at its price, the customer's own
+  choice of day, and the paid order joins nothing.
+- **One delivery day.** `FisHotel_Reorder_Checkout_Lock::inherited_delivery_day()` is the day the
+  box will keep once the new order has joined it (`FisHotel_Fulfillment::day_for_next_order()`).
+  The card shows it and the Batch plugin hands it to the order form (hidden day field, both
+  validators), so the day on the card, in the confirmation e-mail and on the box are one day.
+  **A day that has passed is never handed over and never kept when a real day was chosen**
+  (`fishotel_day_a_box_keeps()`): the card then names the address only ("We are using the
+  shipping address from your existing order #…"), the customer picks a day on the ordinary picker,
+  and the box moves to that day with a note. A box with a real day is never moved back to an
+  order's passed one.
+- **An order that is On hold** (paid by check) is told the same and joins when staff set it to
+  Processing — once the order screen has finished saving (`join_when_page_is_done()` on
+  `woocommerce_order_status_processing`, then `shutdown`). Only an order the checkout said combines
+  (it carries `_fishotel_piggyback_of`); any other order set to Processing by hand is left alone,
+  as before. While it is On hold and unpaid it is in no box.
+- **Told, but in no box.** If the open order was packed, shipped or cancelled between the checkout
+  page and the payment, the paid order gets one note only staff can read: which order the customer
+  was told about, that no shipping was charged, and what to do.
+- **Unchanged:** a local pickup never joins and is never marked; an order placed without logging in
+  is told nothing and joins nothing (it gets the staff note of the section below); the switches
+  (`FISHOTEL_AUTO_FULFILLMENT_OFF` / option `fishotel_auto_fulfillment` = '0' — nothing joins,
+  no note; option `fishotel_checkout_reuse` = '0' or `FISHOTEL_CHECKOUT_REUSE_OFF` — shipping at
+  its price, and a paid order that still joins shows under "Shipping refund pending";
+  `FISHOTEL_REORDER_CHECKOUT_LOCK_OFF` — no card, no $0 line, no inherited day).
+- Installing this version moves no order by itself. An open order that is on its own beside the
+  customer's box goes into that box the next time the customer pays an order to the same address.
+
 ### Shop polish: suitability lines, unavailable cards, solid tags, phone widths (v1.34.0; invoice dates parked)
 Files: `inc/product-facts.php`, `inc/card-price.php` (new), `inc/invoice-qt-dates.php` (new),
 `inc/qt-record.php`, `template-parts/product/fish-card.php`, `woocommerce/single-product.php`,

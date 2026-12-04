@@ -48,8 +48,11 @@ function fishotel_reorder_customer_id() {
  * Considers wc-processing and wc-on-hold orders. Excludes fulfillment
  * entities (_fishotel_is_fulfillment = '1'), orders whose every line item
  * is already shipped (_fishotel_line_status = 'shipped'), orders that
- * already have a ShipTracker shipment row (a box is in motion), and local
- * pickups (v1.33.0: the customer collects them — there is no box to ride in).
+ * already have a ShipTracker shipment row (a box is in motion), orders in a
+ * combined box that can take no more orders (closed, fully packed or gone),
+ * and local pickups (v1.33.0: the customer collects them — there is no box
+ * to ride in). An order in a combined box that is still open does count:
+ * the next order joins that box.
  *
  * @param int $customer_id_or_email The customer's account id (the name is kept for callers written before v1.34.1).
  * @return WC_Order|null
@@ -91,7 +94,7 @@ function fishotel_open_order_candidates( $customer_id_or_email, $limit ) {
 	}
 
 	// HPOS-safe: wc_get_orders abstracts the storage backend. Mirrors the
-	// arg shape already used by FisHotel_Fulfillment::customer_open_orders.
+	// arg shape already used by FisHotel_Fulfillment::open_orders_of().
 	$args = [
 		'limit'       => max( 1, (int) $limit ),
 		'type'        => 'shop_order',
@@ -111,6 +114,10 @@ function fishotel_open_order_candidates( $customer_id_or_email, $limit ) {
 
 /**
  * The filters of v1.32.1: not a combined box, not fully shipped, no box out.
+ * And, for an order that is already in a combined box: that box can still
+ * take another order (fishotel_box_takes_orders()). The checkout and the
+ * payment hook both ask here, so the customer is told "ships with your open
+ * order" exactly when the paid order will be put in that box.
  *
  * @param WC_Order $order
  * @return bool
@@ -119,6 +126,12 @@ function fishotel_open_order_is_unshipped( $order ) {
 	// A fulfillment entity aggregates sources — it is not the customer's
 	// own order, so it never anchors a checkout lock or piggyback.
 	if ( '1' === (string) $order->get_meta( '_fishotel_is_fulfillment' ) ) {
+		return false;
+	}
+	// In a combined box that is closed, packed or gone: nothing can be added
+	// to it, so this order is no longer one a new order can ship with.
+	$box_id = fishotel_order_box_id( $order );
+	if ( $box_id > 0 && ! fishotel_box_takes_orders( $box_id ) ) {
 		return false;
 	}
 	// Already fully shipped → not "in flight".
@@ -131,6 +144,93 @@ function fishotel_open_order_is_unshipped( $order ) {
 	// auto-advancing it). Such an order must not anchor the checkout
 	// lock or the $0 piggyback — nothing can ride in a box that's gone.
 	return ! fishotel_order_has_shiptracker_shipment( $order );
+}
+
+/**
+ * The combined box an order is in (the wrapper order's id), 0 when it is in none.
+ *
+ * @param WC_Order $order
+ * @return int
+ */
+function fishotel_order_box_id( WC_Order $order ) {
+	return max( 0, (int) $order->get_meta( '_fishotel_fulfilled_by_order' ) );
+}
+
+/**
+ * True when a combined box can still take another order: it exists, it is
+ * still open (status Fulfillment — not Shipped, Completed, Cancelled), not
+ * every line in it is marked shipped ("fully packed"), and no shipment
+ * covers the box itself. The same test FisHotel_Fulfillment::add_source()
+ * makes on the status, asked before the customer is told anything.
+ *
+ * @param int|WC_Order $box The wrapper order or its id.
+ * @return bool
+ */
+function fishotel_box_takes_orders( $box ) {
+	if ( ! $box instanceof WC_Order ) {
+		$box = function_exists( 'wc_get_order' ) ? wc_get_order( (int) $box ) : null;
+	}
+	if ( ! $box instanceof WC_Order || '1' !== (string) $box->get_meta( '_fishotel_is_fulfillment' ) ) {
+		return false;
+	}
+	if ( ! $box->has_status( 'fulfillment' ) ) {
+		return false;
+	}
+	if ( fishotel_order_is_fully_shipped( $box ) ) {
+		return false;
+	}
+	return ! fishotel_order_has_shiptracker_shipment( $box );
+}
+
+/** Today in the site's time zone, YYYY-MM-DD. */
+function fishotel_today_ymd() {
+	return function_exists( 'wp_date' ) ? (string) wp_date( 'Y-m-d' ) : gmdate( 'Y-m-d' );
+}
+
+/**
+ * True when a stored delivery day (YYYY-MM-DD) is before today. Today is
+ * not passed; an empty or unreadable day is not a day and has not passed.
+ *
+ * @param string $ymd
+ * @return bool
+ */
+function fishotel_day_has_passed( $ymd ) {
+	$ymd = (string) $ymd;
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $ymd ) ) {
+		return false;
+	}
+	return strcmp( $ymd, fishotel_today_ymd() ) < 0;
+}
+
+/**
+ * The day a box keeps when orders with these days share it: the earliest
+ * day that has not passed; when every day has passed, the earliest of
+ * them; '' when there is no day at all. A day that has passed never wins
+ * over a day that can still happen.
+ *
+ * @param string[] $days YYYY-MM-DD strings; empty ones are ignored.
+ * @return string
+ */
+function fishotel_day_a_box_keeps( array $days ) {
+	$ahead  = [];
+	$passed = [];
+	foreach ( $days as $day ) {
+		$day = (string) $day;
+		if ( '' === $day ) {
+			continue;
+		}
+		if ( fishotel_day_has_passed( $day ) ) {
+			$passed[] = $day;
+		} else {
+			$ahead[] = $day;
+		}
+	}
+	$pick = $ahead ? $ahead : $passed;
+	if ( ! $pick ) {
+		return '';
+	}
+	sort( $pick );
+	return $pick[0];
 }
 
 /**
@@ -184,7 +284,7 @@ function fishotel_order_is_fully_shipped( WC_Order $order ) {
 /**
  * True when ShipTracker says this order's box has actually left — i.e.
  * nothing new can ride in it. Shared by the checkout lock / piggyback
- * (above) and FisHotel_Fulfillment::customer_open_orders() (auto-combine)
+ * (above) and FisHotel_Fulfillment::open_orders_of() (auto-combine)
  * so the three paths agree on which orders are still "in motion".
  *
  * The rule is "has everything owed shipped", NOT "any wp_fst_shipments row

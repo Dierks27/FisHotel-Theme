@@ -15,7 +15,9 @@
  *   - Forces the native shipping fields to the open order's address and
  *     renders them read-only + hidden, replaced by a friendly summary card
  *     with the inherited destination, delivery date, and the "change it in
- *     My Account" notice.
+ *     My Account" notice. The delivery date is inherited_delivery_day(): the
+ *     day the customer's box will keep once this order has joined it. A day
+ *     that has passed is not shown and not claimed; the customer picks one.
  *   - Stamps the open order's shipping address onto the saved order in
  *     woocommerce_checkout_create_order — the authoritative guarantee that
  *     holds regardless of what the form posts.
@@ -108,12 +110,61 @@ class FisHotel_Reorder_Checkout_Lock {
 			return null;
 		}
 
-		static $cache = [];
-		if ( array_key_exists( $customer_id, $cache ) ) {
-			return $cache[ $customer_id ];
+		if ( array_key_exists( $customer_id, self::$anchors ) ) {
+			return self::$anchors[ $customer_id ];
 		}
-		$cache[ $customer_id ] = fishotel_get_open_unshipped_order_for_customer( $customer_id );
-		return $cache[ $customer_id ];
+		self::$anchors[ $customer_id ] = fishotel_get_open_unshipped_order_for_customer( $customer_id );
+		return self::$anchors[ $customer_id ];
+	}
+
+	/** The anchor found for each account id, kept for the length of one request. */
+	private static $anchors = [];
+
+	/** The day handed over for each account id, kept for the length of one request. */
+	private static $days = [];
+
+	/**
+	 * The delivery day this checkout takes from the customer's open order:
+	 * the day the box will keep once the new order has joined it
+	 * (FisHotel_Fulfillment::day_for_next_order()). Shown on the card, and
+	 * read by the Batch plugin for the order form's hidden day field and its
+	 * validators — one answer, so the day the customer reads before paying
+	 * is the day that is saved, e-mailed and kept by the box.
+	 *
+	 * '' when there is no open order, when it has no day, or when its day has
+	 * passed: the customer then picks a day on the ordinary picker.
+	 *
+	 * @return string YYYY-MM-DD or ''.
+	 */
+	public static function inherited_delivery_day() {
+		$order = self::anchor_order();
+		if ( ! $order instanceof WC_Order ) {
+			return '';
+		}
+		$customer_id = (int) fishotel_reorder_customer_id();
+		if ( array_key_exists( $customer_id, self::$days ) ) {
+			return self::$days[ $customer_id ];
+		}
+		if ( class_exists( 'FisHotel_Fulfillment' ) && method_exists( 'FisHotel_Fulfillment', 'day_for_next_order' ) ) {
+			$day = (string) FisHotel_Fulfillment::day_for_next_order( $order );
+		} else {
+			$day = function_exists( 'fishotel_get_effective_delivery_date' ) ? (string) fishotel_get_effective_delivery_date( $order ) : '';
+		}
+		if ( function_exists( 'fishotel_day_has_passed' ) && fishotel_day_has_passed( $day ) ) {
+			$day = '';
+		}
+		self::$days[ $customer_id ] = $day;
+		return $day;
+	}
+
+	/**
+	 * Forget what this request has looked up. A page load never needs it (it
+	 * asks once and is over); something that outlives one checkout — a
+	 * command-line run, a test walking several orders — calls it between them.
+	 */
+	public static function forget() {
+		self::$anchors = [];
+		self::$days    = [];
 	}
 
 	/**
@@ -267,22 +318,26 @@ class FisHotel_Reorder_Checkout_Lock {
 			trim( (string) ( $ship['state'] ?? '' ) . ' ' . (string) ( $ship['postcode'] ?? '' ) ),
 		] ) ) );
 
-		// Inherited delivery date (friendly), if the order carries one.
+		// The delivery day taken from the open order (friendly): the day the
+		// box will keep. None when the open order has no day or its day has
+		// passed — the customer then picks one, and the card says so by not
+		// claiming a day.
 		$date_label = '';
-		if ( function_exists( 'fishotel_get_effective_delivery_date' ) ) {
-			$raw = (string) fishotel_get_effective_delivery_date( $order );
-			$ts  = '' !== $raw ? strtotime( $raw ) : false;
-			if ( $ts ) {
-				$date_label = date_i18n( 'l, F j, Y', $ts );
-			}
+		$raw        = self::inherited_delivery_day();
+		$ts         = '' !== $raw ? strtotime( $raw ) : false;
+		if ( $ts ) {
+			$date_label = date_i18n( 'l, F j, Y', $ts );
 		}
 		?>
 		<div class="fh-reorder-lock" role="group" aria-label="<?php esc_attr_e( 'Re-order details locked to your open order', 'fishotel' ); ?>">
 			<p class="fh-reorder-lock__notice">
 				<?php
 				echo esc_html( sprintf(
-					/* translators: %s = existing order number */
-					__( 'ℹ️ We are using the shipping address and delivery date from your existing order #%s. If you need to change either, please visit My Account → Addresses after checkout.', 'fishotel' ),
+					'' !== $date_label
+						/* translators: %s = existing order number */
+						? __( 'ℹ️ We are using the shipping address and delivery date from your existing order #%s. If you need to change either, please visit My Account → Addresses after checkout.', 'fishotel' )
+						/* translators: %s = existing order number */
+						: __( 'ℹ️ We are using the shipping address from your existing order #%s. If you need to change it, please visit My Account → Addresses after checkout.', 'fishotel' ),
 					$num
 				) );
 				?>

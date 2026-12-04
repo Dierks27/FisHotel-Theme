@@ -32,6 +32,16 @@
  * same e-mail and saying how to combine them by hand (the Combine Orders
  * box on the order screen; Scan Combinable where it lists the pair).
  *
+ * A logged-in customer's open orders to one address share ONE box. The
+ * payment hook asks join_plan(): when one of them is already in a combined
+ * box that can still take an order, the paid order joins THAT box (the
+ * third order, the fourth, an invoice paid while the box is open); only
+ * when none is in a box is a new one made. The checkout reads the same
+ * plan through day_for_next_order(), so the delivery day on its card is the
+ * day the box will keep. A box that is closed, fully packed or gone takes
+ * no order, and then the checkout does not say the order combines
+ * (fishotel_open_order_is_unshipped() in reorder-helpers.php).
+ *
  * @package FisHotel
  */
 
@@ -133,6 +143,10 @@ class FisHotel_Fulfillment {
 	const META_COMBINE_SKIPPED_DISMISSED = '_fishotel_combine_skipped_dismissed';
 	// Set once the "same e-mail as an open order" staff note was written.
 	const META_SAME_EMAIL_NOTED          = '_fishotel_same_email_noted';
+	// The order the checkout said this one ships with (FisHotel_Checkout_Reuse::mark_piggyback()).
+	const META_RIDES_WITH                = '_fishotel_piggyback_of';
+	// Set once the "told it combines, but in no box" staff note was written.
+	const META_NOT_BOXED_NOTED           = '_fishotel_not_boxed_noted';
 
 	const ACTION_DELETE          = 'fishotel_delete_fulfillment';
 	const ACTION_COMBINE_SELECTED = 'fishotel_combine_selected';
@@ -164,6 +178,10 @@ class FisHotel_Fulfillment {
 		// Auto-create on payment — hard-guarded; runs late so the order is
 		// fully saved. Priority 99.
 		add_action( 'woocommerce_payment_complete', [ __CLASS__, 'maybe_auto_create' ], 99, 1 );
+		// An order the checkout said combines, paid another way (On hold, then
+		// set to Processing by staff): no payment hook fires for it. It joins
+		// once the page that changed the status has finished saving.
+		add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'join_when_page_is_done' ], 99, 2 );
 
 		// One-time, idempotent migration of Phase 2 combined orders.
 		add_action( 'admin_init', [ __CLASS__, 'maybe_migrate' ] );
@@ -537,16 +555,24 @@ class FisHotel_Fulfillment {
 			$f->update_meta_data( self::META_TOTAL, wc_format_decimal( $total ) );
 
 			// Delivery date: the box ships on the EARLIEST date any source
-			// customer chose (same rule create_fulfillment applies). Without
+			// customer chose that has not passed (same rule create_fulfillment
+			// applies, fishotel_day_a_box_keeps()). Without
 			// this, a manually/force-combined order whose customer picked an
 			// earlier day silently inherits the fulfillment's later date.
 			// attach_source() clears the source's own date right after this,
 			// so decide here while it's still readable. The meta keeps the
 			// year-first date (strcmp() below relies on it); the two notes
 			// show it month-day-year (1.30.1).
+			// A day that has passed never wins over a day that can still
+			// happen: a box left on a passed day takes the day the new order's
+			// customer just chose (and was e-mailed), and a box with a real
+			// day is not moved back to a source's passed one.
 			$src_date = (string) $o->get_meta( self::META_SHIP_DATE );
 			$ff_date  = (string) $f->get_meta( self::META_SHIP_DATE );
-			if ( '' !== $src_date && ( '' === $ff_date || strcmp( $src_date, $ff_date ) < 0 ) ) {
+			$keep     = function_exists( 'fishotel_day_a_box_keeps' )
+				? fishotel_day_a_box_keeps( [ $src_date, $ff_date ] )
+				: ( ( '' !== $src_date && ( '' === $ff_date || strcmp( $src_date, $ff_date ) < 0 ) ) ? $src_date : $ff_date );
+			if ( '' !== $src_date && $keep === $src_date && $src_date !== $ff_date ) {
 				$f->update_meta_data( self::META_SHIP_DATE, $src_date );
 				$f->add_order_note( sprintf(
 					/* translators: 1: order number, 2: new date, 3: previous date or "none" */
@@ -664,7 +690,11 @@ class FisHotel_Fulfillment {
 		return self::aggregate_total_from_ids( self::get_sources( $ff ) );
 	}
 
-	/** Earliest source shipping date (Y-m-d string), or '' when none set. */
+	/**
+	 * The day a new box keeps (Y-m-d string), or '' when no source has one:
+	 * the earliest source day that has not passed; the earliest of all when
+	 * every one has passed (fishotel_day_a_box_keeps()).
+	 */
 	private static function earliest_ship_date( array $sources ) {
 		$dates = [];
 		foreach ( $sources as $o ) {
@@ -675,6 +705,9 @@ class FisHotel_Fulfillment {
 		}
 		if ( empty( $dates ) ) {
 			return '';
+		}
+		if ( function_exists( 'fishotel_day_a_box_keeps' ) ) {
+			return fishotel_day_a_box_keeps( $dates );
 		}
 		sort( $dates );
 		return $dates[0];
@@ -741,8 +774,10 @@ class FisHotel_Fulfillment {
 	}
 
 	/**
-	 * On payment complete, fold the new order into an existing fulfillment
-	 * for the same customer, or create one from a matching open order.
+	 * On payment complete, put the new order in the box the same customer's
+	 * open orders to the same address share: the combined box one of them is
+	 * already in when that box can still take an order, else a new box made
+	 * from them and this order (join_plan()).
 	 *
 	 * Wrapped end-to-end so a failure can never break the payment flow.
 	 */
@@ -750,6 +785,7 @@ class FisHotel_Fulfillment {
 		if ( self::auto_disabled() ) {
 			return;
 		}
+		self::$handled[ (int) $order_id ] = true;
 		try {
 			$order = wc_get_order( (int) $order_id );
 			if ( ! $order instanceof WC_Order || 'shop_order' !== $order->get_type() ) {
@@ -772,51 +808,33 @@ class FisHotel_Fulfillment {
 				return;
 			}
 
-			$others = self::customer_open_orders( $order );
-			if ( empty( $others ) ) {
-				return; // Standalone — nothing to combine with.
+			$plan = self::join_plan( $order, $order->get_id() );
+			foreach ( $plan['differing'] as $candidate ) {
+				$order->add_order_note( sprintf(
+					/* translators: %s = order number */
+					__( 'Auto-combine skipped: shipping address differs from order #%s.', 'fishotel' ),
+					$candidate->get_order_number()
+				) );
 			}
 
-			// Shipping-address constraint: only combine same-destination orders.
-			$matching  = [];
-			$differing = [];
-			foreach ( $others as $oid ) {
-				$candidate = wc_get_order( $oid );
-				if ( ! $candidate instanceof WC_Order ) {
-					continue;
+			if ( $plan['box'] > 0 ) {
+				// One of the customer's open orders is already in a combined box
+				// that has not shipped: this order joins it, and so does any
+				// other open order of theirs to this address still on its own.
+				self::add_source( $plan['box'], $order->get_id() );
+				foreach ( $plan['loose'] as $oid ) {
+					self::add_source( $plan['box'], $oid );
 				}
-				if ( self::shipping_matches( $order, $candidate ) ) {
-					$matching[] = $oid;
-				} else {
-					$differing[] = $candidate;
-					$order->add_order_note( sprintf(
-						/* translators: %s = order number */
-						__( 'Auto-combine skipped: shipping address differs from order #%s.', 'fishotel' ),
-						$candidate->get_order_number()
-					) );
-				}
-			}
-			if ( empty( $matching ) ) {
+			} elseif ( ! empty( $plan['loose'] ) ) {
+				// No box yet: make one from the open orders + this order.
+				self::create_fulfillment( array_merge( $plan['loose'], [ $order->get_id() ] ) );
+			} elseif ( ! empty( $plan['differing'] ) ) {
 				// Nothing combined despite an open order — surface it loudly to
 				// admin (Piece 4) against the most recent differing candidate.
-				if ( ! empty( $differing ) ) {
-					self::flag_combine_skipped( $order, $differing[0] );
-				}
-				return;
+				self::flag_combine_skipped( $order, $plan['differing'][0] );
 			}
 
-			// If any match already belongs to a fulfillment, join it.
-			foreach ( $matching as $oid ) {
-				$existing = self::get_fulfillment( $oid );
-				if ( $existing ) {
-					self::add_source( $existing, $order->get_id() );
-					return;
-				}
-			}
-
-			// Otherwise create a fresh fulfillment from the matches + this order.
-			$matching[] = $order->get_id();
-			self::create_fulfillment( $matching );
+			self::note_if_told_but_not_boxed( $order->get_id() );
 		} catch ( \Throwable $e ) {
 			if ( function_exists( 'wc_get_logger' ) ) {
 				wc_get_logger()->error( 'Fulfillment auto-create failed: ' . $e->getMessage(), [ 'source' => 'fishotel-fulfillment' ] );
@@ -825,51 +843,216 @@ class FisHotel_Fulfillment {
 		}
 	}
 
+	/** Orders maybe_auto_create() has looked at in this request. */
+	private static $handled = [];
+
+	/** Orders that turned Processing in this request and wait for the page to finish. */
+	private static $waiting = [];
+
 	/**
-	 * Other pre-ship orders of the same customer ACCOUNT, excluding $order,
-	 * any fulfillment, any already-fulfilled source, and any order whose box
-	 * has already left per ShipTracker (same rule as the checkout lock /
-	 * piggyback — see fishotel_order_has_shiptracker_shipment()). Newest
-	 * first, capped. An order with no account has none (v1.34.1: orders are
-	 * never matched by e-mail here).
+	 * An order turned Processing. When the checkout told its customer it
+	 * ships with an open order (the "rides with" mark) and it is in no box
+	 * yet, remember it: run_waiting_joins() puts it in the box once the page
+	 * has finished. Nothing is changed here — the screen that is changing the
+	 * status may still be saving the order.
+	 *
+	 * An order paid through a gateway is handled by the payment hook in the
+	 * same request and is then skipped; this is for an order that was On
+	 * hold (not paid at the checkout) and is set to Processing by staff. An
+	 * order the checkout never said combines is left alone, as before.
+	 *
+	 * @param int           $order_id
+	 * @param WC_Order|null $order
+	 */
+	public static function join_when_page_is_done( $order_id, $order = null ) {
+		if ( self::auto_disabled() ) {
+			return;
+		}
+		if ( ! $order instanceof WC_Order ) {
+			$order = wc_get_order( (int) $order_id );
+		}
+		if ( ! $order instanceof WC_Order || 'shop_order' !== $order->get_type() ) {
+			return;
+		}
+		if ( (int) $order->get_meta( self::META_RIDES_WITH ) <= 0 || self::is_fulfillment( $order ) || self::get_fulfillment( $order ) ) {
+			return;
+		}
+		if ( empty( self::$waiting ) ) {
+			add_action( 'shutdown', [ __CLASS__, 'run_waiting_joins' ], 5 );
+		}
+		self::$waiting[ (int) $order_id ] = true;
+	}
+
+	/** The page has finished: put the orders that turned Processing in their boxes. */
+	public static function run_waiting_joins() {
+		$ids           = array_keys( self::$waiting );
+		self::$waiting = [];
+		foreach ( $ids as $id ) {
+			if ( empty( self::$handled[ $id ] ) ) {
+				self::maybe_auto_create( $id );
+			}
+		}
+	}
+
+	/**
+	 * Where the next order of $like's customer, going to $like's address,
+	 * is packed — the ONE answer the payment hook acts on and the checkout
+	 * shows a day from.
+	 *
+	 *   box       the combined box to join: the box of the newest open order
+	 *             to this address that is in one (and can still take an
+	 *             order), 0 when none is in a box;
+	 *   loose     open orders to this address that are in no box, newest
+	 *             first — they go in that box too, or into a new one;
+	 *   differing open orders of the customer to another address.
+	 *
+	 * @param WC_Order $like       The new order, or (at the checkout) the open order the new one copies its address from.
+	 * @param int      $exclude_id The new order's own id; 0 at the checkout.
+	 * @return array{box:int,loose:int[],differing:WC_Order[]}
+	 */
+	private static function join_plan( WC_Order $like, $exclude_id ) {
+		$plan = [ 'box' => 0, 'loose' => [], 'differing' => [] ];
+		foreach ( self::open_orders_of( (int) $like->get_customer_id(), (int) $exclude_id ) as $oid ) {
+			$candidate = (int) $oid === (int) $like->get_id() ? $like : wc_get_order( $oid );
+			if ( ! $candidate instanceof WC_Order ) {
+				continue;
+			}
+			// Shipping-address constraint: only combine same-destination orders.
+			if ( ! self::shipping_matches( $like, $candidate ) ) {
+				$plan['differing'][] = $candidate;
+				continue;
+			}
+			$existing = (int) self::get_fulfillment( $candidate );
+			if ( $existing > 0 ) {
+				if ( 0 === $plan['box'] ) {
+					$plan['box'] = $existing;
+				}
+				continue; // in this box already, or in another open box that is left as it is
+			}
+			$plan['loose'][] = (int) $oid;
+		}
+		return $plan;
+	}
+
+	/**
+	 * The delivery day the box will keep when this customer's next order
+	 * joins it — what the checkout shows on its card and hands to the order
+	 * form, so the day the customer reads before paying is the day that is
+	 * saved. '' when the orders it will share a box with have no day, or
+	 * only days that have passed: the customer then picks a day, and the box
+	 * takes it.
+	 *
+	 * @param WC_Order $anchor The open order the checkout names (FisHotel_Reorder_Checkout_Lock::anchor_order()).
+	 * @return string YYYY-MM-DD or ''.
+	 */
+	public static function day_for_next_order( WC_Order $anchor ) {
+		$plan = self::join_plan( $anchor, 0 );
+		$days = [];
+		if ( $plan['box'] > 0 ) {
+			$box = wc_get_order( $plan['box'] );
+			if ( $box instanceof WC_Order ) {
+				$days[] = (string) $box->get_meta( self::META_SHIP_DATE );
+			}
+		}
+		foreach ( $plan['loose'] as $oid ) {
+			$o = wc_get_order( $oid );
+			if ( $o instanceof WC_Order ) {
+				$days[] = (string) $o->get_meta( self::META_SHIP_DATE );
+			}
+		}
+		$day = fishotel_day_a_box_keeps( $days );
+		return fishotel_day_has_passed( $day ) ? '' : $day;
+	}
+
+	/**
+	 * The checkout told the customer this order ships with an open order
+	 * (the "rides with" mark) — and after the payment hook it is in no box
+	 * (the open order was packed, shipped or cancelled in between; the
+	 * addresses no longer match). Staff get ONE note that only they can
+	 * read, saying what to do. Never sent to the customer.
+	 */
+	private static function note_if_told_but_not_boxed( $order_id ) {
+		$order = wc_get_order( (int) $order_id ); // read again: add_source() saved its own copy
+		if ( ! $order instanceof WC_Order || self::get_fulfillment( $order ) ) {
+			return;
+		}
+		$host_id = (int) $order->get_meta( self::META_RIDES_WITH );
+		if ( $host_id <= 0 || '1' === (string) $order->get_meta( self::META_NOT_BOXED_NOTED ) ) {
+			return;
+		}
+		$host     = wc_get_order( $host_id );
+		$host_num = $host instanceof WC_Order ? $host->get_order_number() : (string) $host_id;
+		$order->update_meta_data( self::META_NOT_BOXED_NOTED, '1' );
+		$order->save();
+		$free = (float) $order->get_shipping_total() <= 0;
+		$text = $free
+			/* translators: %s = order number */
+			? sprintf( __( 'The checkout told the customer this order ships with their open order #%s and charged no shipping, but it was not put in a box with it by itself.', 'fishotel' ), $host_num )
+			/* translators: %s = order number */
+			: sprintf( __( 'The checkout told the customer this order ships with their open order #%s, but it was not put in a box with it by itself.', 'fishotel' ), $host_num );
+		$text .= ' ' . sprintf(
+			/* translators: %s = order number */
+			__( 'What to do: open order #%s. If it has not been packed yet, pack this order with it by hand. If it has already gone or was cancelled, this order ships on its own.', 'fishotel' ),
+			$host_num
+		);
+		// false = a private note: staff only, never e-mailed, never in My Account.
+		$order->add_order_note( $text, false );
+	}
+
+	/**
+	 * Pre-ship orders (Processing / On hold) of a customer ACCOUNT, without
+	 * $exclude_id, any fulfillment, any local pickup, and any order that is
+	 * fully packed, whose box has already left per ShipTracker, or that sits
+	 * in a combined box which can take no more orders (the checkout lock's
+	 * and piggyback's own rule — fishotel_open_order_is_unshipped()). An
+	 * order in a combined box that is still open IS listed: the next order
+	 * joins that box. Newest first, capped. Without an account there are
+	 * none (v1.34.1: orders are never matched by e-mail here).
 	 *
 	 * @return int[]
 	 */
-	private static function customer_open_orders( WC_Order $order ) {
-		$base = [
-			'limit'   => 20,
-			'status'  => [ 'wc-processing', 'wc-on-hold' ],
-			'orderby' => 'date',
-			'order'   => 'DESC',
-			'return'  => 'ids',
-			'exclude' => [ $order->get_id() ],
+	private static function open_orders_of( $customer_id, $exclude_id ) {
+		$customer_id = (int) $customer_id;
+		if ( $customer_id <= 0 ) {
+			return [];
+		}
+		$args = [
+			'limit'       => 20,
+			'status'      => [ 'wc-processing', 'wc-on-hold' ],
+			'orderby'     => 'date',
+			'order'       => 'DESC',
+			'return'      => 'ids',
+			'customer_id' => $customer_id,
 		];
-
-		$found       = [];
-		$customer_id = (int) $order->get_customer_id();
-		if ( $customer_id > 0 ) {
-			foreach ( (array) wc_get_orders( $base + [ 'customer_id' => $customer_id ] ) as $id ) {
-				$found[ (int) $id ] = true;
-			}
+		if ( (int) $exclude_id > 0 ) {
+			$args['exclude'] = [ (int) $exclude_id ];
 		}
 
 		$out = [];
-		foreach ( array_keys( $found ) as $id ) {
-			if ( self::is_fulfillment( $id ) || self::get_fulfillment( $id ) ) {
+		foreach ( (array) wc_get_orders( $args ) as $id ) {
+			$id = (int) $id;
+			if ( self::is_fulfillment( $id ) ) {
 				continue;
 			}
 			// A local pickup (v1.33.0) has no box to share.
 			if ( self::is_pickup( $id ) ) {
 				continue;
 			}
-			// A box that already left can't host the new order — the lock
-			// and piggyback skip it, so auto-combine must too, or the customer
-			// pays shipping twice and still gets folded into the gone box.
-			if ( function_exists( 'fishotel_order_has_shiptracker_shipment' ) ) {
-				$candidate = wc_get_order( $id );
-				if ( $candidate instanceof WC_Order && fishotel_order_has_shiptracker_shipment( $candidate ) ) {
+			$candidate = wc_get_order( $id );
+			if ( ! $candidate instanceof WC_Order ) {
+				continue;
+			}
+			// The checkout's own test, so both always agree on which orders a
+			// new one can still ship with: not when every line is already
+			// packed, not when its box has left (the customer would pay
+			// shipping twice and still be folded into the gone box), not when
+			// it sits in a combined box that is closed, packed or gone.
+			if ( function_exists( 'fishotel_open_order_is_unshipped' ) ) {
+				if ( ! fishotel_open_order_is_unshipped( $candidate ) ) {
 					continue;
 				}
+			} elseif ( function_exists( 'fishotel_order_has_shiptracker_shipment' ) && fishotel_order_has_shiptracker_shipment( $candidate ) ) {
+				continue;
 			}
 			$out[] = $id;
 		}

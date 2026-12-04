@@ -77,6 +77,13 @@ function add_query_arg( $key, $value = null, $url = null ) {
 }
 function remove_meta_box( $id, $screen, $context ) { $GLOBALS['fh_removed'][] = [ $id, $screen, $context ]; }
 
+// The site's day. Held still so a test never depends on the day it is run:
+// Tuesday, December 1, 2026 unless a test sets another.
+$GLOBALS['fh_today'] = '2026-12-01';
+if ( ! function_exists( 'wp_date' ) ) {
+	function wp_date( $format, $timestamp = null ) { return gmdate( $format, null === $timestamp ? strtotime( $GLOBALS['fh_today'] . ' 12:00:00 UTC' ) : $timestamp ); }
+}
+
 // Who is logged in: 0 = a visitor who is not logged in. An open order is
 // only ever looked up for the logged-in customer (v1.34.1).
 $GLOBALS['fh_user_id'] = 0;
@@ -123,9 +130,24 @@ class WC_Order_Item_Product {
 	public function get_total() { return $this->data['subtotal']; }
 	public function set_total( $v ) {}
 	public function get_meta( $key ) { return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : ''; }
-	public function get_meta_data() { return []; }
+	/** As WooCommerce hands item meta over: objects with get_data() = [ key, value ]. */
+	public function get_meta_data() {
+		$out = [];
+		foreach ( $this->meta as $key => $value ) {
+			$out[] = new FH_Item_Meta( $key, $value );
+		}
+		return $out;
+	}
 	public function add_meta_data( $key, $value ) { $this->meta[ $key ] = $value; }
 	public function get_product() { return new WC_Product( $this->data['class'] ); }
+}
+
+/** One piece of item meta, as WC_Order_Item::get_meta_data() returns it. */
+class FH_Item_Meta {
+	private $key;
+	private $value;
+	public function __construct( $key, $value ) { $this->key = $key; $this->value = $value; }
+	public function get_data() { return [ 'key' => $this->key, 'value' => $this->value ]; }
 }
 
 /** One shipping line of an order: only its method id matters here. */
@@ -241,6 +263,7 @@ class WC_Order {
 	public function set_total( $total ) {}
 	public function get_shipping_total() { return $this->d['shipping']; }
 	public function get_total_shipping_refunded() { return 0; }
+	public function get_refunds() { return []; }
 	public function get_qty_refunded_for_item( $item_id ) { return 0; }
 	public function get_edit_order_url() { return 'https://shop.test/wp-admin/admin.php?page=wc-orders&action=edit&id=' . $this->get_id(); }
 }

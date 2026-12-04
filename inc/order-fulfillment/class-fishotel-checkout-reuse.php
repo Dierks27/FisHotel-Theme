@@ -215,6 +215,14 @@ class FisHotel_Checkout_Reuse {
 		return ( 'incompatible' === $state['state'] && $state['order'] instanceof WC_Order ) ? $state['order'] : null;
 	}
 
+	/** reuse_state()'s answers, kept for the length of one request. */
+	private static $states = [];
+
+	/** Forget what this request has looked up (see FisHotel_Reorder_Checkout_Lock::forget()). */
+	public static function forget() {
+		self::$states = [];
+	}
+
 	/**
 	 * Resolve the reuse state for a destination.
 	 *
@@ -223,7 +231,7 @@ class FisHotel_Checkout_Reuse {
 	 * @return array{state:string,order:?WC_Order} state = match|incompatible|differ|none
 	 */
 	private static function reuse_state( $destination = null ) {
-		static $cache = [];
+		$cache = &self::$states;
 
 		if ( self::disabled() || ! function_exists( 'WC' ) || ! WC() || ! WC()->customer ) {
 			return [ 'state' => 'none', 'order' => null ];

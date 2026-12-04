@@ -18,7 +18,7 @@
  *   - _fishotel_fulfilled_by_order  = {fulfillment_id}
  *   - _fishotel_fulfillment_orig_ship_date = backup of the source's own
  *     shipping date (cleared while fulfilled so the batch counter only
- *     sees the fulfillment's slot; restored on release).
+ *     sees the fulfillment's slot; restored when the order leaves the box).
  *
  * Auto-create runs on woocommerce_payment_complete and is wrapped so it can
  * NEVER fatal the checkout/payment flow; it also honors a kill switch
@@ -2425,7 +2425,7 @@ class FisHotel_Fulfillment {
 			?>
 		</p>
 		<p class="description" style="margin:0 0 10px;">
-			<?php esc_html_e( 'Deleting releases every source order: their shipping dates are restored and they reappear in the orders list.', 'fishotel' ); ?>
+			<?php esc_html_e( 'Deleting puts every order of this box back on its own: their delivery dates are restored and they reappear in the orders list.', 'fishotel' ); ?>
 		</p>
 		<button type="button" class="button button-link-delete" data-fishotel-delete-fulfillment>
 			<?php esc_html_e( 'Delete Fulfillment', 'fishotel' ); ?>
@@ -2435,7 +2435,7 @@ class FisHotel_Fulfillment {
 			var btn = document.querySelector( '[data-fishotel-delete-fulfillment]' );
 			if ( ! btn ) { return; }
 			btn.addEventListener( 'click', function () {
-				if ( ! window.confirm( <?php echo wp_json_encode( __( 'Delete this fulfillment and release its source orders? This cannot be undone.', 'fishotel' ) ); ?> ) ) {
+				if ( ! window.confirm( <?php echo wp_json_encode( __( 'Delete this fulfillment and put its orders back on their own? This cannot be undone.', 'fishotel' ) ); ?> ) ) {
 					return;
 				}
 				var f = document.createElement( 'form' );

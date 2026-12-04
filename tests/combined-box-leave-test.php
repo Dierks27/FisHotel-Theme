@@ -67,6 +67,10 @@ check( 'the box is still open and still paid for: no shipping warning', $b->has_
 check( 'the other order is untouched', $box === box_of( 8301 ) );
 check( 'the theme listens for an order turning Cancelled', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/inc/order-fulfillment/class-fishotel-fulfillment.php' ), "add_action( 'woocommerce_order_status_cancelled', [ __CLASS__, 'source_cancelled' ]" ) );
 
+$src = (string) file_get_contents( dirname( __DIR__ ) . '/inc/order-fulfillment/class-fishotel-fulfillment.php' );
+preg_match_all( '/__\(\s*\'([^\']*releas[^\']*)\'|esc_html_e\(\s*\'([^\']*releas[^\']*)\'/i', $src, $m );
+check( 'no words on the box screens or in a box note say "release" / "released"', [] === array_filter( array_merge( $m[1], $m[2] ) ), json_encode( array_filter( array_merge( $m[1], $m[2] ) ) ) );
+
 echo "\nThe order that paid the box's shipping is cancelled\n";
 $box = open_box( 8311, 8312, 88, home( 88 ) );
 cancel( 8311 );

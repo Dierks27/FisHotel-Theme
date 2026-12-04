@@ -130,6 +130,19 @@ What a returning customer who is not logged in gets: the line, the ordinary form
 price, their own choice of delivery day, their own order. Logging in first gives them the combined
 box as before. If they do not, staff see the note on the new order and combine by hand.
 
+### The tracking look-up answers for the order's own customer (v1.34.1)
+File: `inc/tracking-lookup-guard.php`. Test: `tests/tracking-lookup-guard-test.php`.
+
+The ShipTracker plugin has a look-up by order number and e-mail address
+(`POST /wp-json/fst/v1/track`). No page of the shop uses it: customers see their tracking under
+My Account → Orders and in the shop's e-mails. The theme makes it follow the shop's rule
+(`rest_request_before_callbacks`): a visitor who is not logged in gets "Please log in to your
+account to see the tracking of your order. It is under My Account → Orders." — the same answer
+whatever was sent; a logged-in customer gets ShipTracker's answer for their own order and "No
+matching order found" for anything else; staff (`edit_shop_orders`) as before. ShipTracker itself
+and its other routes are not changed. To leave the look-up as ShipTracker ships it:
+`define( 'FISHOTEL_TRACK_LOOKUP_OPEN', true );` in `wp-config.php`.
+
 ### An unpaid order whose delivery day has passed (v1.34.1 — Batch Manager 10.40.1)
 Files: `inc/customer/shipping-days-helper.php` (`fishotel_unpaid_order_day_line()`),
 `woocommerce/myaccount/view-order.php`. Test: `tests/unpaid-order-day-line-test.php`.

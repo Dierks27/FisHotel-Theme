@@ -91,6 +91,22 @@ $b = wc_get_order( $box );
 check( 'nothing is taken off the list by itself', [ 8321, 8322 ] === box_orders( $box ) && [ 8321, 8322 ] === line_owners( $box ) );
 check( 'the box tells staff to look', has_note( $b, 'Order #8322 was cancelled' ) && has_note( $b, 'already' ) && has_note( $b, 'What to do' ), json_encode( $b->notes ) );
 
+echo "\nPart of the cancelled order was refunded earlier (the box holds that refund)\n";
+$box = open_box( 8325, 8326, 189, home( 189 ) );
+/** A refund the theme mirrored onto the box for a refund on one of its orders. */
+class FH_Mirrored_Refund extends WC_Order_Refund {
+	private $of;
+	public function __construct( $of ) { parent::__construct( 0 ); $this->of = $of; }
+	public function get_meta( $key ) { return '_fishotel_mirror_source_order_id' === $key ? $this->of : ''; }
+}
+wc_get_order( $box )->d['refunds'] = [ new FH_Mirrored_Refund( 8326 ) ];
+cancel( 8326 );
+$b = wc_get_order( $box );
+check( 'nothing is taken off the list by itself (the box\'s refund records stay whole)', [ 8325, 8326 ] === box_orders( $box ) && [ 8325, 8326 ] === line_owners( $box ) );
+check( 'the box tells staff to look', has_note( $b, 'Order #8326 was cancelled' ) && has_note( $b, 'What to do' ), json_encode( $b->notes ) );
+cancel( 8325 );
+check( 'an order of that box with no refund on it still leaves', [ 8326 ] === box_orders( $box ), json_encode( box_orders( $box ) ) );
+
 echo "\nThe box has already shipped\n";
 $box = open_box( 8331, 8332, 90, home( 90 ) );
 wc_get_order( $box )->set_status( 'shipped' );

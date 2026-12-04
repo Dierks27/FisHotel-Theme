@@ -204,7 +204,7 @@ second.
 - **A cancelled order leaves its open box** (`source_cancelled()` on
   `woocommerce_order_status_cancelled`): its lines leave the box's list and it is no longer one of
   the box's orders, so it is not packed, gets no tracking number and its customer is not told it
-  shipped. A box left empty is closed as Cancelled. If part of it was already marked shipped, or
+  shipped. A box left empty is closed as Cancelled. If part of it was already marked shipped or refunded, or
   the box has shipped, nothing is changed and an open box gets a note asking staff to look.
 - **Whose shipping charge is the box's.** A cancelled, refunded or failed order's charge is not
   (`duplicate_shipping_sources()`), so "Shipping refund pending" never offers a live order's

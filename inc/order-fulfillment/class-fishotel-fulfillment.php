@@ -804,9 +804,9 @@ class FisHotel_Fulfillment {
 	 * note. The other orders stay as they are. A box left with no order is
 	 * closed as Cancelled.
 	 *
-	 * When part of the order was already packed, or the box has shipped,
-	 * nothing is changed here; an open box then gets a note asking staff to
-	 * look. Stock is not touched here in any case: WooCommerce's own
+	 * When part of the order was already packed or refunded, or the box has
+	 * shipped, nothing is changed here; an open box then gets a note asking
+	 * staff to look. Stock is not touched here in any case: WooCommerce's own
 	 * cancel step does what it always did for the cancelled order.
 	 *
 	 * @param int           $order_id
@@ -837,10 +837,18 @@ class FisHotel_Fulfillment {
 					$packed = true;
 				}
 			}
+			// A refund on this order that was copied onto the box points at the
+			// box's lines for it: taking those lines away would leave the box's
+			// refund records pointing at nothing.
+			foreach ( (array) $f->get_refunds() as $refund ) {
+				if ( is_object( $refund ) && method_exists( $refund, 'get_meta' ) && (int) $refund->get_meta( '_fishotel_mirror_source_order_id' ) === $sid ) {
+					$packed = true;
+				}
+			}
 			if ( $packed ) {
 				$f->add_order_note( sprintf(
 					/* translators: %s = order number */
-					__( 'Order #%s was cancelled, but some of its items were already marked shipped, so it was left in this box. What to do: check what was packed, and do not pack or ship the rest of that order.', 'fishotel' ),
+					__( 'Order #%s was cancelled, but some of its items were already marked shipped or refunded, so it was left in this box. What to do: check what was packed, and do not pack or ship the rest of that order.', 'fishotel' ),
 					$order->get_order_number()
 				), false );
 				return;

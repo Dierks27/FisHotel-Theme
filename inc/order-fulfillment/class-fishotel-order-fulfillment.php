@@ -765,7 +765,7 @@ class FisHotel_Order_Fulfillment {
 		// Role: this order IS a fulfillment — managed via the Fulfillment box.
 		if ( fishotel_is_fulfillment( $order ) ) {
 			echo '<p style="margin:0;color:#666;">'
-				. esc_html__( 'This is a fulfillment order. Use the Fulfillment box to release its source orders.', 'fishotel' )
+				. esc_html__( 'This is a fulfillment order. To put its orders back on their own, press Delete Fulfillment in the Fulfillment box.', 'fishotel' )
 				. '</p>';
 			return;
 		}

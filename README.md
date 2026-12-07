@@ -95,6 +95,13 @@ This section only touches the card page.
 - Still without a card (they have their own entries in the Misc menu, and their own places in
   this theme's menu): Medication Store (`fishotel-medication-store`) and Scan Combinable
   (`fishotel-scan-combinable`).
+- **No "release" in anything the theme prints** (staff or customer). Three staff lines still had
+  it and now read: a fulfillment order's Combine box "This is a fulfillment order. To put its
+  orders back on their own, press Delete Fulfillment in the Fulfillment box."; the gift-card
+  safeguard's order note "… before taking the order off hold."; the compatibility report "… in
+  the next matrix update." Only the words changed. Test: `tests/release-words-test.php` reads
+  every printed string of the theme's PHP files (not comments, not the stored answer word
+  `released` that FisHotel Tools sends).
 
 ### Your own fish's quarantine days on your invoice: Received · Finished QT · From (v1.35.0 — needs FisHotel Misc 0.46.30, built against 0.46.28; follows its switch)
 Files: `inc/invoice-qt-dates.php` (rewritten), `inc/invoice-lines.php` (`raw_fish_rows()`, `raw_rows()`),
@@ -244,8 +251,8 @@ lines show on a fish page when Systems has no quarantine dates for that fish. Wh
 customers see Received and Finished QT instead; Finished QT is the day the fish is ready to ship, not
 the day it moved into the Clean Room.` and the Coming Soon
 images' `until its Coming Soon countdown ends`. Text the owner saved in Theme Settings or wrote in a
-page is not changed. The fulfillment screens' "release its source orders" (staff only, about orders,
-not fish) is left as it is.
+page is not changed. (1.36.0 also takes "release" out of the three staff lines that still had it; see
+the 1.36.0 section.)
 
 ### An open order is used at the checkout only for the logged-in customer (v1.34.1 — Batch Manager 10.40.1)
 Files: `inc/order-fulfillment/reorder-helpers.php`, `class-fishotel-reorder-checkout-lock.php`,

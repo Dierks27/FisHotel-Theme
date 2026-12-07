@@ -43,12 +43,16 @@ $pay_url     = ( $order && $order->needs_payment() ) ? $order->get_checkout_paym
 	$delivery_ts   = '' !== $delivery_date ? strtotime( $delivery_date ) : false;
 	$can_change    = class_exists( 'FisHotel_Self_Serve_Date' ) && FisHotel_Self_Serve_Date::can_change( $order );
 	$lock_reason   = class_exists( 'FisHotel_Self_Serve_Date' ) ? FisHotel_Self_Serve_Date::lock_reason( $order ) : '';
+	// An order that is not paid yet and whose day has passed gets a new day on the pay page (v1.34.1).
+	$unpaid_day_line = function_exists( 'fishotel_unpaid_order_day_line' ) ? fishotel_unpaid_order_day_line( $order ) : '';
 	if ( $delivery_ts ) : ?>
 		<div class="fh-view-order__delivery" data-order-id="<?php echo esc_attr( $order->get_id() ); ?>" id="fh-change-date">
 			<div class="fh-view-order__delivery-eyebrow"><?php esc_html_e( 'Your Reserved Delivery Date', 'fishotel' ); ?></div>
 			<div class="fh-view-order__delivery-date"><?php echo esc_html( date_i18n( 'l, F j, Y', $delivery_ts ) ); ?></div>
 
-			<?php if ( $can_change ) : ?>
+			<?php if ( '' !== $unpaid_day_line ) : ?>
+				<div class="fh-view-order__delivery-locked"><?php echo esc_html( $unpaid_day_line ); ?></div>
+			<?php elseif ( $can_change ) : ?>
 				<div class="fh-view-order__delivery-actions">
 					<button type="button" class="fh-change-date-btn"><?php esc_html_e( 'Change Delivery Date', 'fishotel' ); ?></button>
 				</div>

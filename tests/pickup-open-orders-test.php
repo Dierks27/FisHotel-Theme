@@ -64,7 +64,8 @@ function WC() { return $GLOBALS['fh_wc']; }
 
 /** Sign a customer in with a cart: 'premium' is a live fish, '' dry goods. */
 function shopper( $customer_id, array $cart_classes = [ 'premium' ], $address = null ) {
-	$address          = null === $address ? fh_address() : $address;
+	$address               = null === $address ? fh_address() : $address;
+	$GLOBALS['fh_user_id'] = (int) $customer_id; // logged in (v1.34.1: an open order is only found for the logged-in customer)
 	$GLOBALS['fh_wc'] = (object) [
 		'customer' => new FH_Customer( $customer_id, 'c' . $customer_id . '@example.test', $address ),
 		'cart'     => new FH_Cart( $cart_classes ),
@@ -136,25 +137,31 @@ check( 'an older shipped order behind two pickups is found', $newest instanceof 
 // Customer 12: only pickups.
 fh_order( 5111, 'pickup', [ 'customer' => 12 ] );
 check( 'a customer with only a pickup open has no open order', null === fishotel_get_open_unshipped_order_for_customer( 12 ) );
-// Customer 13: the newest order's box has left, an older one is still to go. Theme 1.32.1 looked at the newest
-// order only, found its box gone and gave no open order (full price, the customer picks a date); that stays so
-// (review: nothing else changed, finding 3). Only a PICKUP is passed over to look at the next one.
+// Customer 13: the newest order's box has left, an older one is still to go. The $0 shipping rule and the
+// payment step always looked past the order whose box has left and used the older one; the card did not, so
+// a customer could be charged $0, pick a day of their own and be boxed for another day. From 1.34.1 the
+// look-up passes over an order that can take no more, like a pickup, so all three use the same order.
 fh_order( 5121, 'ship', [ 'customer' => 13 ] );
 fh_order( 5122, 'ship', [ 'customer' => 13 ] );
 $GLOBALS['fh_boxes_out'][5122] = true;
 $newest = fishotel_get_open_unshipped_order_for_customer( 13 );
-check( 'the newest order\'s box has left: no open order, exactly as theme 1.32.1', null === $newest, $newest instanceof WC_Order ? (string) $newest->get_id() : 'none' );
+check( 'the newest order\'s box has left: the older order that is still to go is the open order', $newest instanceof WC_Order && 5121 === $newest->get_id(), $newest instanceof WC_Order ? (string) $newest->get_id() : 'none' );
+check( '… the same order the $0 shipping rule uses', [ 5121 ] === fh_ids( fishotel_get_open_unshipped_orders_for_customer( 13 ) ) );
 // Customer 10: newest a pickup, then an order whose box has left, then an older open one.
 fh_order( 5125, 'ship', [ 'customer' => 10 ] );
 fh_order( 5126, 'ship', [ 'customer' => 10 ] );
 fh_order( 5127, 'pickup', [ 'customer' => 10 ] );
 $GLOBALS['fh_boxes_out'][5126] = true;
-check( 'a pickup is passed over; the order behind it decides as the newest did before (box gone: none)', null === fishotel_get_open_unshipped_order_for_customer( 10 ) );
-// Guests are looked up by e-mail.
+$found = fishotel_get_open_unshipped_order_for_customer( 10 );
+check( 'a pickup and an order whose box has left are both passed over', $found instanceof WC_Order && 5125 === $found->get_id(), $found instanceof WC_Order ? (string) $found->get_id() : 'none' );
+// Customer 14: every order's box has left.
+fh_order( 5128, 'ship', [ 'customer' => 14 ] );
+$GLOBALS['fh_boxes_out'][5128] = true;
+check( 'when every box has left there is no open order', null === fishotel_get_open_unshipped_order_for_customer( 14 ) );
+// An order placed without an account is never looked up by its e-mail (v1.34.1; tests/open-order-login-test.php).
 fh_order( 5131, 'ship', [ 'customer' => 0, 'email' => 'guest@example.test' ] );
 fh_order( 5132, 'pickup', [ 'customer' => 0, 'email' => 'guest@example.test' ] );
-$newest = fishotel_get_open_unshipped_order_for_customer( 'guest@example.test' );
-check( 'a guest: the same, by billing e-mail', $newest instanceof WC_Order && 5131 === $newest->get_id() );
+check( 'asked with an e-mail address: no open order', null === fishotel_get_open_unshipped_order_for_customer( 'guest@example.test' ) );
 
 /* ---- 2. The $0 rule -------------------------------------------------- */
 

@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FISHOTEL_THEME_VERSION', '1.34.0' );
+define( 'FISHOTEL_THEME_VERSION', '1.34.1' );
 define( 'FISHOTEL_THEME_DIR', get_template_directory() );
 define( 'FISHOTEL_THEME_URI', get_template_directory_uri() );
 
@@ -282,6 +282,8 @@ $includes = [
 	'/inc/order-emails.php',     // FisHotel Delivery Date in transactional emails
 	'/inc/pdf-invoice.php',      // PDF Invoices & Packing Slips (WP Overnight): refund rows + marker, customer notes
 	'/inc/invoice-lines.php',    // Invoice products → itemised fish lines + credit fees at checkout, purchase lock, backfill tool
+	'/inc/login-first.php',      // "Already have an open order with us? Log in first…" on the checkout and an invoice page (v1.34.1)
+	'/inc/tracking-lookup-guard.php', // ShipTracker's look-up by order number and e-mail answers for the order's own logged-in customer and staff (v1.34.1)
 	'/inc/shop-load-more.php', // Shop archive Load More (AJAX) + enqueue
 	'/inc/product-facts.php',    // Facts typed in the description: product-page text (plain + with formatting), per-product copy, old-style test
 	'/inc/product-layout.php',   // Product page: which fact goes where, what is printed when a field is empty

@@ -126,6 +126,47 @@ function fishotel_is_valid_delivery_date( $date_ymd ) {
 }
 
 /**
+ * The line under the delivery day on the My Account page of an order that
+ * is not paid yet and whose day has already passed, or is a day the pay
+ * page will ask to replace (v1.34.1), '' otherwise.
+ *
+ * The Batch plugin's pay page (10.40.1, FisHotel_Pay_Day) gives such an
+ * order a new delivery day before the payment is taken — one the customer
+ * picks, or the day of their other open order — so the order's own page
+ * says so instead of "Date changes are no longer available for this order".
+ * Nothing is promised next to an older Batch plugin that does not ask.
+ *
+ * @param mixed  $order     The order being viewed.
+ * @param string $today_ymd Today as Y-m-d; '' = the shop's own calendar day (a test hands one in).
+ * @return string Plain text, not escaped.
+ */
+function fishotel_unpaid_order_day_line( $order, $today_ymd = '' ) {
+	if ( ! $order instanceof WC_Order || ! class_exists( 'FisHotel_Pay_Day' ) || ! $order->needs_payment() ) {
+		return '';
+	}
+	$day = (string) $order->get_meta( '_fishotel_shipping_date' );
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ) {
+		return '';
+	}
+	if ( '' === (string) $today_ymd ) {
+		$today_ymd = ( new DateTimeImmutable( 'today', wp_timezone() ) )->format( 'Y-m-d' );
+	}
+	if ( strcmp( $day, (string) $today_ymd ) >= 0 ) {
+		// Not passed. The pay page may still ask for a new day (the shop no
+		// longer delivers on it): its own decision says so, for the order's
+		// customer only.
+		if ( method_exists( 'FisHotel_Pay_Day', 'state' ) ) {
+			$state = (array) FisHotel_Pay_Day::state( $order );
+			if ( ! empty( $state['ask'] ) && empty( $state['stranger'] ) ) {
+				return __( 'This day is no longer available. You will get a new delivery day when you pay.', 'fishotel' );
+			}
+		}
+		return '';
+	}
+	return __( 'This day has passed. You will get a new delivery day when you pay.', 'fishotel' );
+}
+
+/**
  * Pretty-print a list of weekday names for messaging.
  *  - 1: "Tuesday"
  *  - 2: "Tuesday and Wednesday"

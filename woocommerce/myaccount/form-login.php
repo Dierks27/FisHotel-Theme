@@ -15,6 +15,11 @@ do_action( 'woocommerce_before_customer_login_form' );
 
 $registration_enabled = 'yes' === get_option( 'woocommerce_enable_myaccount_registration' );
 
+// Where to go after logging in (v1.34.1): the page that sent the customer
+// here with "Log in first" (the checkout, an invoice). An address on this
+// site only; WooCommerce reads it from its own "redirect" field.
+$fh_login_back = function_exists( 'fishotel_login_return_url' ) ? fishotel_login_return_url() : '';
+
 if ( function_exists( 'fishotel_account_render_page_header' ) ) {
 	fishotel_account_render_page_header();
 }
@@ -54,6 +59,9 @@ if ( function_exists( 'fishotel_account_render_page_header' ) ) {
 
 			<div class="fh-form-actions">
 				<?php wp_nonce_field( 'woocommerce-login', 'woocommerce-login-nonce' ); ?>
+				<?php if ( '' !== $fh_login_back ) : ?>
+					<input type="hidden" name="redirect" value="<?php echo esc_url( $fh_login_back ); ?>" />
+				<?php endif; ?>
 				<button type="submit" class="fh-btn fh-btn--primary" name="login" value="<?php esc_attr_e( 'Log in', 'fishotel' ); ?>">
 					<?php esc_html_e( 'CHECK IN', 'fishotel' ); ?>
 				</button>

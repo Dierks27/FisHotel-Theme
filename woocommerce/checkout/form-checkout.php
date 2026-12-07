@@ -66,6 +66,12 @@ $show_coupon_form    = wc_coupons_enabled() && WC()->cart && ! WC()->cart->is_em
 
 <div class="fh-cart-wrap fh-checkout-wrap">
 
+	<?php /* One calm line for every visitor who is not logged in (v1.34.1,
+	        inc/login-first.php): the same words for everybody, so it
+	        says nothing about anybody. Nothing for a logged-in customer.
+	        Outside <form name="checkout">, like the accordions below. */ ?>
+	<?php echo fishotel_login_first_line( wc_get_checkout_url() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
+
 	<?php /* Returning customer + coupon accordions — collapsed by default,
 	        same pattern as cart's discount rows. WC's default top-of-page
 	        notices for both are unhooked in inc/woocommerce.php so they don't

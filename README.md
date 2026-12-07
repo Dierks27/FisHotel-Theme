@@ -72,6 +72,157 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### Your own fish's quarantine days on your invoice: Received · Finished QT · From (v1.35.0 — needs FisHotel Misc 0.46.30, built against 0.46.28; follows its switch)
+Files: `inc/invoice-qt-dates.php` (rewritten), `inc/invoice-lines.php` (`raw_fish_rows()`, `raw_rows()`),
+`woocommerce/checkout/review-order.php` (the list row; the cart pill's word), `woocommerce/cart/cart.php`
+(the cart pill's word), `woocommerce/single-product.php` (the pills' span attributes),
+`inc/qt-record.php` and `inc/coming-soon.php` (the fish page's words), `assets/css/woocommerce.css`,
+`functions.php`, `style.css`. Tests: `tests/invoice-qt-dates-test.php` (rewritten),
+`tests/qt-record-test.php` (the new words), `tests/qt-words-copy-test.php`, `tests/phone-width-test.php`
+(one check narrowed to the cart's own grids).
+
+Customers who pre-bought a fish look at their invoice, not the shop. The owner: "Customer should see
+the Received Date - Finished QT Date - And the Release Date - Just that simple... Also the location
+of origin if we can", and "Released" alone "could be so many things". Then, on a row of three days:
+"we change that 'Ready to Ship' to simply 'Finished QT'. Then we will only have two dates - will be a
+bit less crowded... and it will give me a bit of wiggle room on the backend for times when they don't
+come out right on time", and on the mock-up: "Yes switch to that - keep the origin". So under each
+fish line of an invoice there is **one row of small calm capsules** with **that customer's own
+fish's** days, in this order, always the same names and **always the same look**:
+
+`Received 11-10` `Finished QT 12-08` `From Invented Isle`
+
+**Two words for customers, three days for staff.** Staff screens (Misc, Systems) keep three days:
+Received · Finished QT (the day the group moved from the Spa into the Clean Room) · Ready to ship. A
+customer reads only two, and **the customer's "Finished QT" is the group's ready-to-ship day**. The
+real Clean Room day, and its planned day, never reach a customer page: not in text, a title, a
+screen-reader text, an attribute, JSON or the fish page. Misc (0.46.30, after the owner's "wiggle room"
+decision) no longer even hands them to the theme; test section 15 still marks them in an older Misc's
+answer and scans every place.
+
+| Capsule | The day | A day still to come |
+|---|---|---|
+| Received | the day the group's fish arrived (check-in) | — |
+| Finished QT | the day the fish may ship (the Clean Room's "Goes on sale", by the fish page's strict rule; Misc's `ready`) | the planned ready day: the group's set day, else the suggested one (Misc's `ready_planned`) |
+| From | where the fish came from: the fish order's Origin (Misc; only when it has one and the Clean Room setting "Show where fish came from (origin) to customers" is on; it lives under Systems → Settings in Misc) | — |
+
+A shipped line shows the ready day it shipped with (Misc keeps the days as they stood on the day its
+fish went). Once the order has left (shipped or completed), a line shows only a ready day its fish reached;
+a planned one is left out, Received and From stay (`left_line()`; the review found "Finished QT 12-18"
+under a fish shipped from the Spa on 12-03). No Finished QT day is ever before the first Received day: the theme drops an answer that
+has one. Misc no longer sends the Clean Room day. An answer from an older Misc that still carries it
+(`finished_qt` and `finished_qt_planned`, both) is accepted during the update, and `clean()` throws
+those two keys away unread, so an odd one can never hide a line either.
+
+- **No "In QT" capsule, no lighter, dashed or greyed style, no tick that only some get.** The owner,
+  on a plan that did that: "No - just put all of the ones that we discussed on there. Don't even
+  change it. It will simply leave a hole of info that I want the client to have." A planned day
+  looks exactly like a day that came; only the title (on hover) and the screen-reader text say
+  "Finished QT 12-08-26 (planned)". A planned day already past is still shown as Misc gives it.
+- **A line over two or more groups:** `Received 10-25 & 11-03` (each day; three: `10-20, 10-25 &
+  11-07`), Finished QT the latest ready day (Misc), the places distinct: `From A & B`, then `From A,
+  B +1`, in the order the groups were received. No ready day from Misc at all: the Finished QT
+  capsule is left out (never the Clean Room day in its place). No group or no check-in day: no
+  capsules (as before).
+- **No "Ready to ship", "release", "cleared" or "checked in" in anything a customer reads**: not on
+  a capsule, a title or screen-reader text, nor in the fish page's quarantine box (`Received
+  10-30-26` / `Finished QT 11-27-26`, `Received on different days`, `All finished QT by …`, `Every
+  size finished QT by …`; the day is the stored sale day, as before), the Coming Soon panel in its
+  observation week (`Finished QT` over the moment the fish is ready, `N available when ready`,
+  `Notify Me When Ready`; it turns to this on the day Misc says the fish is in observation, so a fish
+  late in the Spa keeps `Arriving Soon` until it moves — left as it is for the owner to decide, the
+  theme cannot tell it apart without Misc), the Coming Soon panel outside that week (`N available when ready`, was `N
+  available at release`) or the cart pill — words only, no layout change, no other day. The tests
+  scan all of them.
+- **The cart and checkout pill** (`FisHotel_QT_Record::cart_pill()`): `Finished QT` while Misc shows
+  the quarantine dates (`fishotel_cleanroom_dates_shown()`, Misc 0.46.28), never on a sticker
+  giveaway line; with the dates switched off, or an older Misc, exactly as before: `QT Complete` on
+  every quarantined-fish line.
+- **Dates are MM-DD**, with "-YY" added only when the year is not this one ("01-05-27" seen in
+  December); the title keeps the full MM-DD-YY.
+- **Colours**: one look for every capsule — the label `#c2bab0`, the day `#ece4d6` on a 5% white tint
+  with a soft gold edge; each at least 5.2:1 even over `#383838` (the test works it out). 11px,
+  weight 500, 16px line.
+- **Wrapping:** a capsule has two parts, the label and the day; the label and each date never break,
+  so a date never splits at its dashes. The row wraps between capsules; in a cell too narrow for one
+  capsule it wraps between its two parts, and the words of a long place wrap inside their capsule
+  (found on the walk at 390px: "Invented Isle & Lagoon Reef" ran out of its capsule). In the order
+  tables the capsules never make the product column wider (`contain: inline-size`), so on a wide
+  screen the price column stays where it is with no dates. On a phone (767px and less) an order table
+  that holds capsules gives its price column only the room its price needs (`:has(.fh-inv-qt-pills)`),
+  so the capsules keep one line on My Account as on the approved mock-up; with no capsules the table is
+  as before. In the checkout and cart lists each name has its row of capsules
+  under it. Nothing scrolls sideways.
+- On an invoice written with `<br>` lines, the `<br>` right after the capsules is hidden.
+
+**Where it shows (web pages only).**
+- The invoice's own page: a row of capsules under each fish line of its description, whether the lines are a
+  list, lines split by `<br>`, or paragraphs. The k-th fish line pairs with the k-th fish row of the
+  invoice's lines, and only when the names agree. A hand-made invoice (no lines from the Invoices
+  section) shows dates only after payment, once the Clean Room has placed the fish. Once an invoice
+  is bought, Misc answers its page from the order, so the owner's picks and splits show there exactly
+  as on the order page.
+- Page cache: an invoice page, while the switch is on with Misc 0.46.28, sends `nocache_headers()`
+  and defines `DONOTCACHEPAGE` (template_redirect), so Breeze or Varnish does not keep yesterday's
+  planned day. Not provable on a copy without a page cache: the owner's cache check covers it.
+- The checkout: when any fish of an invoice has dates, the invoice's "Includes:" comma list leaves
+  the narrow item column and its lines are printed one per row in the full-width row under the
+  invoice (`tr.fh-statement-item__qt`): each name, then its row of capsules under it. A fish with no
+  dates has none; credits and notes are lines of their own. No "Quarantine dates" heading. With no dates, the checkout is exactly as in 1.34.0.
+- The cart page: the same list in place of the "Includes" row. Never in the mini-cart or the cart
+  fragments (kept in the browser, they would go stale).
+- Order received and the My Account order view (and the order's pay page): the capsules under the
+  fish name and quantity (`woocommerce_order_item_meta_end`, on those pages only). An invoice kept as
+  one order line lists each dated fish with its capsules.
+- **Not in customer e-mails (HTML or plain text) and not on the PDF invoice**, whatever sends them
+  (a page, a scheduled run, wp-admin): the owner did not want dates there — and no origin either. The PDF hook is gone and
+  the e-mails ask Misc nothing; both read exactly as before 1.34.0.
+- Unchanged: the packing slip, the wp-admin order screen, ShipTracker e-mails, a combined-box
+  fulfillment copy (never asked), ordinary shop orders (their fish were bought on the fish page).
+
+**Where the days come from.** The FisHotel Misc plugin (0.46.28) answers per line, from the Clean
+Room group(s) that line itself is reserved in, or, before that, the group the invoice was built from
+in Misc's Invoices section: `fishotel_cleanroom_order_dates( order id )` (keys `"<item id>"`, or
+`"<item id>:<n>"` for a fish row of an invoice kept as one line) and
+`fishotel_cleanroom_invoice_dates( invoice product id )` (keys `"<n>"`, the row's raw index in the
+invoice's `_fh_invoice_lines`, as `FisHotel_Invoice_Lines::raw_fish_rows()` gives it). The theme asks
+once per order or invoice per page, checks each answer (exactly `name, state, checked_in, ready,
+ready_planned, origin` — an older Misc's two Clean Room keys, both or neither, are dropped unread; real dates; no check-in and no day
+that came after today; a day never both came and planned; the answer's name equal to the line's
+name; a ready day that came never before the last check-in, a planned one never before the first; the origin a
+list of plain words, cut as Misc cuts it — at a word with "…", at most 40 characters — so a place Misc
+already cut is printed as it came) and prints nothing on any doubt. It does not look
+products up by name or read the fish-page answer (`FisHotel_QT_Record::answer()`), which only knows
+fish nobody holds: that is why 1.34.0 was parked. Days are worked out at each page view, so a swapped
+fish, an edited date or a group cleared shows at once. Only dates, the two names, "From" and the
+place are shown: never a group, tank, batch, supplier, order ref, count or cost, never the Clean Room
+day, and never anyone else's fish.
+
+**The switch.** Misc's "Show real quarantine dates on fish pages" (Systems → Settings; the page was called Clean Room before Misc 0.46.30). Off (as on
+the live site): Misc answers null and runs no query, and nothing new appears anywhere, with no page
+header changed. Misc 0.46.27 or older (the two functions missing): nothing, nothing looked up. The
+filter `fishotel_invoice_qt_dates` defaults to on and stays as an emergency off switch
+(`add_filter( 'fishotel_invoice_qt_dates', '__return_false' );`).
+
+**The theme's older copy says the same two words** (test: `tests/qt-words-copy-test.php`). Text
+written in the theme's files that still said "checked in", "cleared", "release" or "ready to ship"
+about a fish now reads: the footer line `Every fish received, observed, treated, and finished QT
+before it ever reaches your tank.` (medication pages: `Every fish received and observed before it
+ever reaches your tank.`, still with no treatment word — "QT" is one there); the Hotel Journal entry type `Finished QT`
+(was `Cleared`; its stored type `cleared` and green style are unchanged); the cart card's eyebrow `Items`
+over `Price · Qty · Total` (was `Checked In`; not a second `Your Reservations` under the page title); the home page's first stage `Received` (was `Check-In`) and its
+"it ships only once it has finished QT"; the QT Scheduler's last marker `End QT — quarantine
+finished.`; and these defaults, which show only where the owner never saved their own text: the first
+quarantine stage `Received` ("… before any fish goes in."), the empty cart's `No fish in your cart
+yet.`, the trust strip's `from the day they arrive to the day they ship`, the My Account dashboard's
+`Everything for your stay, in one place.`. In wp-admin: the protocol lines' description `These two
+lines show on a fish page when Systems has no quarantine dates for that fish. When it has them,
+customers see Received and Finished QT instead; Finished QT is the day the fish is ready to ship, not
+the day it moved into the Clean Room.` and the Coming Soon
+images' `until its Coming Soon countdown ends`. Text the owner saved in Theme Settings or wrote in a
+page is not changed. The fulfillment screens' "release its source orders" (staff only, about orders,
+not fish) is left as it is.
+
 ### An open order is used at the checkout only for the logged-in customer (v1.34.1 — Batch Manager 10.40.1)
 Files: `inc/order-fulfillment/reorder-helpers.php`, `class-fishotel-reorder-checkout-lock.php`,
 `class-fishotel-checkout-reuse.php`, `class-fishotel-fulfillment.php`, `inc/login-first.php` (new),
@@ -297,33 +448,9 @@ but parked behind a gate of its own, off, until it can be true for each customer
   narrower the cart and checkout card is no longer inset twice (the name had 96px at 320px; now 176px),
   with a slightly smaller photo and name. Every new rule is inside
   `@media (max-width: 767px)`: 768px and wider look exactly as before.
-- **Quarantine dates beside an invoice's fish lines — PARKED** (`FisHotel_Invoice_QT_Dates`). Off
-  unless `add_filter( 'fishotel_invoice_qt_dates', '__return_true' )`; ticking "Show real quarantine
-  dates on fish pages" does not turn it on, and with the gate off nothing is looked up. Why: Misc's
-  stored answer describes the fish of a product still for sale (groups with a fish nobody holds).
-  Once a customer's invoice is in an order their own fish are held, so the answer would describe
-  other fish of the same kind (or nothing), and the customer would read another group's days as
-  their own. It needs a Misc answer per invoice line, from the group the line is reserved in. Before
-  turning it on: no page cache for an invoice page with dates, e-mails and the PDF only past days,
-  a "Quarantine" word on the order view / e-mail / PDF lines, `<br>`-split invoice pages, and the
-  checkout's narrow item column on phones. As built, behind the gate, each fish line of
-  an invoice shows `Checked in 10-30-26 · Released 11-27-26` (or `Checked in on different days · All
-  released by …`, or `Expected release 12-05-26` while the fish is in observation), from the same
-  stored answer the fish pages use (`FisHotel_QT_Record::answer()`, new, the one door to Misc) — so
-  it obeys the same switch, "Show real quarantine dates on fish pages" in the Misc plugin's Clean
-  Room settings. **Switch off: nothing new anywhere.** A fish in a QT tank, waiting or mixed, a line
-  with no matching fish (the one published Quarantined Fish product of that name, or the product the
-  invoice's own lines name), two fish with one name: nothing. Only the days are shown. Where:
-  - the invoice's own page: under each fish line of its list;
-  - cart and checkout: one "Quarantine dates" row under the invoice;
-  - order confirmation, My Account order view, customer e-mails (HTML and plain text): under each
-    fish line (`woocommerce_order_item_meta_end`); an invoice kept as one line lists each dated fish;
-  - the PDF invoice (WP Overnight, `wpo_wcpdf_after_item_meta`): under each fish line; the packing
-    slip is unchanged;
-  - not changed: the wp-admin order screen, an ordinary shop order (its fish were bought on the fish
-    page), ShipTracker's shipping e-mails (ShipTracker draws its own order summary).
-  With the gate on and the switch off an invoice page, cart or order view looks each fish name up
-  once (one small query per name per page, cached for the request) and prints nothing.
+- **Quarantine dates beside an invoice's fish lines — PARKED in 1.34.0**, built properly in 1.35.0
+  (see "Your own fish's quarantine dates on your invoice" above). 1.34.0 read the fish-page answer,
+  which only knows fish nobody holds, so after payment a line could show another group's days.
 
 ### Local pickup (v1.33.0 — needs FisHotel Batch Manager 10.39, switched off until the owner ticks it)
 Files: `inc/order-fulfillment/pickup.php` (new), `functions.php`,
@@ -584,7 +711,7 @@ the message).
 ### Real quarantine dates on fish pages (v1.32.0 — inc/qt-record.php)
 Files: `inc/qt-record.php` (new), `woocommerce/single-product.php` (the green box and the Coming
 Soon panel ask it), `inc/coming-soon.php` (the panel's observation words), `woocommerce/cart/cart.php`
-and `woocommerce/checkout/review-order.php` (the "QT Complete" pill), `assets/css/woocommerce.css`
+and `woocommerce/checkout/review-order.php` (the "Finished QT" pill), `assets/css/woocommerce.css`
 ("Real quarantine dates"), `assets/js/main.js` (the box follows the picked size; the countdown's
 one reload), `inc/admin-settings.php` (one sentence under Protocol line 2).
 
@@ -598,22 +725,25 @@ What a fish page prints:
 
 - **Released** (every group the shop could send moved into observation after its check-in day,
   stayed in clean water, and its sale date has passed, at least 28 days after check-in): the green
-  box reads `Quarantine Complete` / `Checked in 10-30-26` / `Released 11-27-26`. "Released" is the
-  sale date the shop stored, **never** the Clean Room's cleared date (that is the day observation
-  began). Several groups: `Checked in on different days` and/or `All released by 11-27-26` (the
-  latest), never two dates on one line.
+  box reads `Quarantine Complete` / `Received 10-30-26` / `Finished QT 11-27-26` (until 1.35.0:
+  `Checked in` / `Released`). The customer's "Finished QT" is the
+  sale date the shop stored (the ready-to-ship day), **never** the Clean Room's cleared date (that is
+  the day observation began). Several groups: `Received on different days` and/or `All finished QT
+  by 11-27-26` (the latest), never two dates on one line.
 - **Can be bought but not released yet** (a group still in a QT tank, or its sale date ahead): **no
-  green box at all**, and no "QT Complete" pill on that line in the cart and at checkout.
+  green box at all**, and no quarantine pill ("Finished QT" while the dates are shown, else "QT
+  Complete") on that line in the cart and at checkout.
 - **Coming Soon, in its observation week** (every group in observation, released on the Coming Soon
-  day, within 14 days): the arrival panel reads `In Observation`, `Checked in 11-07-26`, a small
-  `Release date` over `Sat 12-05-26 · 9:00 AM CST`, the countdown, and `Notify Me at Release`. When
+  day, within 14 days): the arrival panel reads `In Observation`, `Received 11-07-26`, a small
+  `Finished QT` over `Sat 12-05-26 · 9:00 AM CST`, the countdown, `N available when ready` and
+  `Notify Me When Ready` (until 1.35.0: `Checked in`, `Release date`, `Notify Me at Release`). When
   the Coming Soon day and the sale date differ, or anything else is not vouched for, the panel is
   the 1.31.0 panel. Shop cards keep "Arriving Soon".
 - **Anything the record cannot vouch for** (no record, a sale date short of 28 days, check-in not
   known, stock above the fish in the tanks, backorders on, sold out, cannot be bought): the 1.31.0
   box with the two Protocol lines, byte for byte (`fishotel_render_purchase_badge()` is unchanged).
 - **A fish with sizes**: before a size is picked, one box true for every size on sale (`All sizes`,
-  or `Every size released by …` / `Pick a size to see its dates`, or the 1.31.0 box, or no box when a
+  or `Every size finished QT by …` / `Pick a size to see its dates`, or the 1.31.0 box, or no box when a
   size on sale is not released). Picking a size shows that size's own dates (`Size 2–3"` beside the
   title) in the same place; nothing below moves. With scripts off the page is the "before a pick"
   page. `?attribute_pa_size=…` opens on that size's box.

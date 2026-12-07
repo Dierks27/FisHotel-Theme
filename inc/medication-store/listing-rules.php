@@ -45,8 +45,8 @@ class FisHotel_Med_Listing {
 	const OLD_DISCLAIMER_BODY = 'All medications sold by FisHotel are intended exclusively for ornamental aquarium fish. They are not for human consumption, not for food-producing animals, and not for use in any tank stocked with fish intended for human consumption. By proceeding, you acknowledge that you are purchasing these medications for ornamental aquarium use only, that you understand proper dosing and handling, and that you accept full responsibility for safe application.';
 
 	/** Footer brand line on every page; on medication pages a version with no treatment words (v1.29.0). */
-	const FOOTER_TAGLINE     = 'Premium saltwater fish quarantine. Every fish checked in, observed, treated, and cleared before it ever reaches your tank.';
-	const FOOTER_TAGLINE_MED = 'Premium saltwater fish. Every fish checked in, observed and cleared before it ever reaches your tank.';
+	const FOOTER_TAGLINE     = 'Premium saltwater fish quarantine. Every fish received, observed, treated, and finished QT before it ever reaches your tank.';
+	const FOOTER_TAGLINE_MED = 'Premium saltwater fish. Every fish received and observed before it ever reaches your tank.';
 
 	/** Footer tool pages that are not linked from medication pages. */
 	const HIDDEN_TOOL_TEMPLATES = [ 'page-quarantine-help.php', 'page-qt-scheduler.php' ];

@@ -10,14 +10,16 @@
  *
  * What a fish page prints from it:
  *   - a fish that can be bought and whose fish are released: the green box
- *     "Quarantine Complete / Checked in 10-30-26 / Released 11-27-26"
- *     ("Released" is the stored sale date, never the cleared date: that is
- *     the day observation began);
+ *     "Quarantine Complete / Received 10-30-26 / Finished QT 11-27-26"
+ *     (the owner's two customer words since theme 1.35.0, the same as the
+ *     invoice lines; the customer's "Finished QT" is the stored sale date —
+ *     the day the fish is ready to ship — never the Clean Room day: that is
+ *     the day observation began, a staff day no customer reads);
  *   - a fish that can be bought but is NOT released (still in a QT tank, or
- *     its sale date is ahead): no box, and no "QT Complete" pill in the cart;
+ *     its sale date is ahead): no box, and no "Finished QT" pill in the cart;
  *   - a Coming Soon fish in its observation week: the arrival panel says
- *     "In Observation", the check-in day and the release moment
- *     (inc/coming-soon.php);
+ *     "In Observation", the Received day and "Finished QT" over the moment
+ *     the fish is ready (inc/coming-soon.php);
  *   - anything the records cannot vouch for, Misc missing, older or switched
  *     off: exactly what 1.31.0 prints (fishotel_render_purchase_badge(), the
  *     1.31.0 panel, the pill).
@@ -273,8 +275,9 @@ final class FisHotel_QT_Record {
 	}
 
 	/**
-	 * The two lines of a released answer (spec 2.1). Never more than one
-	 * date on a line.
+	 * The two lines of a released answer (spec 2.1), in the two customer
+	 * words: Received, and Finished QT = the sale day (the ready day). Never
+	 * more than one date on a line.
 	 *
 	 * @param array $answer A cleaned "released" answer.
 	 * @return array [ [ label, Y-m-d|null ], [ label, Y-m-d ] ]
@@ -283,8 +286,8 @@ final class FisHotel_QT_Record {
 		return [
 			self::checkin_line( $answer ),
 			$answer['release_from'] === $answer['release_to']
-				? [ 'Released', $answer['release_to'] ]
-				: [ 'All released by', $answer['release_to'] ],
+				? [ 'Finished QT', $answer['release_to'] ]
+				: [ 'All finished QT by', $answer['release_to'] ],
 		];
 	}
 
@@ -301,7 +304,7 @@ final class FisHotel_QT_Record {
 				$last = $answer['release_to'];
 			}
 		}
-		return [ [ 'Every size released by', $last ], [ 'Pick a size to see its dates', null ] ];
+		return [ [ 'Every size finished QT by', $last ], [ 'Pick a size to see its dates', null ] ];
 	}
 
 	/**
@@ -419,7 +422,7 @@ final class FisHotel_QT_Record {
 	}
 
 	/**
-	 * Whether a cart or checkout line keeps its "QT Complete" pill off.
+	 * Whether a cart or checkout line keeps its "Finished QT" pill off.
 	 *
 	 * @param int $product_id   The parent product.
 	 * @param int $variation_id The line's variation (0 for a one-size fish).
@@ -446,10 +449,55 @@ final class FisHotel_QT_Record {
 	}
 
 	/**
+	 * The words of a cart or checkout line's quarantine pill ('' = no pill):
+	 *
+	 *   - while Misc shows the quarantine dates (fishotel_cleanroom_dates_shown(),
+	 *     Misc 0.46.28+): "Finished QT" — the owner's words, the same as the
+	 *     invoice lines — on a quarantined fish the records do not call
+	 *     unreleased (line_not_released()), never on a sticker giveaway line
+	 *     (cart item data fh_sticker: no fish);
+	 *   - switched off, or Misc older or missing: exactly as before 1.35.0,
+	 *     "QT Complete" on every quarantined-fish line (the sticker line too,
+	 *     as it always did).
+	 *
+	 * @param int   $product_id The parent product.
+	 * @param array $cart_item  The cart line (variation_id, fh_sticker).
+	 * @return string
+	 */
+	public static function cart_pill( $product_id, $cart_item ) {
+		$cart_item = is_array( $cart_item ) ? $cart_item : [];
+		$on        = self::dates_shown();
+		if ( $on && ! empty( $cart_item['fh_sticker'] ) ) {
+			return '';
+		}
+		if ( (int) $product_id <= 0 || ! function_exists( 'fishotel_is_quarantined_fish' ) || ! fishotel_is_quarantined_fish( (int) $product_id ) ) {
+			return '';
+		}
+		if ( self::line_not_released( (int) $product_id, isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0 ) ) {
+			return '';
+		}
+		return $on ? __( 'Finished QT', 'fishotel' ) : __( 'QT Complete', 'fishotel' );
+	}
+
+	/** Whether Misc shows the quarantine dates now (its switch); false when Misc cannot say. */
+	public static function dates_shown() {
+		if ( ! function_exists( 'fishotel_cleanroom_dates_shown' ) ) {
+			return false;
+		}
+		try {
+			return true === fishotel_cleanroom_dates_shown();
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
 	 * Misc's answer for a product, as the fish page reads it (null when the
 	 * switch is off, Misc is missing, or there is no record). For other
-	 * theme modules (inc/invoice-qt-dates.php, v1.34.0), so that every page
-	 * reaches Misc through this one door and obeys the same switch.
+	 * theme modules, so that every page reaches Misc through this one door
+	 * and obeys the same switch. (Invoices no longer use it since v1.35.0:
+	 * this answer only knows fish nobody holds; inc/invoice-qt-dates.php
+	 * asks Misc's per-line answer instead.)
 	 *
 	 * @param int $product_id The parent product.
 	 * @return mixed
@@ -619,11 +667,11 @@ final class FisHotel_QT_Record {
 		return [ 'look' => 'green', 'tag' => (string) $tag, 'lines' => $lines, 'key' => '', 'current' => false ];
 	}
 
-	/** "Checked in 10-30-26", or "Checked in on different days" with no date. */
+	/** "Received 10-30-26", or "Received on different days" with no date. */
 	private static function checkin_line( array $answer ) {
 		return $answer['checkin_from'] === $answer['checkin_to']
-			? [ 'Checked in', $answer['checkin_to'] ]
-			: [ 'Checked in on different days', null ];
+			? [ 'Received', $answer['checkin_to'] ]
+			: [ 'Received on different days', null ];
 	}
 
 	/** A line as HTML: the grey label, then the day in <time>, written by the US-date helper. */

@@ -129,10 +129,12 @@ if ( function_exists( 'WC_GC' ) ) {
 			$is_fish_item = $product_id > 0
 				&& function_exists( 'fishotel_is_quarantined_fish' )
 				&& fishotel_is_quarantined_fish( $product_id );
-			// "QT Complete" is left off a line the Clean Room's stored
-			// answer says is not released yet (v1.32.0, inc/qt-record.php).
-			$qt_pill = $is_fish_item && ! ( class_exists( 'FisHotel_QT_Record' )
-				&& FisHotel_QT_Record::line_not_released( $product_id, isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0 ) );
+			// The quarantine pill's words (inc/qt-record.php, cart_pill()): "Finished QT" while the
+			// quarantine dates are shown, "QT Complete" as before 1.35.0 while they are not; none on a
+			// line the Clean Room's stored answer says is not released yet (v1.32.0), nor on a sticker.
+			$qt_pill = class_exists( 'FisHotel_QT_Record' )
+				? FisHotel_QT_Record::cart_pill( $product_id, $cart_item )
+				: ( $is_fish_item ? __( 'QT Complete', 'fishotel' ) : '' );
 
 			$subtotal = apply_filters(
 				'woocommerce_cart_item_subtotal',
@@ -140,8 +142,16 @@ if ( function_exists( 'WC_GC' ) ) {
 				$cart_item,
 				$cart_item_key
 			);
+
+			// An invoice's quarantine dates (v1.35.0, inc/invoice-qt-dates.php):
+			// the invoice's lines one per row, each fish with its small pill,
+			// in a full-width row of their own under the item (in place of
+			// the "Includes:" line in the narrow body column). '' (switch
+			// off, older Misc, no dates): no row and the item row exactly as
+			// before.
+			$qt_row = class_exists( 'FisHotel_Invoice_QT_Dates' ) ? FisHotel_Invoice_QT_Dates::checkout_row( $cart_item ) : '';
 			?>
-			<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_cart_item_class', 'cart_item fh-statement-item', $cart_item, $cart_item_key ) ); ?>">
+			<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_cart_item_class', 'cart_item fh-statement-item', $cart_item, $cart_item_key ) . ( '' !== $qt_row ? ' fh-statement-item--qt' : '' ) ); ?>">
 				<td class="fh-statement-item__thumb"><?php echo $thumb_html; ?></td>
 				<td class="fh-statement-item__body">
 					<div class="fh-statement-item__title"><?php echo wp_kses_post( $item_name ); ?></div>
@@ -162,6 +172,9 @@ if ( function_exists( 'WC_GC' ) ) {
 						if ( '' === trim( (string) $data_display ) ) {
 							continue;
 						}
+						if ( '' !== $qt_row && FisHotel_Invoice_QT_Dates::includes_key() === (string) $data_key ) {
+							continue; // the list under the item says the same, one line each
+						}
 						$extra_rows[] = [ 'key' => (string) $data_key, 'display' => (string) $data_display ];
 					}
 					?>
@@ -180,8 +193,8 @@ if ( function_exists( 'WC_GC' ) ) {
 						<?php foreach ( $variation_pills as $pill_val ) : ?>
 							<span class="fh-cart-pill fh-cart-pill--size"><?php echo esc_html( $pill_val ); ?></span>
 						<?php endforeach; ?>
-						<?php if ( $qt_pill ) : ?>
-							<span class="fh-cart-pill fh-cart-pill--qt"><?php esc_html_e( 'QT Complete', 'fishotel' ); ?></span>
+						<?php if ( '' !== $qt_pill ) : ?>
+							<span class="fh-cart-pill fh-cart-pill--qt"><?php echo esc_html( $qt_pill ); ?></span>
 						<?php endif; ?>
 						<span class="fh-statement-item__qty">&times;<?php echo esc_html( $quantity ); ?></span>
 					</div>
@@ -189,6 +202,11 @@ if ( function_exists( 'WC_GC' ) ) {
 				</td>
 				<td class="fh-statement-item__price"><?php echo $subtotal; ?></td>
 			</tr>
+			<?php if ( '' !== $qt_row ) : ?>
+			<tr class="fh-statement-item__qt">
+				<td colspan="3"><?php echo wp_kses_post( $qt_row ); ?></td>
+			</tr>
+			<?php endif; ?>
 		<?php endforeach;
 
 		do_action( 'woocommerce_review_order_after_cart_contents' );

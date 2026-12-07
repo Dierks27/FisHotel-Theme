@@ -270,7 +270,7 @@ check( 'no ingredient → short description under the name', FisHotel_Med_Listin
 check( 'single-product uses med_subtitle()', strpos( src( 'woocommerce/single-product.php' ), 'med_subtitle(' ) !== false );
 
 check( 'footer line on a med page has no "treated"', ! FisHotel_Med_Listing::carries_treatment_text( FisHotel_Med_Listing::footer_tagline( true ) ) );
-check( 'footer line elsewhere unchanged', FisHotel_Med_Listing::footer_tagline( false ) === 'Premium saltwater fish quarantine. Every fish checked in, observed, treated, and cleared before it ever reaches your tank.' );
+check( 'footer line elsewhere says Received / Finished QT words', FisHotel_Med_Listing::footer_tagline( false ) === 'Premium saltwater fish quarantine. Every fish received, observed, treated, and finished QT before it ever reaches your tank.' );
 check( 'footer.php prints footer_tagline()', strpos( src( 'footer.php' ), 'footer_tagline(' ) !== false );
 
 $tf = src( 'inc/template-functions.php' );

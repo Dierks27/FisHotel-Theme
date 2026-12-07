@@ -733,8 +733,8 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
   visibility: hidden;
 }
 
-/* The Coming Soon panel of a fish in observation: "Checked in …" above
-   the date, a small "Release date" label over the panel's own date line. */
+/* The Coming Soon panel of a fish in observation: "Received …" above
+   the date, a small "Finished QT" label over the panel's own date line. */
 .fh-arrival-panel__k {
   font-family: 'Montserrat', sans-serif;
   font-size: 12px;
@@ -2658,26 +2658,97 @@ form.cart ~ .fh-login-first, .fh-login-first + form.cart { margin-top: 0; }
 }
 
 /* ─────────────────────────────────────────
-   Quarantine dates beside an invoice's fish lines (v1.34.0,
-   inc/invoice-qt-dates.php): the invoice's page, the cart and checkout row,
-   the order confirmation and My Account order view. Parked: printed only
-   when its own gate is turned on and the fish pages show real quarantine
-   dates. #a09890 (--fh-text-2) on the dark
-   cards is at least 5:1.
+   Quarantine dates on an invoice's fish lines as small quiet pills
+   (v1.35.0, inc/invoice-qt-dates.php): the invoice's page, the cart, the
+   checkout's full-width row, the order confirmation and My Account order
+   view. Printed only while Misc's switch "Show real quarantine dates on
+   fish pages" is on; never in e-mails or the PDF. Under each fish line ONE
+   row of small calm capsules, in the owner's words: Received · Finished QT
+   (the ready-to-ship day) · From <place>. ALWAYS THE SAME LOOK: a day still to come
+   (planned) looks exactly like a day that came — no tone, no lighter or
+   dashed style (the owner: "Don't even change it"); only the title says
+   "(planned)". The label is muted, the day brighter; both are at least
+   4.5:1 on their tint even over #383838, lighter than any card (the test
+   tests/invoice-qt-dates-test.php works it out).
+   A pill has two parts, the label and the day ("Finished QT" "11-24"); the
+   label and each date never break, so a date never splits at its dashes,
+   while the words of a long place may wrap inside its capsule. The row wraps
+   between pills; a pill is never wider than its cell: in a cell too narrow
+   for it it wraps between its two parts into a small rounded box. In the
+   order tables the pills never make the product column wider (contain:
+   inline-size), so on a wide screen the price column stays exactly where
+   it is with no dates; on a phone the price column shrinks to its price,
+   so the capsules keep one line. On an invoice written with <br> lines
+   the <br> after the pills is hidden: they already end the line.
 ───────────────────────────────────────── */
-.fh-inv-qt-line {
+.fh-inv-qt {
   display: block;
+  margin-top: 3px;
+  line-height: 16px;
+}
+.fh-inv-qt-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  max-width: 100%;
+  min-width: 0;
+}
+.fh-inv-qt-pill {
+  position: relative;
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid rgba(201, 150, 58, 0.30);
+  border-radius: 9px;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: #ece4d6;
+  background: rgba(255, 255, 255, 0.05);
+  font-family: var(--fh-font);
+  font-size: 11px;
+  font-weight: 500;
+  font-style: normal;
+  line-height: 16px;
+  letter-spacing: 0.2px;
+  text-transform: none;
+  white-space: normal;
+  vertical-align: top;
+  cursor: default;
+}
+.fh-inv-qt-pill__k { white-space: nowrap; color: #c2bab0; }
+.fh-inv-qt-pill__d { white-space: normal; overflow-wrap: break-word; }
+.fh-inv-qt-pill__w { white-space: nowrap; }
+.fh-story__prose .fh-inv-qt + br { display: none; }
+.woocommerce-table--order-details .fh-inv-qt,
+.woocommerce-table--order-details .fh-inv-qt-list { contain: inline-size; }
+/* On a phone, an order table that holds capsules gives its price column
+   only the room the price needs, so the product column (and its capsules)
+   gets the rest and a capsule stays on one line. Without capsules (dates
+   switched off) the table is as before. */
+@media (max-width: 767px) {
+  .woocommerce-table--order-details:has(.fh-inv-qt-pills) .product-total { width: 1%; white-space: nowrap; }
+}
+/* The invoice's lines one per row (checkout, cart; an invoice kept as one
+   order line): each name, then its row of pills under it. One column, so a
+   row of four pills never widens the card or pushes the price; a long name
+   wraps; a fish with no dates has an empty pills cell that takes no room. */
+.fh-inv-qt-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
   margin-top: 4px;
   font-size: 12px;
-  line-height: 1.5;
-  color: #a09890;
+  line-height: 1.4;
+  color: var(--fh-text-2);
 }
-.fh-inv-qt__k { font-weight: 600; }
-.fh-inv-qt__d { white-space: nowrap; }
-.fh-inv-qt__name { color: #d8cfc2; font-weight: 600; }
-.fh-story__prose li .fh-inv-qt {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  color: #a09890;
-}
+.fh-inv-qt-list__name { min-width: 0; overflow-wrap: break-word; margin-top: 6px; }
+.fh-inv-qt-list__name:first-child { margin-top: 0; }
+.fh-inv-qt-list__pill { line-height: 16px; margin-top: 3px; min-width: 0; }
+.fh-inv-qt-list__pill:empty { display: none; }
+.fh-cart-item__meta .fh-inv-qt-list { font-size: 13px; }
+/* Checkout: the list spans the whole card under the invoice. */
+.fh-statement-item--qt { border-bottom: 0; }
+.fh-statement-item--qt td { padding-bottom: 6px; }
+.fh-statement-item__qt { border-bottom: 1px solid var(--fh-border); }
+.fh-statement-item__qt td { padding: 0 0 14px; }
+.fh-statement-item__qt .fh-inv-qt-list { margin-top: 0; }

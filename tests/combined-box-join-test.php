@@ -259,7 +259,7 @@ echo "\nThe open box's day has passed (November 24; today is December 1): the bo
 $box70 = open_box( 7091, 7092, 70, home( 70 ), '2026-11-24' );
 $t     = told( 70, 'c70@example.test', home( 70 ) );
 check( 'not told it ships with #7092: no card, shipping at its price', 0 === $t['host'] && 59.99 === $t['cost'] && '' === $t['card'], json_encode( [ $t['host'], $t['cost'] ] ) );
-check( 'one plain line says why', false !== strpos( $t['notices'], 'Your order #7092 ships too soon to add to, so this order ships on its own.' ), $t['notices'] );
+check( 'one plain line says why (its day has passed, so not "too soon")', false !== strpos( $t['notices'], 'Your order #7092 can no longer be added to, so this order ships on its own.' ), $t['notices'] );
 check( 'no day is handed over: the customer picks one', '' === $t['day'] );
 $new = place( 7093, $t, '2026-12-09' );
 pay( 7093 );
@@ -271,7 +271,7 @@ echo "\nSecond order, and the one open order's day has passed\n";
 fh_order( 7101, 'ship', [ 'customer' => 71, 'email' => 'c71@example.test', 'address' => home( 71 ), 'meta' => [ '_fishotel_shipping_date' => '2026-11-24' ] ] );
 $t = told( 71, 'c71@example.test', home( 71 ) );
 check( 'the card shows no day and no day is handed over', '' === $t['card_day'] && '' === $t['day'], $t['card_day'] . ' / ' . $t['day'] );
-check( 'shipping at its price, the plain line', 59.99 === $t['cost'] && false !== strpos( $t['notices'], 'Your order #7101 ships too soon' ), $t['notices'] );
+check( 'shipping at its price, the plain line (its day has passed: "can no longer be added to")', 59.99 === $t['cost'] && false !== strpos( $t['notices'], 'Your order #7101 can no longer be added to' ), $t['notices'] );
 place( 7102, $t, '2026-12-09' );
 pay( 7102 );
 check( 'no box is made with the old order', 0 === box_of( 7102 ) && 0 === box_of( 7101 ) );

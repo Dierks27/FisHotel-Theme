@@ -89,8 +89,16 @@ Files: `inc/order-fulfillment/reorder-helpers.php` (`fishotel_open_order_takes_n
   "Your order #1234 ships too soon to add to, so this order ships on its own." If another open order of theirs still
   gives the notice, that one is offered instead. After payment the order is not put in the box; staff get one private
   note naming the order (and box) and saying how to combine by hand if there is still time.
+  A box whose delivery day has already passed gets "Your order #1234 can no longer be added to, so this order ships on its own."
+- **A page drawn before the cut-off, Place order pressed after it:** the card posts the open order it named
+  (`fishotel_joins_order`); when that order no longer takes this one, the order is refused with one plain line and the
+  checkout is drawn again (ordinary days and shipping) before anything is charged.
+- A combined box's own day counts; a box with no day of its own counts from the open order's day.
 - Unchanged: a box that gives the notice is joined as before; a visitor who is not logged in is offered nothing.
-  With a Batch Manager older than 10.41 only the start of the ship day closes a box.
+  With a Batch Manager older than 10.41 only the start of the ship day closes a box. Install theme 1.36.0 and
+  Batch Manager 10.41 together.
+- `tests/fish-notice-join-test.php` also runs on Batch Manager's real rule when `FISHOTEL_BATCH_DIR` names a Batch
+  Manager folder (e.g. `FISHOTEL_BATCH_DIR=../fishotel-batch-manager php tests/fish-notice-join-test.php`).
 
 ### Theme home opens every theme page (v1.36.0 — for the FisHotel Misc "One FisHotel menu")
 File: `inc/admin-settings.php` (`render_dashboard`). Test: `tests/theme-home-cards-test.php`.

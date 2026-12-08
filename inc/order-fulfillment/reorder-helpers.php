@@ -124,7 +124,8 @@ function fishotel_new_order_holds_fish( $order = null ) {
 
 /**
  * The delivery day a new order would ship on with this open order: its
- * combined box's day when it is in one, else its own. '' when none.
+ * combined box's day when it is in one and the box has a day, else its
+ * own. '' when none.
  *
  * @param WC_Order $order
  * @return string
@@ -134,7 +135,11 @@ function fishotel_open_order_box_day( WC_Order $order ) {
 	if ( $box_id > 0 && function_exists( 'wc_get_order' ) ) {
 		$box = wc_get_order( $box_id );
 		if ( $box instanceof WC_Order ) {
-			return (string) $box->get_meta( '_fishotel_shipping_date' );
+			$day = (string) $box->get_meta( '_fishotel_shipping_date' );
+			if ( '' !== $day ) {
+				return $day;
+			}
+			// A box with no day of its own: the open order's day is the one to count from.
 		}
 	}
 	if ( function_exists( 'fishotel_get_effective_delivery_date' ) ) {

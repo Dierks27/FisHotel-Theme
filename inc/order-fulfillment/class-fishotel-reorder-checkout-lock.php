@@ -74,6 +74,9 @@ class FisHotel_Reorder_Checkout_Lock {
 		// Authoritative guarantee: stamp the open order's shipping address onto
 		// the new order no matter what posted.
 		add_action( 'woocommerce_checkout_create_order', [ __CLASS__, 'enforce_order_shipping' ], 20, 2 );
+		// v1.36.0: a page drawn while the box was open, submitted after it closed,
+		// is refused and drawn again (before Batch Manager's day check at 10).
+		add_action( 'woocommerce_checkout_process', [ __CLASS__, 'refuse_when_box_changed' ], 5 );
 		// Body class + themed styling for the lock UI.
 		add_filter( 'body_class', [ __CLASS__, 'body_class' ] );
 		add_action( 'wp_head', [ __CLASS__, 'lock_css' ] );
@@ -142,6 +145,38 @@ class FisHotel_Reorder_Checkout_Lock {
 		}
 		$fish = self::cart_fish();
 		return null === $fish ? null : fishotel_open_order_too_soon_for_new_order( $customer_id, $fish );
+	}
+
+	/**
+	 * "Place order" on a page drawn earlier (v1.36.0): the card posted the open
+	 * order this order was to join (fishotel_joins_order). When that order no
+	 * longer takes it — its box now ships too soon, or another open order is
+	 * used — the order is refused with one plain line and WooCommerce draws the
+	 * page again, so the customer sees the ordinary days and shipping before
+	 * paying. Nothing for a visitor who is not logged in or a page without a card.
+	 */
+	public static function refuse_when_box_changed() {
+		$posted = isset( $_POST['fishotel_joins_order'] ) ? absint( wp_unslash( $_POST['fishotel_joins_order'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce checked the checkout nonce
+		if ( $posted <= 0 || ! function_exists( 'fishotel_reorder_customer_id' ) || (int) fishotel_reorder_customer_id() <= 0 ) {
+			return;
+		}
+		$anchor = self::anchor_order();
+		if ( $anchor instanceof WC_Order && (int) $anchor->get_id() === $posted ) {
+			return;
+		}
+		$was = function_exists( 'wc_get_order' ) ? wc_get_order( $posted ) : null;
+		// Only the customer's own order is ever named.
+		$num = ( $was instanceof WC_Order && (int) $was->get_customer_id() === (int) fishotel_reorder_customer_id() ) ? $was->get_order_number() : '';
+		wc_add_notice(
+			'' !== $num
+				/* translators: %s = the customer's open order number */
+				? sprintf( __( 'Your order #%s now ships too soon to add to, so this order ships on its own. Please check the delivery day and shipping, then place your order again.', 'fishotel' ), $num )
+				: __( 'Your other order now ships too soon to add to, so this order ships on its own. Please check the delivery day and shipping, then place your order again.', 'fishotel' ),
+			'error'
+		);
+		if ( function_exists( 'WC' ) && WC() && isset( WC()->session ) && WC()->session ) {
+			WC()->session->set( 'reload_checkout', true );
+		}
 	}
 
 	/** The anchor found for each account id, kept for the length of one request. */
@@ -366,6 +401,7 @@ class FisHotel_Reorder_Checkout_Lock {
 		}
 		?>
 		<div class="fh-reorder-lock" role="group" aria-label="<?php esc_attr_e( 'Re-order details locked to your open order', 'fishotel' ); ?>">
+			<input type="hidden" name="fishotel_joins_order" value="<?php echo esc_attr( (string) $order->get_id() ); ?>">
 			<p class="fh-reorder-lock__notice">
 				<?php
 				echo esc_html( sprintf(

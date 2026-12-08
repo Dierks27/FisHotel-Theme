@@ -27,7 +27,9 @@ $GLOBALS['fh_notices'] = [];
 function wc_add_notice( $msg, $type = 'success' ) { $GLOBALS['fh_notices'][] = [ 'notice' => $msg, 'type' => $type ]; }
 function wc_get_notices( $type = '' ) { return $GLOBALS['fh_notices']; }
 function esc_attr_e( $s, $domain = null ) { echo esc_attr( $s ); }
-function wp_timezone() { return new DateTimeZone( 'UTC' ); }
+if ( ! function_exists( 'wp_timezone' ) ) {
+	function wp_timezone() { return new DateTimeZone( 'UTC' ); }
+}
 
 class FH_Customer {
 	public $id;
@@ -46,7 +48,8 @@ class FH_Customer {
 class FH_Cart {
 	public $class;
 	public function __construct( $class = 'premium' ) { $this->class = $class; }
-	public function get_cart() { return [ [ 'data' => new WC_Product( $this->class ) ] ]; }
+	/** product_id: the shop product of the line (0 unless a test sets $GLOBALS['fh_cart_product']). */
+	public function get_cart() { return [ [ 'product_id' => isset( $GLOBALS['fh_cart_product'] ) ? (int) $GLOBALS['fh_cart_product'] : 0, 'data' => new WC_Product( $this->class ) ] ]; }
 	public function needs_shipping() { return true; }
 }
 $GLOBALS['fh_wc'] = null;

@@ -1251,11 +1251,28 @@ class FisHotel_Fulfillment {
 		if ( (int) $order->get_meta( self::META_RIDES_WITH ) > 0 && (float) $order->get_shipping_total() <= 0 ) {
 			$text .= ' ' . __( 'The checkout charged no shipping on this order.', 'fishotel' );
 		}
-		$text .= ' ' . sprintf(
-			/* translators: %s = order number */
-			__( 'What to do: if order #%s has not been packed yet and you can still fit this order in, put them together by hand with the Combine Orders box on this order. Otherwise this order ships on its own, on its own delivery day.', 'fishotel' ),
-			$num
-		);
+		$box_day = function_exists( 'fishotel_open_order_box_day' ) ? fishotel_open_order_box_day( $candidate ) : '';
+		$ship    = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $box_day ) ? gmdate( 'Y-m-d', strtotime( $box_day . ' 00:00:00 UTC' ) - 86400 ) : '';
+		if ( '' !== $ship && function_exists( 'fishotel_day_has_passed' ) && fishotel_day_has_passed( $ship ) ) {
+			$text .= ' ' . __( 'That box\'s ship day has passed, so this order ships on its own.', 'fishotel' );
+		} else {
+			$text .= ' ' . sprintf(
+				/* translators: %s = order number */
+				__( 'What to do: if order #%s has not been packed yet and you can still fit this order in, put them together by hand with the Combine Orders box on this order. Otherwise this order ships on its own.', 'fishotel' ),
+				$num
+			);
+		}
+		// Its own delivery day may be the box's day, saved when the checkout said it joins: now too soon for it.
+		$own = (string) $order->get_meta( '_fishotel_shipping_date' );
+		if ( '' !== $own && function_exists( 'fishotel_box_day_takes_new_order' ) && ! fishotel_box_day_takes_new_order( $own, (bool) $fish ) ) {
+			$ts    = strtotime( $own . ' 12:00:00 UTC' );
+			$words = $ts ? gmdate( 'l, F j, Y', $ts ) : $own;
+			$text .= ' ' . sprintf(
+				/* translators: %s = the order's delivery day in words */
+				__( 'This order\'s delivery day, %s, is now too soon for it: choose a new delivery day on this order and let the customer know.', 'fishotel' ),
+				$words
+			);
+		}
 		$order->update_meta_data( self::META_NOT_BOXED_NOTED, '1' );
 		$order->save();
 		// false = a private note: staff only, never e-mailed, never in My Account.

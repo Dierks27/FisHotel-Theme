@@ -29,6 +29,15 @@
  * @package FisHotel
  */
 
+// FH_TEST_REAL_BATCH=<Batch Manager folder>: this file runs once more on
+// Batch Manager's REAL rule (includes/class-delivery-rules.php) instead of
+// the stand-in below, in the shop's time zone. The first run starts it when
+// FISHOTEL_BATCH_DIR names a Batch Manager checkout; without one it says so.
+$real_batch = (string) getenv( 'FH_TEST_REAL_BATCH' );
+if ( '' !== $real_batch ) {
+	function wp_timezone() { return new DateTimeZone( 'America/Chicago' ); }
+}
+
 require __DIR__ . '/lib/checkout-stubs.php';
 
 $GLOBALS['fh_now']        = null;  // the shop clock (America/Chicago), set by at()
@@ -36,7 +45,15 @@ $GLOBALS['fh_batch_fish'] = null;  // what Batch says about the cart: null = ask
 $GLOBALS['fh_hours']      = 24;
 $GLOBALS['fh_from']       = '00:00';
 
-if ( ! getenv( 'FH_TEST_NO_BATCH' ) ) {
+if ( '' !== $real_batch ) {
+	require $real_batch . '/includes/class-delivery-rules.php';
+	/** The shop's product categories: product 777 is an invoice. */
+	function has_term( $terms, $taxonomy, $id ) {
+		$cats = [ 777 => [ 'invoices' ] ];
+		return isset( $cats[ (int) $id ] ) && (bool) array_intersect( (array) $terms, $cats[ (int) $id ] );
+	}
+	FisHotel_Delivery_Rules::set_clock( function () { return $GLOBALS['fh_now']; } );
+} elseif ( ! getenv( 'FH_TEST_NO_BATCH' ) ) {
 	/** Batch Manager 10.41's answer, on the test's clock: may a new order still go in a box with this delivery day? */
 	function fishotel_delivery_day_open_to( $delivery_ymd, $fish, $now = null ) {
 		$tz = new DateTimeZone( 'America/Chicago' );
@@ -86,6 +103,37 @@ function closed( array $t ) {
 	return 0 === $t['host'] && 59.99 === $t['cost'] && 'UPS Overnight' === $t['label'] && '' === $t['day'] && '' === $t['card'];
 }
 function the_line( $num ) { return 'Your order #' . $num . ' ships too soon to add to, so this order ships on its own.'; }
+function gone_line( $num ) { return 'Your order #' . $num . ' can no longer be added to, so this order ships on its own.'; }
+/** WooCommerce's session, as far as the checkout's "draw the page again" asks it. */
+class FH_Test_Session {
+	public $data = [];
+	public function set( $k, $v ) { $this->data[ $k ] = $v; }
+	public function get( $k, $d = null ) { return isset( $this->data[ $k ] ) ? $this->data[ $k ] : $d; }
+	public function __isset( $k ) { return isset( $this->data[ $k ] ); }
+}
+/** "Place order" pressed on a page drawn earlier: the form posts back what the page held. Returns [ errors, page drawn again ]. */
+function press_place_order( array $posted ) {
+	$GLOBALS['fh_notices'] = [];
+	FisHotel_Reorder_Checkout_Lock::forget();
+	FisHotel_Checkout_Reuse::forget();
+	WC()->session = new FH_Test_Session();
+	$_POST = $posted;
+	if ( method_exists( 'FisHotel_Reorder_Checkout_Lock', 'refuse_when_box_changed' ) ) {
+		FisHotel_Reorder_Checkout_Lock::refuse_when_box_changed();
+	}
+	$_POST  = [];
+	$errors = [];
+	foreach ( $GLOBALS['fh_notices'] as $n ) {
+		if ( 'error' === $n['type'] ) {
+			$errors[] = $n['notice'];
+		}
+	}
+	return [ $errors, true === WC()->session->get( 'reload_checkout' ) ];
+}
+/** What the card's form field posts: the open order the page said this order joins. */
+function posted_joins( $card ) {
+	return preg_match( '/name="fishotel_joins_order" value="(\d+)"/', $card, $m ) ? [ 'fishotel_joins_order' => $m[1] ] : [];
+}
 
 $no_batch = (bool) getenv( 'FH_TEST_NO_BATCH' );
 $id       = 9000;
@@ -106,6 +154,36 @@ function box_case( $now, $cart = 'premium', $box_day = '2026-12-10' ) {
 	at( $now );
 	$t = told( $cust, 'c' . $cust . '@example.test', home( $cust ), $cart );
 	return [ $t, $box, $cust, $id ];
+}
+
+if ( '' !== $real_batch ) {
+	echo "On Batch Manager's real rule (America/Chicago)\n";
+	list( $t, $box, $c, $base ) = box_case( '2026-12-07 23:59' );
+	check( 'Mon Dec 7 23:59 (24 hours 1 minute before S): joins', joins( $t, $base + 2, '2026-12-10' ), json_encode( [ $t['host'], $t['cost'], $t['day'] ] ) );
+	list( $t, $box, $c, $base ) = box_case( '2026-12-08 00:01' );
+	check( 'Tue Dec 8 00:01: does not', closed( $t ), json_encode( [ $t['host'], $t['cost'], $t['day'] ] ) );
+	list( $t, $box, $c, $base ) = box_case( '2026-12-07 23:30 UTC' );
+	check( 'Mon Dec 7 23:30 UTC is 17:30 at the shop: joins', joins( $t, $base + 2, '2026-12-10' ), json_encode( [ $t['host'], $t['cost'] ] ) );
+	list( $t, $box, $c, $base ) = box_case( '2026-12-08 06:30 UTC' );
+	check( 'Tue Dec 8 06:30 UTC is 00:30 at the shop: does not', closed( $t ), json_encode( [ $t['host'], $t['cost'] ] ) );
+
+	echo "\nA paid invoice whose fish lines have no shop product (only the invoice named on each line)\n";
+	$GLOBALS['fh_cart_product'] = 777;
+	list( $t, $box, $c, $base ) = box_case( '2026-12-08 12:00', '' );
+	check( 'the cart holds the invoice: too soon, ordinary shipping, the plain line', closed( $t ) && false !== strpos( $t['notices'], the_line( $base + 2 ) ), json_encode( [ $t['host'], $t['cost'], $t['notices'] ] ) );
+	$line = new WC_Order_Item_Product( [ 'id' => 1, 'name' => 'Sample Invoice Fish', 'class' => '', 'meta' => [ '_fh_invoice_fish' => 1, '_fh_invoice_product_id' => 777 ] ] );
+	$inv  = place( $base + 3, $t, '', [ 'items' => [ 1 => $line ] ] ); // no day of its own (an invoice paid without one)
+	pay( $base + 3 );
+	check( 'after payment it is NOT put in the box that ships tomorrow (it holds fish)', 0 === box_of( $base + 3 ) && [ $base + 1, $base + 2 ] === box_orders( $box ), json_encode( [ box_of( $base + 3 ) ] ) );
+	check( '… and staff get the fish note (24 hours)', 1 === count( notes_with( $inv, 'ships too soon' ) ) && false !== strpos( implode( ' ', $inv->notes ), '24 hours' ), json_encode( $inv->notes ) );
+	list( $t, $box, $c, $base ) = box_case( '2026-12-06 09:00', '' );
+	check( 'with notice (Sun Dec 6): the invoice joins as today', joins( $t, $base + 2, '2026-12-10' ), json_encode( [ $t['host'], $t['cost'], $t['day'] ] ) );
+	$line = new WC_Order_Item_Product( [ 'id' => 1, 'name' => 'Sample Invoice Fish', 'class' => '', 'meta' => [ '_fh_invoice_fish' => 1, '_fh_invoice_product_id' => 777 ] ] );
+	place( $base + 3, $t, '', [ 'items' => [ 1 => $line ] ] );
+	pay( $base + 3 );
+	check( '… and is in the box after payment', $box === box_of( $base + 3 ) );
+	$GLOBALS['fh_cart_product'] = 0;
+	finish();
 }
 
 if ( ! $no_batch ) {
@@ -162,10 +240,12 @@ if ( ! $no_batch ) {
 
 	echo "\nThe box's delivery day has passed (Friday Dec 11)\n";
 	list( $t, $box, $c, $base ) = box_case( '2026-12-11 09:00' );
-	check( 'no card, no $0.00, the customer picks; the plain line', closed( $t ) && false !== strpos( $t['notices'], the_line( $base + 2 ) ), json_encode( [ $t['host'], $t['cost'], $t['day'], $t['card'] ] ) );
-	place( $base + 3, $t, '2026-12-15' );
+	check( 'no card, no $0.00, the customer picks; a plain line that does not say "too soon"', closed( $t ) && false !== strpos( $t['notices'], gone_line( $base + 2 ) ) && false === strpos( $t['notices'], 'too soon' ), json_encode( [ $t['host'], $t['cost'], $t['day'], $t['card'], $t['notices'] ] ) );
+	$gone = place( $base + 3, $t, '2026-12-15' );
 	pay( $base + 3 );
 	check( 'not combined after payment', 0 === box_of( $base + 3 ) );
+	$note = implode( ' ', $gone->notes );
+	check( 'the staff note says the box\'s ship day has passed and does not ask whether it was packed', false !== strpos( $note, 'ship day has passed' ) && false === strpos( $note, 'has not been packed yet' ), $note );
 
 	echo "\nThe checkout at 23:58 said it joins; the payment arrives at 00:01\n";
 	list( $t, $box, $c, $base ) = box_case( '2026-12-07 23:58' );
@@ -175,6 +255,59 @@ if ( ! $no_batch ) {
 	pay( $base + 3 );
 	check( 'the combining after payment asks the same rule: not put in the box', 0 === box_of( $base + 3 ) );
 	check( 'ONE staff note, which also says no shipping was charged', 1 === count( notes_with( $late, 'ships too soon' ) ) && 0 === count( notes_with( $late, 'was not put in a box' ) ) && false !== strpos( implode( ' ', $late->notes ), 'no shipping' ), json_encode( $late->notes ) );
+	check( '… and that its own delivery day (the box\'s, December 10) is now too soon for it: staff choose a new day', false !== strpos( implode( ' ', $late->notes ), 'Thursday, December 10, 2026, is now too soon for it' ) && false !== strpos( implode( ' ', $late->notes ), 'choose a new delivery day' ), json_encode( $late->notes ) );
+	check( '… and never says it ships "on its own delivery day" (that day is the too-soon one)', false === strpos( implode( ' ', $late->notes ), 'on its own delivery day' ), json_encode( $late->notes ) );
+
+	echo "\nThe checkout page was drawn at 23:50 (joins); Place order is pressed at 00:10\n";
+	list( $t, $box, $c, $base ) = box_case( '2026-12-07 23:50' );
+	check( 'the card holds the open order it joins in the form', [ 'fishotel_joins_order' => (string) ( $base + 2 ) ] === posted_joins( $t['card'] ), $t['card'] );
+	$posted = posted_joins( $t['card'] ) + [ 'fishotel_shipping_date' => '2026-12-10' ];
+	list( $errors, $reload ) = press_place_order( $posted );
+	check( 'pressed at 23:55, still in time: nothing refused, the page is not drawn again', [] === $errors && ! $reload, json_encode( [ $errors, $reload ] ) );
+	at( '2026-12-08 00:10' );
+	list( $errors, $reload ) = press_place_order( $posted );
+	check( 'pressed at 00:10: refused with one plain line naming the order, and the page is drawn again (ordinary days and shipping)', 1 === count( $errors ) && false !== strpos( $errors[0], 'Your order #' . ( $base + 2 ) . ' now ships too soon to add to, so this order ships on its own.' ) && $reload, json_encode( [ $errors, $reload ] ) );
+	$t2 = told( $c, 'c' . $c . '@example.test', home( $c ) );
+	check( '… the page drawn again: no card, ordinary shipping, the plain line', closed( $t2 ) && false !== strpos( $t2['notices'], the_line( $base + 2 ) ), json_encode( [ $t2['host'], $t2['cost'], $t2['notices'] ] ) );
+	list( $errors, $reload ) = press_place_order( [ 'fishotel_shipping_date' => '2026-12-15' ] );
+	check( '… placing it from the new page (no card posted) is not refused here', [] === $errors && ! $reload, json_encode( [ $errors, $reload ] ) );
+
+	echo "\nDry goods: the page was drawn at 23:50 the day before S ($0.00, joins); Place order at 00:10 on S\n";
+	list( $t, $box, $c, $base ) = box_case( '2026-12-08 23:50', '' );
+	check( 'the page said it joins at $0.00', $base + 2 === $t['host'] && 0.0 === $t['cost'], json_encode( [ $t['host'], $t['cost'] ] ) );
+	at( '2026-12-09 00:10' );
+	list( $errors, $reload ) = press_place_order( posted_joins( $t['card'] ) );
+	check( 'refused and drawn again, so ordinary shipping is shown before it is charged', 1 === count( $errors ) && $reload, json_encode( [ $errors, $reload ] ) );
+
+	echo "\nA visitor who is not logged in posts an order number: nothing is refused and no order is named\n";
+	list( $t, $box, $c, $base ) = box_case( '2026-12-08 12:00' );
+	visitor( 0, 'c' . $c . '@example.test', home( $c ) );
+	list( $errors, $reload ) = press_place_order( [ 'fishotel_joins_order' => (string) ( $base + 2 ) ] );
+	check( 'no error, no order number, no redraw', [] === $errors && ! $reload, json_encode( [ $errors, $reload ] ) );
+
+	echo "\nA combined box's own day counts, not the days its orders carry\n";
+	list( $t, $box, $c, $base ) = box_case( '2026-11-20 10:00', 'premium', '2026-12-17' );
+	wc_get_order( $base + 1 )->update_meta_data( '_fishotel_shipping_date', '2026-12-10' );
+	wc_get_order( $base + 2 )->update_meta_data( '_fishotel_shipping_date', '2026-12-10' );
+	at( '2026-12-08 12:00' );
+	$t = told( $c, 'c' . $c . '@example.test', home( $c ) );
+	check( 'box day Dec 17 (time enough), its orders still say Dec 10: joins, with the box\'s day', joins( $t, $base + 2, '2026-12-17' ), json_encode( [ $t['host'], $t['cost'], $t['day'] ] ) );
+	list( $t, $box, $c, $base ) = box_case( '2026-11-20 10:00', 'premium', '2026-12-10' );
+	wc_get_order( $base + 1 )->update_meta_data( '_fishotel_shipping_date', '2026-12-17' );
+	wc_get_order( $base + 2 )->update_meta_data( '_fishotel_shipping_date', '2026-12-17' );
+	at( '2026-12-08 12:00' );
+	$t = told( $c, 'c' . $c . '@example.test', home( $c ) );
+	check( 'box day Dec 10 (too soon), its orders say Dec 17: does not join', closed( $t ), json_encode( [ $t['host'], $t['cost'], $t['day'] ] ) );
+	list( $t, $box, $c, $base ) = box_case( '2026-11-20 10:00', 'premium', '2026-12-10' );
+	wc_get_order( $box )->delete_meta_data( '_fishotel_shipping_date' );
+	wc_get_order( $base + 1 )->update_meta_data( '_fishotel_shipping_date', '2026-12-10' );
+	wc_get_order( $base + 2 )->update_meta_data( '_fishotel_shipping_date', '2026-12-10' );
+	at( '2026-12-08 12:00' );
+	$t = told( $c, 'c' . $c . '@example.test', home( $c ) );
+	check( 'a box with no day of its own: its order\'s day (Dec 10, too soon) counts: does not join', closed( $t ), json_encode( [ $t['host'], $t['cost'], $t['day'] ] ) );
+	place( $base + 3, $t, '2026-12-15' );
+	pay( $base + 3 );
+	check( '… and is not put in that box after payment', 0 === box_of( $base + 3 ) );
 
 	echo "\nTwo open orders to the same address: the newer ships too soon, the older gives the notice\n";
 	$cust++;
@@ -253,6 +386,17 @@ if ( ! $no_batch ) {
 		$next = false === $at ? false : strpos( $src, "\n\t}\n", $at );
 		$body = ( false === $at || false === $next ) ? '' : substr( $src, $at, $next - $at );
 		check( $fn . '() (staff, or the step after the decision) never asks the clock', '' !== $body && false === strpos( $body, 'takes_new_order' ) && false === strpos( $body, 'holds_fish' ) && false === strpos( $body, 'delivery_day_open_to' ) );
+	}
+
+	echo "\nOn Batch Manager's real rule, run in its own process\n";
+	$batch_dir = (string) getenv( 'FISHOTEL_BATCH_DIR' );
+	if ( '' !== $batch_dir && is_file( $batch_dir . '/includes/class-delivery-rules.php' ) ) {
+		$out = [];
+		$rc  = 1;
+		exec( 'FH_TEST_REAL_BATCH=' . escapeshellarg( $batch_dir ) . ' ' . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' 2>&1', $out, $rc );
+		check( 'the same answers on the real rule, in the shop\'s time zone', 0 === $rc, implode( ' | ', $out ) );
+	} else {
+		echo "  (not run: set FISHOTEL_BATCH_DIR to a Batch Manager 10.41 folder to run it)\n";
 	}
 
 	echo "\nWithout the Batch rule (an older Batch Manager), run in its own process\n";

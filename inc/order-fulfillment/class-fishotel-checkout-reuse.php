@@ -534,6 +534,16 @@ class FisHotel_Checkout_Reuse {
 	 * @return string
 	 */
 	public static function too_soon_line( WC_Order $order ) {
+		// A box whose delivery day has already passed has shipped (or is held):
+		// "ships too soon" would not be true of it.
+		if ( function_exists( 'fishotel_open_order_box_day' ) && function_exists( 'fishotel_day_has_passed' )
+			&& fishotel_day_has_passed( fishotel_open_order_box_day( $order ) ) ) {
+			return sprintf(
+				/* translators: %s = the customer's open order number */
+				__( 'Your order #%s can no longer be added to, so this order ships on its own.', 'fishotel' ),
+				$order->get_order_number()
+			);
+		}
 		return sprintf(
 			/* translators: %s = the customer's open order number */
 			__( 'Your order #%s ships too soon to add to, so this order ships on its own.', 'fishotel' ),

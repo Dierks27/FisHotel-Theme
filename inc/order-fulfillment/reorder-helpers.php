@@ -60,19 +60,138 @@ function fishotel_reorder_customer_id() {
  * (fishotel_get_open_unshipped_orders_for_customer()): the card, the
  * shipping line and the box are then decided from the same orders.
  *
- * @param int $customer_id_or_email The customer's account id (the name is kept for callers written before v1.34.1).
+ * @param int       $customer_id_or_email The customer's account id (the name is kept for callers written before v1.34.1).
+ * @param bool|null $new_order_fish       v1.36.0: asked for a new order — true when it holds a live fish —
+ *                                        an open order whose box ships too soon for it is passed over
+ *                                        (fishotel_open_order_takes_new_order()); null = not asked.
  * @return WC_Order|null
  */
-function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email ) {
+function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email, $new_order_fish = null ) {
 	foreach ( fishotel_open_order_candidates( $customer_id_or_email, 10 ) as $order ) {
 		if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order ) ) {
 			continue;
 		}
-		if ( fishotel_open_order_is_unshipped( $order ) ) {
-			return $order;
+		if ( ! fishotel_open_order_is_unshipped( $order ) ) {
+			continue;
 		}
+		// v1.36.0: asked for a new order ($new_order_fish true/false), an open
+		// order whose box ships too soon for it is passed over; the next open
+		// order that still gives the notice is the one used.
+		if ( null !== $new_order_fish && ! fishotel_open_order_takes_new_order( $order, (bool) $new_order_fish ) ) {
+			continue;
+		}
+		return $order;
 	}
 	return null;
+}
+
+/*
+ * ── An order joins a box only while the box is open to it (v1.36.0) ──
+ *
+ * The rule itself (24 hours of notice before the box's ship day for an
+ * order with live fish, the start of the ship day for any other order) lives
+ * in Batch Manager 10.41: FisHotel_Delivery_Rules::FISH_NOTICE_HOURS and
+ * fishotel_delivery_day_open_to(). Every place in the theme that puts a new
+ * order with an open order or box asks fishotel_open_order_takes_new_order():
+ * the checkout's card and delivery day (FisHotel_Reorder_Checkout_Lock::
+ * anchor_order()), the $0.00 shipping line and its notice
+ * (FisHotel_Checkout_Reuse), and the combining after payment and the pay
+ * page's day (FisHotel_Fulfillment::join_plan()). Staff combining by hand is
+ * not asked.
+ */
+
+/**
+ * True when the new order holds a live fish. $order = the new order (at the
+ * payment, on the pay page); null = what is in the cart now (the checkout).
+ * Batch Manager's fish categories (quarantined fish, inverts, invoices) or
+ * an item that ships overnight: either is enough.
+ *
+ * @param WC_Order|null $order
+ * @return bool
+ */
+function fishotel_new_order_holds_fish( $order = null ) {
+	if ( $order instanceof WC_Order ) {
+		if ( is_callable( [ 'FisHotel_Delivery_Rules', 'order_holds_fish' ] ) && FisHotel_Delivery_Rules::order_holds_fish( $order ) ) {
+			return true;
+		}
+		return class_exists( 'FisHotel_Checkout_Reuse' ) && FisHotel_Checkout_Reuse::order_can_host_overnight( $order );
+	}
+	if ( is_callable( [ 'FisHotel_Delivery_Rules', 'cart_holds_fish' ] ) && FisHotel_Delivery_Rules::cart_holds_fish() ) {
+		return true;
+	}
+	return class_exists( 'FisHotel_Checkout_Reuse' ) && FisHotel_Checkout_Reuse::cart_requires_overnight();
+}
+
+/**
+ * The delivery day a new order would ship on with this open order: its
+ * combined box's day when it is in one, else its own. '' when none.
+ *
+ * @param WC_Order $order
+ * @return string
+ */
+function fishotel_open_order_box_day( WC_Order $order ) {
+	$box_id = fishotel_order_box_id( $order );
+	if ( $box_id > 0 && function_exists( 'wc_get_order' ) ) {
+		$box = wc_get_order( $box_id );
+		if ( $box instanceof WC_Order ) {
+			return (string) $box->get_meta( '_fishotel_shipping_date' );
+		}
+	}
+	if ( function_exists( 'fishotel_get_effective_delivery_date' ) ) {
+		return (string) fishotel_get_effective_delivery_date( $order );
+	}
+	return (string) $order->get_meta( '_fishotel_shipping_date' );
+}
+
+/**
+ * THE theme's question: may a new order (with or without a live fish) still
+ * go in a box with this delivery day? A box ships the day before. Batch
+ * Manager 10.41 answers (fishotel_delivery_day_open_to()); with an older
+ * Batch Manager only the start of the ship day closes a box. A box with no
+ * day has nothing to count back from and stays open, as before.
+ *
+ * @param string $delivery_ymd
+ * @param bool   $fish
+ * @return bool
+ */
+function fishotel_box_day_takes_new_order( $delivery_ymd, $fish ) {
+	$delivery_ymd = (string) $delivery_ymd;
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $delivery_ymd ) ) {
+		return true;
+	}
+	if ( function_exists( 'fishotel_delivery_day_open_to' ) ) {
+		return (bool) fishotel_delivery_day_open_to( $delivery_ymd, (bool) $fish );
+	}
+	$ship = gmdate( 'Y-m-d', strtotime( $delivery_ymd . ' 00:00:00 UTC' ) - 86400 );
+	return strcmp( $ship, fishotel_today_ymd() ) > 0;
+}
+
+/**
+ * True when a new order may still go with this open order (in its box, or
+ * into a new box with it).
+ *
+ * @param WC_Order $order The customer's open order.
+ * @param bool     $fish  The new order holds a live fish.
+ * @return bool
+ */
+function fishotel_open_order_takes_new_order( WC_Order $order, $fish ) {
+	return fishotel_box_day_takes_new_order( fishotel_open_order_box_day( $order ), (bool) $fish );
+}
+
+/**
+ * The customer's newest open order that a new order would have gone with but
+ * whose box ships too soon for it — for the one line at the checkout. Null
+ * when there is none, or when another open order still takes the new one.
+ *
+ * @param int  $customer_id
+ * @param bool $fish
+ * @return WC_Order|null
+ */
+function fishotel_open_order_too_soon_for_new_order( $customer_id, $fish ) {
+	if ( fishotel_get_open_unshipped_order_for_customer( $customer_id, (bool) $fish ) instanceof WC_Order ) {
+		return null;
+	}
+	return fishotel_get_open_unshipped_order_for_customer( $customer_id );
 }
 
 /**
@@ -276,10 +395,16 @@ function fishotel_day_a_box_keeps( array $days ) {
  * @param int $limit Max orders to scan/return (default 20).
  * @return WC_Order[]
  */
-function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, $limit = 20 ) {
+function fishotel_get_open_unshipped_orders_for_customer( $customer_id_or_email, $limit = 20, $new_order_fish = null ) {
 	$out = [];
 	foreach ( fishotel_open_order_candidates( $customer_id_or_email, $limit ) as $order ) {
 		if ( ! fishotel_open_order_is_unshipped( $order ) ) {
+			continue;
+		}
+		// v1.36.0: for a new order (the $0.00 shipping rule), a box that ships
+		// too soon for it is not one it can ride in. Address changes in My
+		// Account ask without it ($new_order_fish null) and reach every open order.
+		if ( null !== $new_order_fish && ! fishotel_open_order_takes_new_order( $order, (bool) $new_order_fish ) ) {
 			continue;
 		}
 		// A local pickup (v1.33.0) is collected by the customer: no box

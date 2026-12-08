@@ -255,28 +255,26 @@ check( 'an order the checkout never said combines (made by hand, set to Processi
 
 /* ---- 5. The delivery day ---------------------------------------------- */
 
-echo "\nThe open box's day has passed (November 24; today is December 1)\n";
+echo "\nThe open box's day has passed (November 24; today is December 1): the box is closed to new orders (1.36.0)\n";
 $box70 = open_box( 7091, 7092, 70, home( 70 ), '2026-11-24' );
 $t     = told( 70, 'c70@example.test', home( 70 ) );
-check( 'told: ships with #7092, $0 shipping', 7092 === $t['host'] && 0.0 === $t['cost'] );
-check( 'the card does not show the passed day', '' === $t['card_day'] && false === strpos( $t['card'], 'November 24' ), $t['card_day'] );
-check( 'the card does not say the delivery date is taken from the open order', false === strpos( $t['card'], 'delivery date' ) && false !== strpos( $t['card'], 'shipping address from your existing order #7092' ), wp_strip_all_tags( $t['card'] ) );
+check( 'not told it ships with #7092: no card, shipping at its price', 0 === $t['host'] && 59.99 === $t['cost'] && '' === $t['card'], json_encode( [ $t['host'], $t['cost'] ] ) );
+check( 'one plain line says why', false !== strpos( $t['notices'], 'Your order #7092 ships too soon to add to, so this order ships on its own.' ), $t['notices'] );
 check( 'no day is handed over: the customer picks one', '' === $t['day'] );
 $new = place( 7093, $t, '2026-12-09' );
 pay( 7093 );
-check( 'after paying: in the box', $box70 === box_of( 7093 ) );
-check( 'the box keeps the day the customer picked and was e-mailed, not the passed one', '2026-12-09' === box_day( $box70 ) && '2026-12-09' === emailed_day( 7093 ), box_day( $box70 ) . ' / ' . emailed_day( 7093 ) );
-check( 'the box says in a note that its day moved, and from which day', has_note( wc_get_order( $box70 ), 'Delivery date moved to 12-09-26' ) && has_note( wc_get_order( $box70 ), '11-24-26' ), json_encode( wc_get_order( $box70 )->notes ) );
+check( 'after paying: not in the box, which keeps its own day', 0 === box_of( 7093 ) && '2026-11-24' === box_day( $box70 ), box_of( 7093 ) . ' / ' . box_day( $box70 ) );
+check( 'the new order keeps the day the customer picked', '2026-12-09' === emailed_day( 7093 ) );
+check( 'staff get one note naming the box it did not join', 1 === count( array_filter( $new->notes, static function ( $n ) { return false !== strpos( (string) $n, 'ships too soon' ) && false !== strpos( (string) $n, '#7092' ); } ) ), json_encode( $new->notes ) );
 
 echo "\nSecond order, and the one open order's day has passed\n";
 fh_order( 7101, 'ship', [ 'customer' => 71, 'email' => 'c71@example.test', 'address' => home( 71 ), 'meta' => [ '_fishotel_shipping_date' => '2026-11-24' ] ] );
 $t = told( 71, 'c71@example.test', home( 71 ) );
 check( 'the card shows no day and no day is handed over', '' === $t['card_day'] && '' === $t['day'], $t['card_day'] . ' / ' . $t['day'] );
+check( 'shipping at its price, the plain line', 59.99 === $t['cost'] && false !== strpos( $t['notices'], 'Your order #7101 ships too soon' ), $t['notices'] );
 place( 7102, $t, '2026-12-09' );
 pay( 7102 );
-$box71 = box_of( 7102 );
-check( 'one box with the open order', $box71 > 0 && [ 7101, 7102 ] === box_orders( $box71 ) );
-check( 'the new box keeps the day the customer picked and was e-mailed', '2026-12-09' === box_day( $box71 ) && '2026-12-09' === emailed_day( 7102 ), box_day( $box71 ) );
+check( 'no box is made with the old order', 0 === box_of( 7102 ) && 0 === box_of( 7101 ) );
 
 echo "\nAn old unpaid order with a passed day is paid while a box with a real day is open\n";
 $box72 = open_box( 7111, 7112, 72, home( 72 ), '2026-12-09' );

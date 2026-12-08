@@ -112,8 +112,36 @@ class FisHotel_Reorder_Checkout_Lock {
 		if ( array_key_exists( $customer_id, self::$anchors ) ) {
 			return self::$anchors[ $customer_id ];
 		}
-		self::$anchors[ $customer_id ] = fishotel_get_open_unshipped_order_for_customer( $customer_id );
+		// v1.36.0: an open order whose box ships too soon for this cart (24
+		// hours of notice for live fish) is passed over; see too_soon_order().
+		self::$anchors[ $customer_id ] = fishotel_get_open_unshipped_order_for_customer( $customer_id, self::cart_fish() );
 		return self::$anchors[ $customer_id ];
+	}
+
+	/** True when the cart holds a live fish (fishotel_new_order_holds_fish()); null with an older helper file. */
+	private static function cart_fish() {
+		return function_exists( 'fishotel_new_order_holds_fish' ) ? fishotel_new_order_holds_fish() : null;
+	}
+
+	/**
+	 * The logged-in customer's open order this checkout would have used, when
+	 * it ships too soon to add this cart to and no other open order takes
+	 * it (v1.36.0) — for the one line at the checkout. Null otherwise, and
+	 * always for a visitor who is not logged in.
+	 *
+	 * @return WC_Order|null
+	 */
+	public static function too_soon_order() {
+		if ( self::anchor_order() instanceof WC_Order || self::disabled()
+			|| ! function_exists( 'fishotel_reorder_customer_id' ) || ! function_exists( 'fishotel_open_order_too_soon_for_new_order' ) ) {
+			return null;
+		}
+		$customer_id = fishotel_reorder_customer_id();
+		if ( $customer_id <= 0 ) {
+			return null;
+		}
+		$fish = self::cart_fish();
+		return null === $fish ? null : fishotel_open_order_too_soon_for_new_order( $customer_id, $fish );
 	}
 
 	/** The anchor found for each account id, kept for the length of one request. */
@@ -145,7 +173,7 @@ class FisHotel_Reorder_Checkout_Lock {
 			return self::$days[ $customer_id ];
 		}
 		if ( class_exists( 'FisHotel_Fulfillment' ) && method_exists( 'FisHotel_Fulfillment', 'day_for_next_order' ) ) {
-			$day = (string) FisHotel_Fulfillment::day_for_next_order( $order );
+			$day = (string) FisHotel_Fulfillment::day_for_next_order( $order, self::cart_fish() );
 		} else {
 			$day = function_exists( 'fishotel_get_effective_delivery_date' ) ? (string) fishotel_get_effective_delivery_date( $order ) : '';
 		}

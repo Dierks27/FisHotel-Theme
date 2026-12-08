@@ -72,6 +72,26 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### An order joins an open order or combined box only while the box is open to it (v1.36.0 — needs Batch Manager 10.41)
+Files: `inc/order-fulfillment/reorder-helpers.php` (`fishotel_open_order_takes_new_order()`), `class-fishotel-reorder-checkout-lock.php`,
+`class-fishotel-checkout-reuse.php`, `class-fishotel-fulfillment.php`. Tests: `tests/fish-notice-join-test.php`, `tests/combined-box-join-test.php`.
+
+- **The rule** (it lives in Batch Manager, `FisHotel_Delivery_Rules::FISH_NOTICE_HOURS`, and the theme asks
+  `fishotel_delivery_day_open_to()`): an order with a live fish needs **24 hours of notice before its box ships**,
+  counted back from 00:00 on the ship day (the day before the delivery day), in the shop's time zone. An order
+  without live fish may join until the ship day starts. A box whose delivery day has passed takes nothing.
+- **Asked everywhere a new order is put with an open one:** the checkout's card and the delivery day it hands to the
+  order form, the $0.00 shipping line and the "Shipping combined" notice, the address and "rides with" mark saved
+  on the order, the combining after payment (also for an order set to Processing later and a paid invoice), and the
+  day the pay page takes from the customer's other open orders. Staff combining by hand (Combine Orders, Force
+  combine, Scan Combinable) is never asked.
+- **When the box is closed:** the customer gets the ordinary list of delivery days and ordinary shipping, and one line:
+  "Your order #1234 ships too soon to add to, so this order ships on its own." If another open order of theirs still
+  gives the notice, that one is offered instead. After payment the order is not put in the box; staff get one private
+  note naming the order (and box) and saying how to combine by hand if there is still time.
+- Unchanged: a box that gives the notice is joined as before; a visitor who is not logged in is offered nothing.
+  With a Batch Manager older than 10.41 only the start of the ship day closes a box.
+
 ### Theme home opens every theme page (v1.36.0 — for the FisHotel Misc "One FisHotel menu")
 File: `inc/admin-settings.php` (`render_dashboard`). Test: `tests/theme-home-cards-test.php`.
 This section only touches the card page.

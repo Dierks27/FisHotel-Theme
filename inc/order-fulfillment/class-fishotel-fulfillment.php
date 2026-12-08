@@ -1049,7 +1049,8 @@ class FisHotel_Fulfillment {
 				$order->save();
 			}
 
-			$plan = self::join_plan( $order, $order->get_id() );
+			$fish = function_exists( 'fishotel_new_order_holds_fish' ) ? fishotel_new_order_holds_fish( $order ) : null;
+			$plan = self::join_plan( $order, $order->get_id(), $fish );
 			foreach ( $plan['differing'] as $candidate ) {
 				$order->add_order_note( sprintf(
 					/* translators: %s = order number */
@@ -1116,6 +1117,11 @@ class FisHotel_Fulfillment {
 				self::flag_combine_skipped( $order, $plan['differing'][0] );
 			}
 
+			// v1.36.0: the customer's open order to this address ships too soon to
+			// add this one to: one staff note, naming it and how to combine by hand.
+			if ( ! $told && ! empty( $plan['too_soon'] ) ) {
+				$told = self::note_too_soon( $order->get_id(), $plan['too_soon'][0], (bool) $fish );
+			}
 			if ( ! $told ) {
 				self::note_if_told_but_not_boxed( $order->get_id() );
 			}
@@ -1211,6 +1217,52 @@ class FisHotel_Fulfillment {
 		self::flag_combine_skipped( $order, $candidate, self::SKIP_DAY );
 	}
 
+	/**
+	 * A paid order was not put with the customer's open order because that
+	 * order's box ships too soon to add it to (v1.36.0). Staff get ONE note,
+	 * only they can read it, and it says what to do. Returns true when the
+	 * order is still in no box (the note was written now or before).
+	 *
+	 * @param int      $order_id
+	 * @param WC_Order $candidate The customer's open order it did not join.
+	 * @param bool     $fish      The paid order holds a live fish.
+	 * @return bool
+	 */
+	private static function note_too_soon( $order_id, WC_Order $candidate, $fish ) {
+		$order = wc_get_order( (int) $order_id ); // read again: add_source() may have saved its own copy
+		if ( ! $order instanceof WC_Order || self::get_fulfillment( $order ) ) {
+			return false;
+		}
+		if ( '1' === (string) $order->get_meta( self::META_NOT_BOXED_NOTED ) ) {
+			return true;
+		}
+		$num    = $candidate->get_order_number();
+		$box_id = (int) self::get_fulfillment( $candidate );
+		$hours  = is_callable( [ 'FisHotel_Delivery_Rules', 'fish_notice_hours' ] ) ? (int) FisHotel_Delivery_Rules::fish_notice_hours() : 24;
+		$text   = $fish
+			/* translators: 1: order number, 2: hours of notice */
+			? sprintf( __( 'Not put in a box with open order #%1$s by itself: that box ships too soon to add this order to (an order with live fish needs %2$d hours of notice before its box ships).', 'fishotel' ), $num, $hours )
+			/* translators: %s = order number */
+			: sprintf( __( 'Not put in a box with open order #%s by itself: that box ships too soon to add this order to (its ship day has started).', 'fishotel' ), $num );
+		if ( $box_id > 0 ) {
+			/* translators: %d = combined box number */
+			$text .= ' ' . sprintf( __( 'That order is in combined box #FF-%d.', 'fishotel' ), $box_id );
+		}
+		if ( (int) $order->get_meta( self::META_RIDES_WITH ) > 0 && (float) $order->get_shipping_total() <= 0 ) {
+			$text .= ' ' . __( 'The checkout charged no shipping on this order.', 'fishotel' );
+		}
+		$text .= ' ' . sprintf(
+			/* translators: %s = order number */
+			__( 'What to do: if order #%s has not been packed yet and you can still fit this order in, put them together by hand with the Combine Orders box on this order. Otherwise this order ships on its own, on its own delivery day.', 'fishotel' ),
+			$num
+		);
+		$order->update_meta_data( self::META_NOT_BOXED_NOTED, '1' );
+		$order->save();
+		// false = a private note: staff only, never e-mailed, never in My Account.
+		$order->add_order_note( $text, false );
+		return true;
+	}
+
 	/** Orders maybe_auto_create() has looked at in this request. */
 	private static $handled = [];
 
@@ -1292,11 +1344,17 @@ class FisHotel_Fulfillment {
 	 *
 	 * @param WC_Order $like       The new order, or (at the checkout) the open order the new one copies its address from.
 	 * @param int      $exclude_id The new order's own id; 0 at the checkout.
-	 * @return array{box:int,box_order:?WC_Order,loose:int[],differing:WC_Order[]}
+	 *   too_soon  open orders to this address whose box ships too soon for the
+ *             new order (v1.36.0, fishotel_open_order_takes_new_order()),
+ *             newest first — the new order does not go with them.
+ *
+ * @param bool|null $fish The new order holds a live fish (v1.36.0); null = not asked (no time rule).
+ * @return array{box:int,box_order:?WC_Order,loose:int[],differing:WC_Order[],too_soon:WC_Order[]}
 	 */
-	private static function join_plan( WC_Order $like, $exclude_id ) {
-		$plan = [ 'box' => 0, 'box_order' => null, 'loose' => [], 'differing' => [] ];
-		foreach ( self::open_orders_of( (int) $like->get_customer_id(), (int) $exclude_id ) as $oid ) {
+	private static function join_plan( WC_Order $like, $exclude_id, $fish = null ) {
+		$plan     = [ 'box' => 0, 'box_order' => null, 'loose' => [], 'differing' => [], 'too_soon' => [] ];
+		$too_soon = [];
+		foreach ( self::open_orders_of( (int) $like->get_customer_id(), (int) $exclude_id, $fish, $too_soon ) as $oid ) {
 			$candidate = (int) $oid === (int) $like->get_id() ? $like : wc_get_order( $oid );
 			if ( ! $candidate instanceof WC_Order ) {
 				continue;
@@ -1316,6 +1374,14 @@ class FisHotel_Fulfillment {
 			}
 			$plan['loose'][] = (int) $oid;
 		}
+		// Open orders to this address whose box ships too soon for the new order
+		// (v1.36.0): it does not go with them; the payment step tells staff.
+		foreach ( $too_soon as $oid ) {
+			$candidate = wc_get_order( $oid );
+			if ( $candidate instanceof WC_Order && self::shipping_matches( $like, $candidate ) ) {
+				$plan['too_soon'][] = $candidate;
+			}
+		}
 		return $plan;
 	}
 
@@ -1330,8 +1396,14 @@ class FisHotel_Fulfillment {
 	 * @param WC_Order $anchor The open order the checkout names (FisHotel_Reorder_Checkout_Lock::anchor_order()).
 	 * @return string YYYY-MM-DD or ''.
 	 */
-	public static function day_for_next_order( WC_Order $anchor ) {
-		$plan = self::join_plan( $anchor, 0 );
+	public static function day_for_next_order( WC_Order $anchor, $fish = null ) {
+		// v1.36.0: only boxes still open to the new order count. $fish = the new
+		// order holds a live fish; null = read it from $anchor (the pay page hands
+		// over the order being paid).
+		if ( null === $fish && function_exists( 'fishotel_new_order_holds_fish' ) ) {
+			$fish = fishotel_new_order_holds_fish( $anchor );
+		}
+		$plan = self::join_plan( $anchor, 0, $fish );
 		$days = [];
 		if ( $plan['box'] > 0 ) {
 			$box = wc_get_order( $plan['box'] );
@@ -1409,7 +1481,8 @@ class FisHotel_Fulfillment {
 	 *
 	 * @return int[]
 	 */
-	private static function open_orders_of( $customer_id, $exclude_id ) {
+	private static function open_orders_of( $customer_id, $exclude_id, $fish = null, &$too_soon = null ) {
+		$too_soon    = [];
 		$customer_id = (int) $customer_id;
 		if ( $customer_id <= 0 ) {
 			return [];
@@ -1450,6 +1523,13 @@ class FisHotel_Fulfillment {
 					continue;
 				}
 			} elseif ( function_exists( 'fishotel_order_has_shiptracker_shipment' ) && fishotel_order_has_shiptracker_shipment( $candidate ) ) {
+				continue;
+			}
+			// v1.36.0: asked for a new order, its box must still be open to it
+			// (24 hours of notice for live fish; the start of the ship day for
+			// any other order). Staff combining by hand never asks this.
+			if ( null !== $fish && function_exists( 'fishotel_open_order_takes_new_order' ) && ! fishotel_open_order_takes_new_order( $candidate, (bool) $fish ) ) {
+				$too_soon[] = $id;
 				continue;
 			}
 			$out[] = $id;

@@ -620,7 +620,7 @@ $all = $row . $pg . $pf . $kp . $D::product_description( $rich, $inv );
 check( 'only dates, the three names and the place: no tank, batch, supplier, cost, count, group', ! preg_match( '/tank|batch|supplier|cost|group|count|qt-\d/i', seen( $all ) ), seen( $all ) );
 check( 'no name look-up and no fish-page answer in the module', false === strpos( $src, 'get_posts(' ) && false === strpos( $src, 'fishotel_cleanroom_public_facts' ) && false === strpos( $src, 'FisHotel_QT_Record::answer(' ) && false === strpos( $src, 'product_for_name' ) );
 check( 'Misc asked only through its two per-line functions', false !== strpos( $src, 'fishotel_cleanroom_order_dates(' ) && false !== strpos( $src, 'fishotel_cleanroom_invoice_dates(' ) );
-check( 'the module is loaded', false !== strpos( (string) file_get_contents( $root . '/functions.php' ), "'/inc/invoice-qt-dates.php'" ) );
+check( 'the module is loaded (a live line of functions.php, not a comment)', in_array( "'/inc/invoice-qt-dates.php'", array_column( array_filter( token_get_all( (string) file_get_contents( $root . '/functions.php' ) ), 'is_array' ), 1 ), true ) );
 check( 'the invoice page passes its description through product_description()', false !== strpos( $pdp, 'FisHotel_Invoice_QT_Dates::product_description( $pdp_desc_html, $product )' ) );
 
 echo "13. CSS: small calm capsules, one look, wrapping cleanly\n";

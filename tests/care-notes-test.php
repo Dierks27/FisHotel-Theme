@@ -539,7 +539,7 @@ check( 'the page says nowhere which category a text came from', ! preg_match( '/
 $src = file_get_contents( $root . '/inc/care-notes.php' );
 check( 'the only thing written is the one option; no product or category is changed', ! preg_match( '/\b(update_post_meta|add_post_meta|delete_post_meta|wp_update_post|wp_update_term|wp_insert_term|update_term_meta|wp_set_object_terms|delete_option|\$wpdb)\b/', $src ) && ! preg_match( '/\bupdate_option\s*\(/', $src ) );
 check( 'no staff notes, cost, supplier or Clean Room data is read', ! preg_match( '/_fh_notes|cleanroom|supplier|_cost|register_rest_route/i', $src ) );
-check( 'loaded by functions.php', false !== strpos( file_get_contents( $root . '/functions.php' ), "'/inc/care-notes.php'" ) );
+check( 'loaded by functions.php (a live line, not a comment)', in_array( "'/inc/care-notes.php'", array_column( array_filter( token_get_all( (string) file_get_contents( $root . '/functions.php' ) ), 'is_array' ), 1 ), true ) );
 check( 'the cache is cleared from the option\'s own hooks (they fire only when the stored table changed)', isset( $GLOBALS['hooks']['update_option_fh_care_by_cat'], $GLOBALS['hooks']['add_option_fh_care_by_cat'] ) );
 
 // ── After review (v1.31.0) ──────────────────────────────────────────────

@@ -146,7 +146,7 @@ check( 'every other card keeps its price row as before', false !== strpos( $card
 $src = file_exists( $file ) ? file_get_contents( $file ) : '';
 check( 'the rule is the product page\'s: simple or variable, not purchasable', false !== strpos( $src, "in_array( \$product->get_type(), [ 'simple', 'variable' ], true )" ) && false !== strpos( $src, '! $product->is_purchasable()' ) );
 check( 'a gift card, a Coming Soon fish and an Amazon medication are not "unavailable"', false !== strpos( $src, "'_gift_card'" ) && false !== strpos( $src, 'fishotel_cs_release_ts' ) && false !== strpos( $src, 'fishotel_med_is_amazon_panel' ) );
-check( 'the module is loaded', false !== strpos( file_get_contents( $root . '/functions.php' ), "'/inc/card-price.php'" ) );
+check( 'the module is loaded (a live line of functions.php, not a comment)', in_array( "'/inc/card-price.php'", array_column( array_filter( token_get_all( (string) file_get_contents( $root . '/functions.php' ) ), 'is_array' ), 1 ), true ) );
 
 echo "the muted style\n";
 $css = file_get_contents( $root . '/assets/css/main.css' );

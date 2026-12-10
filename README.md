@@ -79,7 +79,11 @@ lines is never offered "ships with your order", $0.00 shipping or the box's day,
 Combinable, and Combine / Force combine refuse it with one plain line. An order with fish and a gift card joins as before, but only its
 shippable lines are copied onto the box and counted in its total; the gift card stays on the customer's order. Boxes made earlier are not
 changed: open boxes that hold a gift card are listed (read only, with the steps to fix one by hand) on Scan Combinable and on the box's own
-Fulfillment panel. Test: `tests/gift-cards-out-of-boxes-test.php`.
+Fulfillment panel. A gift card sold with choices is known by its parent product's flag. In the box's Add Shipment form the gift card line says
+it is not in the box, needs no fish bag, and goes with its order's tracking number when a line of that order is ticked (ShipTracker marks an
+order Shipped only when every line is in a shipment); the customer's "combined box shipped" e-mail lists only what is in the box. A box made
+earlier keeps counting its copied gift card in its total. Tests: `tests/gift-cards-out-of-boxes-test.php`,
+`tests/shipments-gift-card-render-test.php`, `tests/admin-shipments-not-shipped.test.js`.
 
 ### An order joins an open order or combined box only while the box is open to it (v1.36.0 — needs Batch Manager 10.41)
 Files: `inc/order-fulfillment/reorder-helpers.php` (`fishotel_open_order_takes_new_order()`), `class-fishotel-reorder-checkout-lock.php`,

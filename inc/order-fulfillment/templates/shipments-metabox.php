@@ -363,6 +363,10 @@ if ( $from_packing && null !== $packing_data ) {
 					// Still open, but its letter label is not printed yet: it says so,
 					// stays tickable by hand and is left out of "Select all".
 					$waits_letter   = ! $is_unavailable && in_array( (int) $item_id, $letter_waiting, true );
+					// A gift card or another item that is not shipped (v1.36.0): never in
+					// the box, but ShipTracker marks the order Shipped only when every line
+					// is in a shipment, so it goes with the order's tracking number.
+					$not_in_box     = function_exists( 'fishotel_line_ships_in_box' ) && ! fishotel_line_ships_in_box( $item );
 					if ( ! $is_unavailable ) {
 						$any_uncovered = true;
 						if ( $waits_letter ) {
@@ -386,6 +390,9 @@ if ( $from_packing && null !== $packing_data ) {
 					if ( $waits_letter ) {
 						$li_classes[] = 'fhsm-line-item-letter-waiting';
 					}
+					if ( $not_in_box ) {
+						$li_classes[] = 'fhsm-line-item-not-shipped';
+					}
 					// Strike-through only when nothing remains to ship. A partial
 					// refund stays selectable (and shows "× N available").
 					if ( $fully_refunded ) {
@@ -402,6 +409,9 @@ if ( $from_packing && null !== $packing_data ) {
 								value="<?php echo esc_attr( $item_id ); ?>"
 								data-source-id="<?php echo esc_attr( $source_id ); ?>"
 								data-available-qty="<?php echo esc_attr( (string) $available_qty ); ?>"
+<?php if ( $not_in_box ) : ?>
+								data-not-shipped="1"
+<?php endif; ?>
 								<?php if ( $has_packing ) : ?>
 									data-fish="<?php echo esc_attr( isset( $packing['item_fish'][ (int) $item_id ] ) ? $packing['item_fish'][ (int) $item_id ] : '0' ); ?>"
 								<?php endif; ?>
@@ -430,6 +440,8 @@ if ( $from_packing && null !== $packing_data ) {
 								<em class="fhsm-covered-note fhsm-refunded-note">[<?php esc_html_e( 'refunded', 'fishotel' ); ?>]</em>
 							<?php elseif ( $waits_letter ) : ?>
 								<em class="fhsm-covered-note fhsm-letter-note"><?php echo esc_html( FisHotel_Shipment_Cost::letter_waiting_note( $is_fulfillment && $source_order ? $source_order->get_order_number() : '' ) ); ?></em>
+<?php elseif ( $not_in_box ) : ?>
+								<em class="fhsm-covered-note fhsm-not-shipped-note"><?php esc_html_e( '— not in the box (a gift card or another item that is not shipped) — it goes with this order\'s tracking number, so the order can be marked Shipped', 'fishotel' ); ?></em>
 							<?php endif; ?>
 						</label>
 					</li>

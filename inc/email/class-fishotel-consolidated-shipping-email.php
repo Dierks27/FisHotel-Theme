@@ -247,6 +247,21 @@ class FisHotel_Consolidated_Shipping_Email {
 		return ! empty( $subset ) ? $subset : $items;
 	}
 
+	/**
+	 * The lines that went in the box: a gift card or another item that is
+	 * not shipped (fishotel_line_ships_in_box(), the theme's one rule) is
+	 * left out. Without that rule loaded every line is kept, as before.
+	 *
+	 * @param array $items Order lines keyed by item id.
+	 * @return array Same keys, lines with nothing to put in a box removed.
+	 */
+	public static function box_lines_only( array $items ) {
+		if ( ! function_exists( 'fishotel_line_ships_in_box' ) ) {
+			return $items;
+		}
+		return array_filter( $items, 'fishotel_line_ships_in_box' );
+	}
+
 	/** Lowercase-trimmed billing emails match across every sibling. */
 	private static function all_siblings_same_customer( array $source_ids ) {
 		$emails = [];
@@ -274,11 +289,28 @@ class FisHotel_Consolidated_Shipping_Email {
 	private static function send_consolidated_email( WC_Order $primary_order, $shipment, $new_status, array $sibling_rows ) {
 		$source_orders = [];
 		$source_items  = [];
+		$left_out      = [];
 		foreach ( $sibling_rows as $sid => $row ) {
 			$o = wc_get_order( (int) $sid );
 			if ( $o instanceof WC_Order ) {
+				$all_items = self::items_in_shipment( $o, $row );
+				// Only what is in the box (v1.36.0): a gift card or another
+				// item that is not shipped is not listed as shipped.
+				$in_box = self::box_lines_only( $all_items );
+				if ( empty( $in_box ) && ! empty( $all_items ) ) {
+					$left_out[ $o->get_id() ] = [ $o, $all_items ];
+					continue;
+				}
 				$source_orders[]              = $o;
-				$source_items[ $o->get_id() ] = self::items_in_shipment( $o, $row );
+				$source_items[ $o->get_id() ] = $in_box;
+			}
+		}
+		// An order with nothing in the box (a box made before v1.36.0) is not
+		// named, unless no order of the box is left to name: then as before.
+		if ( empty( $source_orders ) ) {
+			foreach ( $left_out as $oid => $pair ) {
+				$source_orders[]       = $pair[0];
+				$source_items[ $oid ] = $pair[1];
 			}
 		}
 		if ( empty( $source_orders ) ) {

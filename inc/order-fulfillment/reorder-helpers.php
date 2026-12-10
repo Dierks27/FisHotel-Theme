@@ -54,7 +54,8 @@ function fishotel_reorder_customer_id() {
  *
  * A line has nothing to put in a box when:
  *   - its product is a gift card (the gift card plugin's product meta
- *     _gift_card = 'yes', the flag inc/card-price.php already reads) — it
+ *     _gift_card = 'yes', the flag inc/card-price.php already reads; for a
+ *     choice of a variable product, on its parent product) — it
  *     is delivered by e-mail, whatever the Virtual tick box says;
  *   - its product needs no shipping (WooCommerce's Virtual tick box: the
  *     same answer WC()->cart->needs_shipping() gives);
@@ -73,7 +74,21 @@ function fishotel_reorder_customer_id() {
  * @return bool
  */
 function fishotel_product_is_gift_card( $product ) {
-	return is_object( $product ) && method_exists( $product, 'get_meta' ) && 'yes' === (string) $product->get_meta( '_gift_card' );
+	if ( ! is_object( $product ) || ! method_exists( $product, 'get_meta' ) ) {
+		return false;
+	}
+	if ( 'yes' === (string) $product->get_meta( '_gift_card' ) ) {
+		return true;
+	}
+	// A gift card sold with choices: the flag is on the parent product, the
+	// one the product page reads (woocommerce/single-product.php); a choice
+	// (variation) does not carry it itself.
+	$parent_id = method_exists( $product, 'get_parent_id' ) ? (int) $product->get_parent_id() : 0;
+	if ( $parent_id > 0 && function_exists( 'wc_get_product' ) ) {
+		$parent = wc_get_product( $parent_id );
+		return is_object( $parent ) && method_exists( $parent, 'get_meta' ) && 'yes' === (string) $parent->get_meta( '_gift_card' );
+	}
+	return false;
 }
 
 /**

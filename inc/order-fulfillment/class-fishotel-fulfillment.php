@@ -609,7 +609,7 @@ class FisHotel_Fulfillment {
 			}
 
 			// Recompute the aggregated total across all current sources.
-			$total = self::aggregate_total_from_ids( $sources );
+			$total = self::aggregate_total_from_ids( $sources, $f );
 			$f->set_total( $total );
 			$f->update_meta_data( self::META_TOTAL, wc_format_decimal( $total ) );
 
@@ -722,14 +722,19 @@ class FisHotel_Fulfillment {
 	 * is not shipped, fishotel_line_ships_in_box()). For an order of lines
 	 * that all ship this is its items subtotal, as before.
 	 */
-	private static function aggregate_total( array $source_orders ) {
+	private static function aggregate_total( array $source_orders, $box = null ) {
 		$total = 0.0;
 		foreach ( $source_orders as $o ) {
 			if ( ! $o instanceof WC_Order ) {
 				continue;
 			}
-			foreach ( $o->get_items( 'line_item' ) as $item ) {
-				if ( is_object( $item ) && method_exists( $item, 'get_subtotal' ) && self::line_ships( $item ) ) {
+			foreach ( $o->get_items( 'line_item' ) as $item_id => $item ) {
+				if ( ! is_object( $item ) || ! method_exists( $item, 'get_subtotal' ) ) {
+					continue;
+				}
+				// A box made before v1.36.0 may hold a copy of such a line: its
+				// total keeps counting it, so its lines and total agree.
+				if ( self::line_ships( $item ) || ( $box instanceof WC_Order && self::find_fulfillment_line_for_source_line( $box, (int) $o->get_id(), (int) $item_id ) > 0 ) ) {
 					$total += (float) $item->get_subtotal();
 				}
 			}
@@ -737,8 +742,8 @@ class FisHotel_Fulfillment {
 		return $total;
 	}
 
-	/** Sum of the given source order IDs' item subtotals. */
-	private static function aggregate_total_from_ids( array $ids ) {
+	/** Sum of the given source order IDs' item subtotals ($box: the box they are in, see aggregate_total()). */
+	private static function aggregate_total_from_ids( array $ids, $box = null ) {
 		$orders = [];
 		foreach ( $ids as $id ) {
 			$o = wc_get_order( (int) $id );
@@ -746,7 +751,7 @@ class FisHotel_Fulfillment {
 				$orders[] = $o;
 			}
 		}
-		return self::aggregate_total( $orders );
+		return self::aggregate_total( $orders, $box );
 	}
 
 	/**
@@ -761,7 +766,7 @@ class FisHotel_Fulfillment {
 		if ( ! $ff instanceof WC_Order ) {
 			return 0.0;
 		}
-		return self::aggregate_total_from_ids( self::get_sources( $ff ) );
+		return self::aggregate_total_from_ids( self::get_sources( $ff ), $ff );
 	}
 
 	/**
@@ -903,7 +908,7 @@ class FisHotel_Fulfillment {
 			}
 			$sources = array_values( array_diff( self::get_sources( $f ), [ $sid ] ) );
 			$f->update_meta_data( self::META_SOURCES, implode( ',', $sources ) );
-			$total = self::aggregate_total_from_ids( $sources );
+			$total = self::aggregate_total_from_ids( $sources, $f );
 			$f->set_total( $total );
 			$f->update_meta_data( self::META_TOTAL, wc_format_decimal( $total ) );
 			$f->save();
@@ -3374,7 +3379,7 @@ class FisHotel_Fulfillment {
 				if ( ! $f instanceof WC_Order || ! self::is_fulfillment( $f ) ) {
 					continue;
 				}
-				$total = self::aggregate_total_from_ids( self::get_sources( $f ) );
+				$total = self::aggregate_total_from_ids( self::get_sources( $f ), $f );
 				$f->set_total( $total );
 				$f->update_meta_data( self::META_TOTAL, wc_format_decimal( $total ) );
 				// Backfill display customer fields if missing.
@@ -3397,6 +3402,12 @@ class FisHotel_Fulfillment {
 
 	// ── Boxes made before v1.36.0 that hold a gift card (read only) ──
 
+	/** How many open boxes (newest first) the read-only list looks at. */
+	const NOTHING_TO_SHIP_LIST_MAX = 200;
+
+	/** True when the last full list stopped at NOTHING_TO_SHIP_LIST_MAX boxes. */
+	public static $nothing_to_ship_list_cut = false;
+
 	/**
 	 * Open combined boxes (status Fulfillment) that hold a line with nothing
 	 * to put in a box — a gift card or another item that is not shipped,
@@ -3407,15 +3418,21 @@ class FisHotel_Fulfillment {
 	 * @return array<int,array{box_id:int,number:string,url:string,lines:string[],orders:string[]}>
 	 */
 	public static function open_boxes_with_nothing_to_ship( $only = null ) {
+		self::$nothing_to_ship_list_cut = false;
 		if ( $only instanceof WC_Order ) {
 			$boxes = [ $only ];
 		} else {
+			// One more than is looked at, to know whether the list stopped early.
 			$boxes = (array) wc_get_orders( [
-				'limit'   => 200,
+				'limit'   => self::NOTHING_TO_SHIP_LIST_MAX + 1,
 				'status'  => [ self::STATUS ],
 				'orderby' => 'date',
 				'order'   => 'DESC',
 			] );
+			if ( count( $boxes ) > self::NOTHING_TO_SHIP_LIST_MAX ) {
+				self::$nothing_to_ship_list_cut = true;
+				$boxes                          = array_slice( $boxes, 0, self::NOTHING_TO_SHIP_LIST_MAX );
+			}
 		}
 		$out = [];
 		foreach ( $boxes as $box ) {
@@ -3456,8 +3473,22 @@ class FisHotel_Fulfillment {
 	 * it by hand with the buttons that exist. Nothing when the list is empty.
 	 *
 	 * @param array $rows open_boxes_with_nothing_to_ship()
+	 * @param bool  $cut  The list stopped at NOTHING_TO_SHIP_LIST_MAX boxes: the page says so.
 	 */
-	public static function render_nothing_to_ship_list( array $rows ) {
+	public static function render_nothing_to_ship_list( array $rows, $cut = false ) {
+		if ( $cut ) {
+			?>
+			<p class="description fishotel-nothing-to-ship-cut">
+				<?php
+				printf(
+					/* translators: %d = number of boxes */
+					esc_html__( 'Only the newest %d open boxes were looked at for gift cards. Older open boxes were not checked.', 'fishotel' ),
+					(int) self::NOTHING_TO_SHIP_LIST_MAX
+				);
+				?>
+			</p>
+			<?php
+		}
 		if ( empty( $rows ) ) {
 			return;
 		}
@@ -3603,7 +3634,10 @@ class FisHotel_Fulfillment {
 			<p class="description">
 				<?php esc_html_e( 'Orders with nothing to put in a box (only gift cards or other items that are not shipped) are never listed here.', 'fishotel' ); ?>
 			</p>
-			<?php self::render_nothing_to_ship_list( self::open_boxes_with_nothing_to_ship() ); ?>
+			<?php
+			$nothing_rows = self::open_boxes_with_nothing_to_ship();
+			self::render_nothing_to_ship_list( $nothing_rows, self::$nothing_to_ship_list_cut );
+			?>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_COMBINE_SELECTED ); ?>">

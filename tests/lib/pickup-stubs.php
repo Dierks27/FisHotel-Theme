@@ -127,6 +127,10 @@ class WC_Product {
 	public function get_meta( $key ) { return ( '_gift_card' === $key && ! empty( $this->flags['gift_card'] ) ) ? 'yes' : ''; }
 	public function is_virtual() { return ! empty( $this->flags['virtual'] ); }
 	public function needs_shipping() { return ! $this->is_virtual(); }
+	/** 'parent' => the parent product's id (a variation); 'name' => its name. */
+	public function get_parent_id() { return isset( $this->flags['parent'] ) ? (int) $this->flags['parent'] : 0; }
+	public function is_type( $type ) { return in_array( ! empty( $this->flags['parent'] ) ? 'variation' : 'simple', (array) $type, true ); }
+	public function get_name() { return isset( $this->flags['name'] ) ? (string) $this->flags['name'] : 'Product'; }
 }
 
 class WC_Order_Item_Product {

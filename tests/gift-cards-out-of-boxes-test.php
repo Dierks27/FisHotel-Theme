@@ -31,6 +31,26 @@
 require __DIR__ . '/lib/checkout-stubs.php';
 require_once dirname( __DIR__ ) . '/inc/order-fulfillment/class-fishotel-order-fulfillment.php';
 
+/* The shop's products by id (a variation's parent is looked up here). */
+$GLOBALS['fh_products'] = [];
+function wc_get_product( $id ) { return isset( $GLOBALS['fh_products'][ (int) $id ] ) ? $GLOBALS['fh_products'][ (int) $id ] : false; }
+function get_the_terms( $id, $taxonomy ) { return false; }
+/* What the code writes to WooCommerce's log. */
+$GLOBALS['fh_logged'] = [];
+class FH_Logger {
+	public function __call( $level, $args ) { $GLOBALS['fh_logged'][] = $level . ': ' . (string) $args[0]; }
+}
+function wc_get_logger() { return new FH_Logger(); }
+// The invoice module (its "is this an invoice product" answer) and the box e-mail.
+if ( ! class_exists( 'WC_Order_Item' ) ) {
+	class WC_Order_Item {}
+}
+require_once dirname( __DIR__ ) . '/inc/invoice-lines.php';
+if ( ! defined( 'WEEK_IN_SECONDS' ) ) {
+	define( 'WEEK_IN_SECONDS', 604800 );
+}
+require_once dirname( __DIR__ ) . '/inc/email/class-fishotel-consolidated-shipping-email.php';
+
 class FH_Redirect extends Exception {}
 function wp_safe_redirect( $url ) { throw new FH_Redirect( $url ); }
 function check_admin_referer( $action ) { return true; }
@@ -336,5 +356,100 @@ echo "\nA visitor who is not logged in, with a gift card, and the e-mail of a cu
 $box34 = open_box( 3401, 3402, 34, home( 34 ) );
 $t     = told_cart( 0, home( 34 ), [ gift_card() ] );
 check( 'told nothing new: no card, no notice, no day, shipping line as it was', '' === $t['card'] && '[]' === $t['notices'] && '' === $t['day'] && 0 === $t['host'] && 59.99 === $t['cost'] && 'UPS Overnight' === $t['label'] );
+
+/* ---- 13. A gift card sold with choices (a variable product) ------------ */
+
+echo "\nA gift card sold as a variable product (the flag is on the parent product)\n";
+$GLOBALS['fh_products'][720] = new WC_Product( '', [ 'id' => 720, 'gift_card' => true ] );
+$gc_variation = new WC_Product( '', [ 'id' => 721, 'parent' => 720 ] );
+check( 'a line of one of its choices has nothing to put in a box, even without the Virtual tick', false === fishotel_line_ships_in_box( line( 41, 'Gift Card - $50', $gc_variation ) ) );
+$GLOBALS['fh_products'][722] = new WC_Product( 'premium', [ 'id' => 722 ] );
+check( 'a choice of an ordinary product still ships (control)', true === fishotel_line_ships_in_box( line( 42, 'Sample Tang - Medium', new WC_Product( 'premium', [ 'id' => 723, 'parent' => 722 ] ) ) ) );
+$box40 = open_box( 4001, 4002, 40, home( 40 ) );
+$t     = told_cart( 40, home( 40 ), [ $gc_variation ] );
+check( 'at the checkout: not offered the open order, no $0.00 line', '' === $t['card'] && 0 === $t['host'] && 59.99 === $t['cost'] );
+buy( 4003, $t, [ line( 40031, 'Gift Card - $50', $gc_variation, 50 ) ] );
+check( 'after paying: in no box', 0 === box_of( 4003 ) && [ 4001, 4002 ] === box_orders( $box40 ) );
+
+/* ---- 14. An invoice product with the Virtual tick ---------------------- */
+
+echo "\nA customer's invoice whose product has the Virtual tick (and no invoice line flags)\n";
+check( 'it ships: an invoice holds fish', true === fishotel_line_ships_in_box( line( 43, 'Invoice for Sam Example', new WC_Product( '', [ 'id' => 724, 'virtual' => true, 'name' => 'Invoice for Sam Example' ] ) ) ) );
+check( 'another product with the Virtual tick does not (control)', false === fishotel_line_ships_in_box( line( 44, 'Sample Video Consult', new WC_Product( '', [ 'id' => 725, 'virtual' => true, 'name' => 'Sample Video Consult' ] ) ) ) );
+
+/* ---- 15. The payment step does not even try ---------------------------- */
+
+echo "\nA gift-card-only order paid while the customer has one loose fish order\n";
+fh_order( 4101, 'ship', [ 'customer' => 41, 'email' => 'c41@example.test', 'address' => home( 41 ), 'items' => [ 41011 => line( 41011, 'Sample Tang', fish_product(), 80 ) ] ] );
+$GLOBALS['fh_logged'] = [];
+$made = boxes_made();
+$t    = told_cart( 41, home( 41 ), [ gift_card() ] );
+buy( 4102, $t, [ line( 41021, 'Gift Card $50', gift_card(), 50 ) ] );
+check( 'no box is made', 0 === box_of( 4101 ) && 0 === box_of( 4102 ) && $made === boxes_made() );
+check( 'the payment step does not try to make one (no "refused" line in the log)', [] === array_filter( $GLOBALS['fh_logged'], static function ( $l ) { return false !== stripos( $l, 'refused' ); } ), json_encode( $GLOBALS['fh_logged'] ) );
+
+/* ---- 16. Force combine: the OTHER order has nothing to ship ------------ */
+
+echo "\nForce combine from a fish order whose flagged partner is a gift-card-only order\n";
+fh_order( 4201, 'ship', [ 'customer' => 42, 'items' => [ 42011 => line( 42011, 'Gift Card $50', gift_card() ) ] ] );
+fh_order( 4202, 'ship', [ 'customer' => 42, 'address' => fh_address( '97 Other Road' ), 'items' => [ 42021 => line( 42021, 'Sample Tang', fish_product() ) ], 'meta' => [ '_fishotel_combine_skipped_reason' => 'shipping_mismatch', '_fishotel_combine_skipped_with_order_id' => 4201 ] ] );
+$made = boxes_made();
+$to   = force_combine( 4202 );
+check( 'refused: no box', 0 === box_of( 4201 ) && 0 === box_of( 4202 ) && $made === boxes_made() );
+check( 'the page names the gift card order', false !== strpos( $to, 'fishotel_combine_msg=err_nothing_to_ship' ) && false !== strpos( $to, 'fishotel_combine_order=4201' ), $to );
+check( 'a staff note on the fish order says why', 1 === count( array_filter( wc_get_order( 4202 )->notes, static function ( $n ) { return false !== strpos( $n, '#4201 has nothing to put in a box' ); } ) ), json_encode( wc_get_order( 4202 )->notes ) );
+
+/* ---- 17. The staff list: only open boxes, words escaped, the cut said --- */
+
+echo "\nThe staff list, asked about one box\n";
+$shipped_box = new WC_Order( [ 'id' => 4301, 'status' => 'shipped', 'meta' => [ '_fishotel_is_fulfillment' => '1', '_fishotel_fulfillment_sources' => '' ], 'items' => [ 1 => line( 43011, 'Gift Card $50', gift_card(), 50 ) ] ] );
+check( 'a box that has already left is not listed, even asked about by itself', [] === FisHotel_Fulfillment::open_boxes_with_nothing_to_ship( $shipped_box ) );
+$odd = new WC_Order( [ 'id' => 4302, 'status' => 'fulfillment', 'meta' => [ '_fishotel_is_fulfillment' => '1', '_fishotel_fulfillment_sources' => '' ], 'items' => [ 1 => line( 43021, 'Gift Card <b>Big</b> & "Small"', gift_card(), 50 ) ] ] );
+$rows = FisHotel_Fulfillment::open_boxes_with_nothing_to_ship( $odd );
+ob_start();
+FisHotel_Fulfillment::render_nothing_to_ship_list( $rows );
+$html = (string) ob_get_clean();
+check( 'a product name is printed as text, never as page code', false === strpos( $html, '<b>Big</b>' ) && false !== strpos( $html, '&lt;b&gt;Big&lt;/b&gt;' ), $html );
+unset( $GLOBALS['fh_orders'][4302], $GLOBALS['fh_orders'][4301] );
+
+echo "\nMore open boxes than the list reads\n";
+for ( $i = 0; $i < FisHotel_Fulfillment::NOTHING_TO_SHIP_LIST_MAX + 1; $i++ ) {
+	new WC_Order( [ 'id' => 600000 + $i, 'status' => 'fulfillment', 'meta' => [ '_fishotel_is_fulfillment' => '1', '_fishotel_fulfillment_sources' => '' ], 'items' => [ 1 => line( 6000000 + $i, 'Sample Tang', fish_product(), 80 ) ] ] );
+}
+$rows = FisHotel_Fulfillment::open_boxes_with_nothing_to_ship();
+check( 'the list knows it stopped early', true === FisHotel_Fulfillment::$nothing_to_ship_list_cut );
+ob_start();
+FisHotel_Fulfillment::render_nothing_to_ship_list( $rows, FisHotel_Fulfillment::$nothing_to_ship_list_cut );
+$text = html_entity_decode( wp_strip_all_tags( (string) ob_get_clean() ), ENT_QUOTES, 'UTF-8' );
+check( 'and the page says so', false !== strpos( $text, 'Only the newest 200 open boxes were looked at' ), $text );
+for ( $i = 0; $i < FisHotel_Fulfillment::NOTHING_TO_SHIP_LIST_MAX + 1; $i++ ) {
+	unset( $GLOBALS['fh_orders'][ 600000 + $i ] );
+}
+FisHotel_Fulfillment::open_boxes_with_nothing_to_ship();
+check( 'with fewer boxes it does not say so', false === FisHotel_Fulfillment::$nothing_to_ship_list_cut );
+
+/* ---- 18. A box made before the update keeps its total in step ---------- */
+
+echo "\nA box made before the update (it holds a copied gift card line) when an order leaves it\n";
+$oldbox = new WC_Order( [ 'id' => 4401, 'status' => 'fulfillment', 'meta' => [ '_fishotel_is_fulfillment' => '1', '_fishotel_fulfillment_sources' => '4402,4403,4404' ], 'items' => [
+	1 => line( 44011, 'Sample Tang', fish_product(), 80, [ '_fishotel_source_order' => 4402, '_fishotel_source_line_item_id' => 44021 ] ),
+	2 => line( 44012, 'Gift Card $50', gift_card(), 50, [ '_fishotel_source_order' => 4402, '_fishotel_source_line_item_id' => 44022 ] ),
+	3 => line( 44013, 'Sample Wrasse', fish_product(), 60, [ '_fishotel_source_order' => 4403, '_fishotel_source_line_item_id' => 44031 ] ),
+	4 => line( 44014, 'Sample Goby', fish_product(), 30, [ '_fishotel_source_order' => 4404, '_fishotel_source_line_item_id' => 44041 ] ),
+] ] );
+fh_order( 4402, 'ship', [ 'customer' => 44, 'meta' => [ '_fishotel_fulfilled_by_order' => 4401 ], 'items' => [ 44021 => line( 44021, 'Sample Tang', fish_product(), 80 ), 44022 => line( 44022, 'Gift Card $50', gift_card(), 50 ) ] ] );
+fh_order( 4403, 'ship', [ 'customer' => 44, 'meta' => [ '_fishotel_fulfilled_by_order' => 4401 ], 'items' => [ 44031 => line( 44031, 'Sample Wrasse', fish_product(), 60 ) ] ] );
+fh_order( 4404, 'ship', [ 'customer' => 44, 'meta' => [ '_fishotel_fulfilled_by_order' => 4401 ], 'items' => [ 44041 => line( 44041, 'Sample Goby', fish_product(), 30 ) ] ] );
+check( 'its total is worked out with the gift card it holds: 80 + 50 + 60 + 30', 220.0 === FisHotel_Fulfillment::calculate_aggregate_total( $oldbox ), (string) FisHotel_Fulfillment::calculate_aggregate_total( $oldbox ) );
+check( 'a new box\'s total leaves the gift card out (control: box made above)', '80.00' === (string) wc_get_order( $box23 )->get_meta( '_fishotel_fulfillment_total' ) );
+
+/* ---- 19. The customer's "combined box shipped" e-mail ------------------- */
+
+echo "\nThe customer's e-mail for a combined box\n";
+$mixed_lines = [ 51 => line( 51, 'Sample Tang', fish_product(), 80 ), 52 => line( 52, 'Gift Card $50', gift_card(), 50 ) ];
+check( 'it lists what is in the box: the gift card is left out', [ 51 ] === array_keys( FisHotel_Consolidated_Shipping_Email::box_lines_only( $mixed_lines ) ) );
+$only_gc = [ 53 => line( 53, 'Gift Card $50', gift_card(), 50 ) ];
+check( 'an order of gift cards only has nothing in the box', [] === FisHotel_Consolidated_Shipping_Email::box_lines_only( $only_gc ) );
+check( 'lines that all ship are listed as before', [ 54, 55 ] === array_keys( FisHotel_Consolidated_Shipping_Email::box_lines_only( [ 54 => line( 54, 'Sample Tang', fish_product() ), 55 => line( 55, 'Sample Net', dry_product() ) ] ) ) );
 
 finish();

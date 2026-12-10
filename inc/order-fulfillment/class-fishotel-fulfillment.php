@@ -362,6 +362,24 @@ class FisHotel_Fulfillment {
 		return function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( $order );
 	}
 
+	/**
+	 * True when the order has nothing to put in a box: only gift cards or
+	 * other items that are not shipped (fishotel_order_has_nothing_to_ship(),
+	 * the one rule, in reorder-helpers.php). v1.36.0.
+	 *
+	 * @param int|WC_Order $order
+	 * @return bool
+	 */
+	public static function has_nothing_to_ship( $order ) {
+		$o = self::to_order( $order );
+		return $o instanceof WC_Order && function_exists( 'fishotel_order_has_nothing_to_ship' ) && fishotel_order_has_nothing_to_ship( $o );
+	}
+
+	/** True when an order line goes in a box (fishotel_line_ships_in_box()); true when the rule is not loaded. */
+	private static function line_ships( $item ) {
+		return ! function_exists( 'fishotel_line_ships_in_box' ) || fishotel_line_ships_in_box( $item );
+	}
+
 	public static function skip_stock_for_fulfillment( $can, $order ) {
 		if ( $order instanceof WC_Order && self::is_fulfillment( $order ) ) {
 			return false;
@@ -456,6 +474,14 @@ class FisHotel_Fulfillment {
 			if ( $o instanceof WC_Order && self::is_pickup( $o ) ) {
 				if ( function_exists( 'wc_get_logger' ) ) {
 					wc_get_logger()->warning( sprintf( 'Fulfillment create refused: order #%d is a local pickup.', (int) $sid ), [ 'source' => 'fishotel-fulfillment' ] );
+				}
+				return null;
+			}
+			// An order with nothing to put in a box (gift cards only, or other
+			// items that are not shipped) never goes in one (v1.36.0).
+			if ( $o instanceof WC_Order && self::has_nothing_to_ship( $o ) ) {
+				if ( function_exists( 'wc_get_logger' ) ) {
+					wc_get_logger()->warning( sprintf( 'Fulfillment create refused: order #%d has nothing to put in a box.', (int) $sid ), [ 'source' => 'fishotel-fulfillment' ] );
 				}
 				return null;
 			}
@@ -555,6 +581,10 @@ class FisHotel_Fulfillment {
 		if ( self::is_pickup( $o ) ) {
 			return false;
 		}
+		// Nor an order with nothing to put in a box (v1.36.0).
+		if ( self::has_nothing_to_ship( $o ) ) {
+			return false;
+		}
 		try {
 			self::copy_line_items( $o, $f, (int) $source_id );
 			$sources   = self::get_sources( $f );
@@ -638,10 +668,18 @@ class FisHotel_Fulfillment {
 		}
 	}
 
-	/** Copy a source order's product line items into the fulfillment. */
+	/**
+	 * Copy a source order's product line items into the fulfillment — the
+	 * lines that go in the box only. A gift card or another item that is not
+	 * shipped stays on the customer's own order (fishotel_line_ships_in_box(),
+	 * v1.36.0) and is delivered the way it always is.
+	 */
 	private static function copy_line_items( WC_Order $from, WC_Order $to, $source_id ) {
 		foreach ( $from->get_items( 'line_item' ) as $item ) {
 			if ( ! $item instanceof WC_Order_Item_Product ) {
+				continue;
+			}
+			if ( ! self::line_ships( $item ) ) {
 				continue;
 			}
 			$new = new WC_Order_Item_Product();
@@ -678,16 +716,22 @@ class FisHotel_Fulfillment {
 	}
 
 	/**
-	 * Aggregated fulfillment total = sum of the source orders' item subtotals
-	 * (what's actually in the box: no shipping, tax, refunds, or gift cards).
-	 * This is the operationally meaningful number and matches the items
-	 * subtotal the WC edit page shows natively.
+	 * Aggregated fulfillment total = sum of the item subtotals of the source
+	 * orders' lines that go in the box (what's actually in the box: no
+	 * shipping, tax, refunds, and — v1.36.0 — no gift card or other line that
+	 * is not shipped, fishotel_line_ships_in_box()). For an order of lines
+	 * that all ship this is its items subtotal, as before.
 	 */
 	private static function aggregate_total( array $source_orders ) {
 		$total = 0.0;
 		foreach ( $source_orders as $o ) {
-			if ( $o instanceof WC_Order ) {
-				$total += (float) $o->get_subtotal();
+			if ( ! $o instanceof WC_Order ) {
+				continue;
+			}
+			foreach ( $o->get_items( 'line_item' ) as $item ) {
+				if ( is_object( $item ) && method_exists( $item, 'get_subtotal' ) && self::line_ships( $item ) ) {
+					$total += (float) $item->get_subtotal();
+				}
 			}
 		}
 		return $total;
@@ -1026,6 +1070,11 @@ class FisHotel_Fulfillment {
 			// A local pickup (v1.33.0) is collected by the customer: it never
 			// rides in a box, and nothing is combined with it.
 			if ( self::is_pickup( $order ) ) {
+				return;
+			}
+			// Only gift cards or other items that are not shipped (v1.36.0):
+			// nothing goes in a box, so it joins none and makes none.
+			if ( self::has_nothing_to_ship( $order ) ) {
 				return;
 			}
 
@@ -1414,6 +1463,11 @@ class FisHotel_Fulfillment {
 	 * @return string YYYY-MM-DD or ''.
 	 */
 	public static function day_for_next_order( WC_Order $anchor, $fish = null ) {
+		// An order with nothing to put in a box (the pay page hands over the
+		// order being paid) ships with no box: no box day (v1.36.0).
+		if ( self::has_nothing_to_ship( $anchor ) ) {
+			return '';
+		}
 		// v1.36.0: only boxes still open to the new order count. $fish = the new
 		// order holds a live fish; null = read it from $anchor (the pay page hands
 		// over the order being paid).
@@ -1849,6 +1903,7 @@ class FisHotel_Fulfillment {
 			// Build the line_items argument for wc_create_refund().
 			$refund_line_items = [];
 			$mirror_amount = 0.0;
+			$not_in_box    = 0.0; // refunded lines that never went in the box (a gift card, v1.36.0)
 			foreach ( $refund->get_items( 'line_item' ) as $refunded_item ) {
 				if ( ! $refunded_item instanceof WC_Order_Item_Product ) {
 					continue;
@@ -1862,6 +1917,10 @@ class FisHotel_Fulfillment {
 					$fulfillment, (int) $source->get_id(), $source_line_id
 				);
 				if ( $ff_line_id <= 0 ) {
+					$src_item = $source->get_item( $source_line_id );
+					if ( $src_item && ! self::line_ships( $src_item ) ) {
+						$not_in_box += abs( (float) $refunded_item->get_total() ) + abs( (float) $refunded_item->get_total_tax() );
+					}
 					continue;
 				}
 
@@ -1890,6 +1949,20 @@ class FisHotel_Fulfillment {
 				}
 				if ( $non_item > 0 ) {
 					$mirror_amount = round( $mirror_amount - $non_item, wc_get_price_decimals() );
+				}
+				// A gift card (or another line that is not shipped) is not in the
+				// box and not in its total: its refund is not the box's (v1.36.0).
+				if ( $not_in_box > 0 ) {
+					$mirror_amount = round( $mirror_amount - $not_in_box, wc_get_price_decimals() );
+					if ( $mirror_amount <= 0 ) {
+						$fulfillment->add_order_note( sprintf(
+							/* translators: 1: source order number, 2: refund ID */
+							__( 'Refund #%2$d on order #%1$s was for items that are not in this box (a gift card or another item that is not shipped) — not mirrored.', 'fishotel' ),
+							$source->get_order_number(),
+							(int) $refund_id
+						) );
+						return;
+					}
 				}
 				if ( $mirror_amount <= 0 ) {
 					if ( $non_item > 0 ) {
@@ -2532,6 +2605,7 @@ class FisHotel_Fulfillment {
 		<p class="description" style="margin:0 0 10px;">
 			<?php esc_html_e( 'Deleting puts every order of this box back on its own: their delivery dates are restored and they reappear in the orders list.', 'fishotel' ); ?>
 		</p>
+		<?php self::render_nothing_to_ship_list( self::open_boxes_with_nothing_to_ship( $order ) ); ?>
 		<button type="button" class="button button-link-delete" data-fishotel-delete-fulfillment>
 			<?php esc_html_e( 'Delete Fulfillment', 'fishotel' ); ?>
 		</button>
@@ -3006,7 +3080,21 @@ class FisHotel_Fulfillment {
 			} elseif ( self::is_pickup( $order ) ) {
 				$pickup = $order;
 			}
-			if ( $pickup instanceof WC_Order ) {
+			$nothing = 0;
+			if ( self::has_nothing_to_ship( $order ) ) {
+				$nothing = $order;
+			} elseif ( $candidate instanceof WC_Order && self::has_nothing_to_ship( $candidate ) ) {
+				$nothing = $candidate;
+			}
+			if ( $nothing instanceof WC_Order ) {
+				// Only gift cards or other items that are not shipped (v1.36.0).
+				$order->add_order_note( sprintf(
+					/* translators: %s = order number */
+					__( 'Force combine refused: order #%s has nothing to put in a box (only gift cards or other items that are not shipped). Flag cleared.', 'fishotel' ),
+					$nothing->get_order_number()
+				) );
+				$redirect = add_query_arg( [ 'fishotel_combine_msg' => 'err_nothing_to_ship', 'fishotel_combine_order' => $nothing->get_order_number() ], $redirect );
+			} elseif ( $pickup instanceof WC_Order ) {
 				// A local pickup (v1.33.0) never goes in a box.
 				$order->add_order_note( sprintf(
 					/* translators: %s = order number */
@@ -3307,6 +3395,101 @@ class FisHotel_Fulfillment {
 		update_option( self::META_TOTALS_BACKFILLED, '1', false );
 	}
 
+	// ── Boxes made before v1.36.0 that hold a gift card (read only) ──
+
+	/**
+	 * Open combined boxes (status Fulfillment) that hold a line with nothing
+	 * to put in a box — a gift card or another item that is not shipped,
+	 * copied before v1.36.0 — or a source order with nothing to ship. READ
+	 * ONLY: nothing is changed, saved or noted; staff fix a box by hand.
+	 *
+	 * @param WC_Order|null $only Look at this one box only (its own screen).
+	 * @return array<int,array{box_id:int,number:string,url:string,lines:string[],orders:string[]}>
+	 */
+	public static function open_boxes_with_nothing_to_ship( $only = null ) {
+		if ( $only instanceof WC_Order ) {
+			$boxes = [ $only ];
+		} else {
+			$boxes = (array) wc_get_orders( [
+				'limit'   => 200,
+				'status'  => [ self::STATUS ],
+				'orderby' => 'date',
+				'order'   => 'DESC',
+			] );
+		}
+		$out = [];
+		foreach ( $boxes as $box ) {
+			$box = self::to_order( $box );
+			if ( ! $box instanceof WC_Order || ! self::is_fulfillment( $box ) || ! $box->has_status( self::STATUS_BARE ) ) {
+				continue;
+			}
+			$lines = [];
+			foreach ( $box->get_items( 'line_item' ) as $item ) {
+				if ( is_object( $item ) && ! self::line_ships( $item ) ) {
+					$lines[] = (string) $item->get_name();
+				}
+			}
+			$orders = [];
+			foreach ( self::get_sources( $box ) as $sid ) {
+				$src = wc_get_order( (int) $sid );
+				if ( $src instanceof WC_Order && self::has_nothing_to_ship( $src ) ) {
+					$orders[] = (string) $src->get_order_number();
+				}
+			}
+			if ( empty( $lines ) && empty( $orders ) ) {
+				continue;
+			}
+			$out[] = [
+				'box_id' => (int) $box->get_id(),
+				'number' => (string) $box->get_order_number(),
+				'url'    => (string) $box->get_edit_order_url(),
+				'lines'  => $lines,
+				'orders' => $orders,
+			];
+		}
+		return $out;
+	}
+
+	/**
+	 * Print the list (Scan Combinable page, and a box's own Fulfillment box):
+	 * each box with a link, what in it is not shipped, and the steps to fix
+	 * it by hand with the buttons that exist. Nothing when the list is empty.
+	 *
+	 * @param array $rows open_boxes_with_nothing_to_ship()
+	 */
+	public static function render_nothing_to_ship_list( array $rows ) {
+		if ( empty( $rows ) ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning inline fishotel-nothing-to-ship" style="margin:10px 0;padding:8px 12px;">
+			<p style="margin:0 0 6px;font-weight:600;"><?php esc_html_e( 'Open boxes that hold a gift card (or another item that is not shipped)', 'fishotel' ); ?></p>
+			<ul style="margin:0 0 6px 18px;list-style:disc;">
+				<?php foreach ( $rows as $row ) : ?>
+					<li>
+						<a href="<?php echo esc_url( $row['url'] ); ?>"><?php echo esc_html( sprintf( /* translators: %s = box order number */ __( 'Box #%s', 'fishotel' ), $row['number'] ) ); ?></a>
+						<?php
+						$parts = [];
+						if ( ! empty( $row['lines'] ) ) {
+							/* translators: %s = item names */
+							$parts[] = sprintf( __( 'holds %s', 'fishotel' ), implode( ', ', $row['lines'] ) );
+						}
+						if ( ! empty( $row['orders'] ) ) {
+							/* translators: %s = order numbers */
+							$parts[] = sprintf( __( 'order %s in it has nothing to ship', 'fishotel' ), '#' . implode( ', #', $row['orders'] ) );
+						}
+						echo esc_html( ' — ' . implode( '; ', $parts ) . '.' );
+						?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+			<p style="margin:0;">
+				<?php esc_html_e( 'Nothing was changed on these boxes. To take the gift card out of one by hand, before anything in it is packed or has a tracking number: 1. Open the box and press Delete Fulfillment (in its Fulfillment box). This puts each order back on its own, with its own delivery day; no order is cancelled. 2. Open one of the orders with fish and use Combine Orders to put the other fish orders with it again. The new box leaves gift cards out, and a gift-card-only order cannot be combined. The gift card stays on the customer\'s own order and is delivered as usual.', 'fishotel' ); ?>
+			</p>
+		</div>
+		<?php
+	}
+
 	// ── Scan for Combinable Orders tool ──────────────────────────────
 
 	public static function register_scan_tool() {
@@ -3347,6 +3530,10 @@ class FisHotel_Fulfillment {
 			}
 			// A local pickup (v1.33.0) is never offered for a box.
 			if ( self::is_pickup( $o ) ) {
+				continue;
+			}
+			// Nor an order with nothing to put in a box (v1.36.0).
+			if ( self::has_nothing_to_ship( $o ) ) {
 				continue;
 			}
 			$cid = (int) $o->get_customer_id();
@@ -3413,6 +3600,10 @@ class FisHotel_Fulfillment {
 			<p class="description">
 				<?php esc_html_e( 'Same-customer processing orders that are not yet part of a fulfillment. Review and combine — same customer does not always mean same shipment.', 'fishotel' ); ?>
 			</p>
+			<p class="description">
+				<?php esc_html_e( 'Orders with nothing to put in a box (only gift cards or other items that are not shipped) are never listed here.', 'fishotel' ); ?>
+			</p>
+			<?php self::render_nothing_to_ship_list( self::open_boxes_with_nothing_to_ship() ); ?>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_COMBINE_SELECTED ); ?>">

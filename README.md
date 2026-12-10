@@ -72,6 +72,15 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### Gift cards stay out of combined boxes (v1.36.0 — Batch Manager 10.41 leaves them off the pick list)
+One rule, `fishotel_line_ships_in_box()` in `inc/order-fulfillment/reorder-helpers.php`: a gift card (product meta `_gift_card` = `yes`),
+a product with the Virtual tick, or a line marked N/A has nothing to put in a box (a customer's invoice always ships). An order of only such
+lines is never offered "ships with your order", $0.00 shipping or the box's day, is never combined after paying, is not listed by Scan
+Combinable, and Combine / Force combine refuse it with one plain line. An order with fish and a gift card joins as before, but only its
+shippable lines are copied onto the box and counted in its total; the gift card stays on the customer's order. Boxes made earlier are not
+changed: open boxes that hold a gift card are listed (read only, with the steps to fix one by hand) on Scan Combinable and on the box's own
+Fulfillment panel. Test: `tests/gift-cards-out-of-boxes-test.php`.
+
 ### An order joins an open order or combined box only while the box is open to it (v1.36.0 — needs Batch Manager 10.41)
 Files: `inc/order-fulfillment/reorder-helpers.php` (`fishotel_open_order_takes_new_order()`), `class-fishotel-reorder-checkout-lock.php`,
 `class-fishotel-checkout-reuse.php`, `class-fishotel-fulfillment.php`. Tests: `tests/fish-notice-join-test.php`, `tests/combined-box-join-test.php`.

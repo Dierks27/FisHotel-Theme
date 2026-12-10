@@ -49,8 +49,22 @@ class FH_Cart {
 	public $class;
 	public function __construct( $class = 'premium' ) { $this->class = $class; }
 	/** product_id: the shop product of the line (0 unless a test sets $GLOBALS['fh_cart_product']). */
-	public function get_cart() { return [ [ 'product_id' => isset( $GLOBALS['fh_cart_product'] ) ? (int) $GLOBALS['fh_cart_product'] : 0, 'data' => new WC_Product( $this->class ) ] ]; }
-	public function needs_shipping() { return true; }
+	public function get_cart() {
+		// A test may put its own products in the cart: $GLOBALS['fh_cart_products'] = [ WC_Product, … ].
+		if ( ! empty( $GLOBALS['fh_cart_products'] ) ) {
+			return array_map( static function ( $p ) { return [ 'product_id' => $p->get_id(), 'data' => $p ]; }, $GLOBALS['fh_cart_products'] );
+		}
+		return [ [ 'product_id' => isset( $GLOBALS['fh_cart_product'] ) ? (int) $GLOBALS['fh_cart_product'] : 0, 'data' => new WC_Product( $this->class ) ] ];
+	}
+	/** As WooCommerce answers it: true when any line's product needs shipping (is not Virtual). */
+	public function needs_shipping() {
+		foreach ( $this->get_cart() as $line ) {
+			if ( $line['data']->needs_shipping() ) {
+				return true;
+			}
+		}
+		return false;
+	}
 }
 $GLOBALS['fh_wc'] = null;
 function WC() { return $GLOBALS['fh_wc']; }

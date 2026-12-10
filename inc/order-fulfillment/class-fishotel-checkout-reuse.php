@@ -253,6 +253,11 @@ class FisHotel_Checkout_Reuse {
 		if ( $customer_id <= 0 ) {
 			return [ 'state' => 'none', 'order' => null ];
 		}
+		// Nothing in the cart goes in a box (gift cards only): it rides with no
+		// order, so no $0.00 line and no "riding with" mark (v1.36.0).
+		if ( function_exists( 'fishotel_cart_has_nothing_to_ship' ) && fishotel_cart_has_nothing_to_ship() ) {
+			return [ 'state' => 'none', 'order' => null ];
+		}
 		$dest_hash   = self::normalize_address( $destination );
 		$key         = $customer_id . '|' . $dest_hash;
 		if ( isset( $cache[ $key ] ) ) {

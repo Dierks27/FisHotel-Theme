@@ -111,6 +111,12 @@ class FisHotel_Reorder_Checkout_Lock {
 		if ( $customer_id <= 0 ) {
 			return null;
 		}
+		// A cart with nothing to put in a box (gift cards only, or other items
+		// that are not shipped — fishotel_cart_has_nothing_to_ship()) ships with
+		// no order: no card, no forced address, no inherited day (v1.36.0).
+		if ( function_exists( 'fishotel_cart_has_nothing_to_ship' ) && fishotel_cart_has_nothing_to_ship() ) {
+			return null;
+		}
 
 		if ( array_key_exists( $customer_id, self::$anchors ) ) {
 			return self::$anchors[ $customer_id ];

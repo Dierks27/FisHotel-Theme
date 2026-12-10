@@ -39,6 +39,138 @@ function fishotel_reorder_customer_id() {
 	return function_exists( 'get_current_user_id' ) ? max( 0, (int) get_current_user_id() ) : 0;
 }
 
+/*
+ * ── Nothing to put in a box (v1.36.0) ──
+ *
+ * THE rule for what goes in a combined box. Every door into a box asks it:
+ * the checkout's card and delivery day (FisHotel_Reorder_Checkout_Lock::
+ * anchor_order()), the $0.00 shipping line (FisHotel_Checkout_Reuse), the
+ * open orders a new one may ship with (fishotel_open_order_is_unshipped()),
+ * combining after payment and the pay page's day (FisHotel_Fulfillment),
+ * Scan Combinable, Force combine, the order screen's Combine, making a box
+ * and adding to one, the copy of an order's lines onto the box and the
+ * box's total. Batch Manager's pick list asks fishotel_line_ships_in_box()
+ * too, so a gift card is never on it.
+ *
+ * A line has nothing to put in a box when:
+ *   - its product is a gift card (the gift card plugin's product meta
+ *     _gift_card = 'yes', the flag inc/card-price.php already reads) — it
+ *     is delivered by e-mail, whatever the Virtual tick box says;
+ *   - its product needs no shipping (WooCommerce's Virtual tick box: the
+ *     same answer WC()->cart->needs_shipping() gives);
+ *   - staff marked the line "N/A — never ships" (_fishotel_line_status =
+ *     'na', the meaning Batch Manager's pick list already gives it).
+ * A line with no product of its own (an invoice's fish, a deleted product)
+ * ships, as before, and so does a customer's invoice even when its product
+ * has the Virtual tick. Lines drop-shipped by EverythingAquatic and sticker
+ * lines are not covered here: they keep their own handling.
+ */
+
+/**
+ * True when the product is a gift card of the gift card plugin.
+ *
+ * @param mixed $product
+ * @return bool
+ */
+function fishotel_product_is_gift_card( $product ) {
+	return is_object( $product ) && method_exists( $product, 'get_meta' ) && 'yes' === (string) $product->get_meta( '_gift_card' );
+}
+
+/**
+ * True when a product goes in a box: not a gift card, and it needs shipping.
+ * Anything that is not a product (none, deleted) ships, as before.
+ *
+ * @param mixed $product
+ * @return bool
+ */
+function fishotel_product_ships_in_box( $product ) {
+	if ( ! is_object( $product ) ) {
+		return true;
+	}
+	if ( fishotel_product_is_gift_card( $product ) ) {
+		return false;
+	}
+	if ( ! method_exists( $product, 'needs_shipping' ) || $product->needs_shipping() ) {
+		return true;
+	}
+	// The Virtual tick on a customer's Invoice product does not make its fish
+	// virtual: an invoice always ships (FisHotel_Invoice_Lines' own test).
+	return class_exists( 'FisHotel_Invoice_Lines' ) && function_exists( 'get_the_terms' ) && method_exists( $product, 'get_name' )
+		&& FisHotel_Invoice_Lines::is_invoice_product( $product );
+}
+
+/**
+ * True when an order line goes in a box (see the rule above).
+ *
+ * @param mixed $item An order line (WC_Order_Item_Product).
+ * @return bool
+ */
+function fishotel_line_ships_in_box( $item ) {
+	if ( ! is_object( $item ) ) {
+		return false;
+	}
+	if ( method_exists( $item, 'get_meta' ) ) {
+		if ( 'na' === (string) $item->get_meta( '_fishotel_line_status' ) ) {
+			return false;
+		}
+		// A customer's invoice (its fish itemised, or its snapshot kept on the
+		// line) always ships, whatever its product's Virtual tick says.
+		if ( '' !== (string) $item->get_meta( '_fh_invoice_fish' ) || '' !== (string) $item->get_meta( '_fh_invoice_lines' ) ) {
+			return true;
+		}
+	}
+	$product = method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+	return fishotel_product_ships_in_box( $product );
+}
+
+/**
+ * True when an order has product lines and none of them goes in a box —
+ * only gift cards or other items that are not shipped. Such an order never
+ * joins a combined box. An order with no product lines is not called that
+ * (nothing is decided for it here).
+ *
+ * @param mixed $order
+ * @return bool
+ */
+function fishotel_order_has_nothing_to_ship( $order ) {
+	if ( ! is_object( $order ) || ! method_exists( $order, 'get_items' ) ) {
+		return false;
+	}
+	$items = $order->get_items( 'line_item' );
+	if ( empty( $items ) ) {
+		return false;
+	}
+	foreach ( $items as $item ) {
+		if ( fishotel_line_ships_in_box( $item ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * True when the cart has lines and none of them goes in a box. Without a
+ * readable cart the answer is false: everything then behaves as before.
+ *
+ * @return bool
+ */
+function fishotel_cart_has_nothing_to_ship() {
+	if ( ! function_exists( 'WC' ) || ! WC() || ! isset( WC()->cart ) || ! is_object( WC()->cart ) || ! method_exists( WC()->cart, 'get_cart' ) ) {
+		return false;
+	}
+	$lines = (array) WC()->cart->get_cart();
+	if ( empty( $lines ) ) {
+		return false;
+	}
+	foreach ( $lines as $line ) {
+		$product = is_array( $line ) && isset( $line['data'] ) ? $line['data'] : null;
+		if ( fishotel_product_ships_in_box( $product ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
 /**
  * The customer's most recent open, unshipped order — or null when none.
  *
@@ -253,6 +385,11 @@ function fishotel_open_order_is_unshipped( $order ) {
 	// A fulfillment entity aggregates sources — it is not the customer's
 	// own order, so it never anchors a checkout lock or piggyback.
 	if ( '1' === (string) $order->get_meta( '_fishotel_is_fulfillment' ) ) {
+		return false;
+	}
+	// Only gift cards or other items that are not shipped: no box leaves
+	// for it, so nothing can ship with it (v1.36.0).
+	if ( fishotel_order_has_nothing_to_ship( $order ) ) {
 		return false;
 	}
 	// In a combined box that is closed, packed or gone: nothing can be added

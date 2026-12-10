@@ -950,6 +950,8 @@ class FisHotel_Order_Fulfillment {
 			'err_generic'  => [ 'error', __( 'Could not combine those orders.', 'fishotel' ) ],
 			// A local pickup (v1.33.0) never goes in a box.
 			'err_pickup'   => [ 'error', self::pickup_refusal() ],
+			// Only gift cards or other items that are not shipped (v1.36.0).
+			'err_nothing_to_ship' => [ 'error', self::nothing_to_ship_refusal() ],
 			// Force-combine refused: the candidate (or its fulfillment) already shipped/closed.
 			'err_ff_closed' => [ 'error', __( 'Not combined — the other order (or its fulfillment) has already shipped or closed. The mismatch flag was cleared; this order stays standalone.', 'fishotel' ) ],
 		];
@@ -971,6 +973,26 @@ class FisHotel_Order_Fulfillment {
 			return sprintf( __( 'Order #%d is a local pickup. Untick Local pickup on it first if it is going in a box.', 'fishotel' ), $number );
 		}
 		return __( 'That order is a local pickup. Untick Local pickup on it first if it is going in a box.', 'fishotel' );
+	}
+
+	/** The refusal for an order with nothing to put in a box (v1.36.0), naming the order the redirect carries. */
+	private static function nothing_to_ship_refusal() {
+		$number = isset( $_GET['fishotel_combine_order'] ) ? absint( wp_unslash( $_GET['fishotel_combine_order'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+		if ( $number > 0 ) {
+			/* translators: %d = order number */
+			return sprintf( __( 'Order #%d has nothing to put in a box (only gift cards or other items that are not shipped), so it is not combined.', 'fishotel' ), $number );
+		}
+		return __( 'That order has nothing to put in a box (only gift cards or other items that are not shipped), so it is not combined.', 'fishotel' );
+	}
+
+	/** The id of the first of two orders with nothing to put in a box (v1.36.0), 0 when neither is. */
+	private static function nothing_to_ship_of( $primary_id, $secondary_id ) {
+		foreach ( [ $primary_id, $secondary_id ] as $id ) {
+			if ( function_exists( 'fishotel_order_has_nothing_to_ship' ) && fishotel_order_has_nothing_to_ship( wc_get_order( (int) $id ) ) ) {
+				return (int) $id;
+			}
+		}
+		return 0;
 	}
 
 	/** The id of the first of two orders that is a local pickup (v1.33.0), 0 when neither is. */
@@ -1004,6 +1026,10 @@ class FisHotel_Order_Fulfillment {
 		if ( 'err_pickup' === $error ) {
 			$pickup = wc_get_order( self::pickup_of( $primary_id, $secondary_id ) );
 			$redirect = add_query_arg( 'fishotel_combine_order', $pickup instanceof WC_Order ? $pickup->get_order_number() : '', $redirect );
+		}
+		if ( 'err_nothing_to_ship' === $error ) {
+			$nothing  = wc_get_order( self::nothing_to_ship_of( $primary_id, $secondary_id ) );
+			$redirect = add_query_arg( 'fishotel_combine_order', $nothing instanceof WC_Order ? $nothing->get_order_number() : '', $redirect );
 		}
 		if ( '' !== $error ) {
 			self::redirect_with_msg( $redirect, $error );
@@ -1081,6 +1107,11 @@ class FisHotel_Order_Fulfillment {
 		// Neither may be a local pickup (v1.33.0): the customer collects it.
 		if ( self::pickup_of( $primary_id, $secondary_id ) ) {
 			return 'err_pickup';
+		}
+		// Neither may have nothing to put in a box: only gift cards or other
+		// items that are not shipped (v1.36.0, fishotel_order_has_nothing_to_ship()).
+		if ( self::nothing_to_ship_of( $primary_id, $secondary_id ) ) {
+			return 'err_nothing_to_ship';
 		}
 		// Status: both must be processing/on-hold.
 		if ( ! $primary->has_status( [ 'processing', 'on-hold' ] ) || ! $secondary->has_status( [ 'processing', 'on-hold' ] ) ) {
@@ -1255,6 +1286,10 @@ class FisHotel_Order_Fulfillment {
 			}
 			// A local pickup (v1.33.0) is never offered for a box.
 			if ( function_exists( 'fishotel_theme_is_pickup_order' ) && fishotel_theme_is_pickup_order( (int) $id ) ) {
+				continue;
+			}
+			// Nor an order with nothing to put in a box (v1.36.0).
+			if ( function_exists( 'fishotel_order_has_nothing_to_ship' ) && fishotel_order_has_nothing_to_ship( wc_get_order( (int) $id ) ) ) {
 				continue;
 			}
 			$out[] = $id;

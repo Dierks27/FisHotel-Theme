@@ -3515,7 +3515,7 @@ class FisHotel_Fulfillment {
 				<?php endforeach; ?>
 			</ul>
 			<p style="margin:0;">
-				<?php esc_html_e( 'Nothing was changed on these boxes. To take the gift card out of one by hand, before anything in it is packed or has a tracking number: 1. Open the box and press Delete Fulfillment (in its Fulfillment box). This puts each order back on its own, with its own delivery day; no order is cancelled. 2. Open one of the orders with fish and use Combine Orders to put the other fish orders with it again. The new box leaves gift cards out, and a gift-card-only order cannot be combined. The gift card stays on the customer\'s own order and is delivered as usual.', 'fishotel' ); ?>
+				<?php esc_html_e( 'Nothing was changed on these boxes. To take the gift card out of one by hand, before anything in it is packed or has a tracking number: 1. Open the box and press Delete Fulfillment (in its Fulfillment box). This puts each order back on its own, with its own delivery day; no order is cancelled. 2. Put the orders with fish together again: open FisHotel Theme → Scan Combinable, tick the customer\'s line and press Combine Selected (for just two orders, Combine Orders on one of them does the same). The new box leaves gift cards out, and a gift-card-only order is not combined. The gift card stays on the customer\'s own order and is delivered as usual.', 'fishotel' ); ?>
 			</p>
 		</div>
 		<?php

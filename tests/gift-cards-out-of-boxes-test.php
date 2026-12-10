@@ -346,6 +346,7 @@ $html = (string) ob_get_clean();
 $text = html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' );
 check( 'the list links to the box', 1 === preg_match( '/<a href="[^"]*action=edit[^"]*id=3101">Box #3101<\/a>/', $html ), $html );
 check( 'the list says what to do with buttons that exist', false !== strpos( $text, 'Delete Fulfillment' ) && false !== strpos( $text, 'Combine' ), $text );
+check( 'and how to put three or more orders back in one box (Scan Combinable, Combine Selected — Combine Orders takes two)', false !== strpos( $text, 'Scan Combinable' ) && false !== strpos( $text, 'Combine Selected' ), $text );
 ob_start();
 FisHotel_Fulfillment::render_nothing_to_ship_list( [] );
 check( 'nothing is printed when no box holds one', '' === trim( (string) ob_get_clean() ) );

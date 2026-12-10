@@ -77,6 +77,9 @@ if ( '' === $opts['scene'] ) {
 	check( 'it can still be ticked by hand', false === strpos( $gc, 'disabled' ), $gc );
 	check( 'the fish line is as before', '' !== $fish && false === strpos( $fish, 'data-not-shipped' ) && false === strpos( $fish, 'fhsm-line-item-not-shipped' ) && false !== strpos( $fish, 'data-fish="2"' ), $fish );
 
+	$css = (string) file_get_contents( $GLOBALS['opts']['theme'] . '/assets/css/admin-shipments.css' );
+	check( 'the sentence is shown in ordinary letters (not the small capitals of "[shipped]")', 1 === preg_match( '/\.fhsm-covered-note\.fhsm-not-shipped-note[^{]*\{[^}]*text-transform:\s*none/', $css ) );
+
 	echo "\nThe same box without the theme's rule loaded\n";
 	$off = render( 'box', 'off' );
 	check( 'nothing is marked', false === strpos( $off, 'data-not-shipped' ) && false === strpos( $off, 'fhsm-line-item-not-shipped' ) );

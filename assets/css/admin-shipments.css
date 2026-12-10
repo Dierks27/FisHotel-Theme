@@ -179,7 +179,8 @@
 .fhsm-letter-todo {
 	color: #1d2327;
 }
-.fhsm-covered-note.fhsm-letter-note {
+.fhsm-covered-note.fhsm-letter-note,
+.fhsm-covered-note.fhsm-not-shipped-note {
 	font-size: 12px;
 	text-transform: none;
 	letter-spacing: 0;

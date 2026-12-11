@@ -253,9 +253,9 @@ check( 'an invoice with fish and a gift card: the pay page is handed the box\'s 
 pay( 2804 );
 check( 'paid: it joins the box with its fish line only', $box29 === box_of( 2804 ) && [ 'Sample Goby' ] === box_lines( $box29, 2804 ), json_encode( box_lines( $box29, 2804 ) ) );
 
-/* ---- 8. The 24-hour notice is still asked ------------------------------- */
+/* ---- 8. The never-the-same-day rule is still asked ----------------------- */
 
-echo "\nA fish and a gift card, and the box ships too soon (24 hours of notice)\n";
+echo "\nA fish and a gift card, and the box ships too soon (its ship day has begun)\n";
 $box30 = open_box( 2901, 2902, 30, home( 30 ), '2026-12-02' );
 $t     = told_cart( 30, home( 30 ), [ fish_product(), gift_card() ] );
 check( 'not offered: the box ships too soon for a fish', '' === $t['card'] && 0 === $t['host'] && 59.99 === $t['cost'] );

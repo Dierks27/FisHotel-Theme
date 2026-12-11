@@ -1292,12 +1292,18 @@ class FisHotel_Fulfillment {
 		}
 		$num    = $candidate->get_order_number();
 		$box_id = (int) self::get_fulfillment( $candidate );
-		$hours  = is_callable( [ 'FisHotel_Delivery_Rules', 'fish_notice_hours' ] ) ? (int) FisHotel_Delivery_Rules::fish_notice_hours() : 24;
-		$text   = $fish
+		// Batch Manager's notice for live fish: 0 hours by default (never the same day); a stricter one set there is named in hours.
+		$hours  = is_callable( [ 'FisHotel_Delivery_Rules', 'fish_notice_hours' ] ) ? (int) FisHotel_Delivery_Rules::fish_notice_hours() : 0;
+		if ( $fish && $hours > 0 ) {
 			/* translators: 1: order number, 2: hours of notice */
-			? sprintf( __( 'Not put in a box with open order #%1$s by itself: that box ships too soon to add this order to (an order with live fish needs %2$d hours of notice before its box ships).', 'fishotel' ), $num, $hours )
+			$text = sprintf( __( 'Not put in a box with open order #%1$s by itself: that box ships too soon to add this order to (an order with live fish needs %2$d hours of notice before its box ships).', 'fishotel' ), $num, $hours );
+		} elseif ( $fish ) {
 			/* translators: %s = order number */
-			: sprintf( __( 'Not put in a box with open order #%s by itself: that box ships too soon to add this order to (its ship day has started).', 'fishotel' ), $num );
+			$text = sprintf( __( 'Not put in a box with open order #%s by itself: that box ships too soon to add this order to (an order with live fish cannot ship on the day it is placed).', 'fishotel' ), $num );
+		} else {
+			/* translators: %s = order number */
+			$text = sprintf( __( 'Not put in a box with open order #%s by itself: that box ships too soon to add this order to (its ship day has started).', 'fishotel' ), $num );
+		}
 		if ( $box_id > 0 ) {
 			/* translators: %d = combined box number */
 			$text .= ' ' . sprintf( __( 'That order is in combined box #FF-%d.', 'fishotel' ), $box_id );
@@ -1602,8 +1608,8 @@ class FisHotel_Fulfillment {
 				continue;
 			}
 			// v1.36.0: asked for a new order, its box must still be open to it
-			// (24 hours of notice for live fish; the start of the ship day for
-			// any other order). Staff combining by hand never asks this.
+			// (an order never ships on the day it is placed: the start of the
+			// ship day closes the box). Staff combining by hand never asks this.
 			if ( null !== $fish && function_exists( 'fishotel_open_order_takes_new_order' ) && ! fishotel_open_order_takes_new_order( $candidate, (bool) $fish ) ) {
 				$too_soon[] = $id;
 				continue;

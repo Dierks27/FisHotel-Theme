@@ -90,24 +90,26 @@ Files: `inc/order-fulfillment/reorder-helpers.php` (`fishotel_open_order_takes_n
 `class-fishotel-checkout-reuse.php`, `class-fishotel-fulfillment.php`. Tests: `tests/fish-notice-join-test.php`, `tests/combined-box-join-test.php`.
 
 - **The rule** (it lives in Batch Manager, `FisHotel_Delivery_Rules::FISH_NOTICE_HOURS`, and the theme asks
-  `fishotel_delivery_day_open_to()`): an order with a live fish needs **24 hours of notice before its box ships**,
-  counted back from 00:00 on the ship day (the day before the delivery day), in the shop's time zone. An order
-  without live fish may join until the ship day starts. A box whose delivery day has passed takes nothing.
+  `fishotel_delivery_day_open_to()`): **a fish order cannot ship on the day it is placed**. An order may join a box
+  only until 00:00 on the box's ship day (the day before the delivery day), in the shop's time zone: placed Monday, it
+  may join a box that ships Tuesday; placed Tuesday, it may not. The same for an order without live fish. (Batch
+  Manager's two filters can set a stricter notice for fish; then the staff note names the hours.) A box whose
+  delivery day has passed takes nothing.
 - **Asked everywhere a new order is put with an open one:** the checkout's card and the delivery day it hands to the
   order form, the $0.00 shipping line and the "Shipping combined" notice, the address and "rides with" mark saved
   on the order, the combining after payment (also for an order set to Processing later and a paid invoice), and the
   day the pay page takes from the customer's other open orders. Staff combining by hand (Combine Orders, Force
   combine, Scan Combinable) is never asked.
 - **When the box is closed:** the customer gets the ordinary list of delivery days and ordinary shipping, and one line:
-  "Your order #1234 ships too soon to add to, so this order ships on its own." If another open order of theirs still
-  gives the notice, that one is offered instead. After payment the order is not put in the box; staff get one private
+  "Your order #1234 ships too soon to add to, so this order ships on its own." If another open order of theirs is
+  still open to it, that one is offered instead. After payment the order is not put in the box; staff get one private
   note naming the order (and box) and saying how to combine by hand if there is still time.
   A box whose delivery day has already passed gets "Your order #1234 can no longer be added to, so this order ships on its own."
 - **A page drawn before the cut-off, Place order pressed after it:** the card posts the open order it named
   (`fishotel_joins_order`); when that order no longer takes this one, the order is refused with one plain line and the
   checkout is drawn again (ordinary days and shipping) before anything is charged.
 - A combined box's own day counts; a box with no day of its own counts from the open order's day.
-- Unchanged: a box that gives the notice is joined as before; a visitor who is not logged in is offered nothing.
+- Unchanged: a box that ships on a later day is joined as before; a visitor who is not logged in is offered nothing.
   With a Batch Manager older than 10.41 only the start of the ship day closes a box. Install theme 1.36.0 and
   Batch Manager 10.41 together.
 - `tests/fish-notice-join-test.php` also runs on Batch Manager's real rule when `FISHOTEL_BATCH_DIR` names a Batch

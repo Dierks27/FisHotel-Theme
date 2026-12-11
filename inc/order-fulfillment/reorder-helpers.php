@@ -235,8 +235,8 @@ function fishotel_get_open_unshipped_order_for_customer( $customer_id_or_email, 
 /*
  * ── An order joins a box only while the box is open to it (v1.36.0) ──
  *
- * The rule itself (24 hours of notice before the box's ship day for an
- * order with live fish, the start of the ship day for any other order) lives
+ * The rule itself (an order never ships on the day it is placed: the start
+ * of the box's ship day closes the box to every new order) lives
  * in Batch Manager 10.41: FisHotel_Delivery_Rules::FISH_NOTICE_HOURS and
  * fishotel_delivery_day_open_to(). Every place in the theme that puts a new
  * order with an open order or box asks fishotel_open_order_takes_new_order():

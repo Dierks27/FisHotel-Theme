@@ -336,8 +336,8 @@ class FisHotel_Checkout_Reuse {
 		if ( $customer_id <= 0 ) {
 			return [];
 		}
-		// v1.36.0: only open orders whose box still takes this cart (24 hours of
-		// notice for live fish; see fishotel_open_order_takes_new_order()).
+		// v1.36.0: only open orders whose box still takes this cart (an order
+		// never ships on the day it is placed; see fishotel_open_order_takes_new_order()).
 		$fish = function_exists( 'fishotel_new_order_holds_fish' ) ? fishotel_new_order_holds_fish() : null;
 		return fishotel_get_open_unshipped_orders_for_customer( $customer_id, 10, $fish );
 	}

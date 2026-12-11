@@ -121,8 +121,8 @@ class FisHotel_Reorder_Checkout_Lock {
 		if ( array_key_exists( $customer_id, self::$anchors ) ) {
 			return self::$anchors[ $customer_id ];
 		}
-		// v1.36.0: an open order whose box ships too soon for this cart (24
-		// hours of notice for live fish) is passed over; see too_soon_order().
+		// v1.36.0: an open order whose box ships too soon for this cart (its
+		// ship day has begun) is passed over; see too_soon_order().
 		self::$anchors[ $customer_id ] = fishotel_get_open_unshipped_order_for_customer( $customer_id, self::cart_fish() );
 		return self::$anchors[ $customer_id ];
 	}

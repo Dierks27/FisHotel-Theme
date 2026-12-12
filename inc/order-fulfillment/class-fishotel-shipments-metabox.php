@@ -340,6 +340,10 @@ class FisHotel_Shipments_Metabox {
 					$original,
 					$available
 				);
+				// A gift card or another item that is not shipped (v1.36.0) needs no bag.
+				if ( function_exists( 'fishotel_line_ships_in_box' ) && ! fishotel_line_ships_in_box( $item ) ) {
+					$fish = 0.0;
+				}
 
 				$view['item_fish'][ $item_id ] = FisHotel_Shipment_Cost::fish_text( $fish );
 				$all_fish                     += $fish;

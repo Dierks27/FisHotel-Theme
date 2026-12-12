@@ -560,7 +560,7 @@ class FisHotel_Compat_Backfill {
 					<summary style="cursor:pointer; font-weight:600; color:#3858a3;">Unknown genus — consider new category (<?php echo (int) $t['unknown_genus']; ?>)</summary>
 					<p class="description" style="margin:8px 0 6px;">
 						Sci binomial parsed but the genus isn't in the FisHotel category map yet.
-						Use this list to decide whether to add new categories in the next matrix release.
+						Use this list to decide whether to add new categories in the next matrix update.
 					</p>
 					<ul style="margin:10px 0 0 18px;">
 						<?php foreach ( $report['unknown_genus'] as $row ) : ?>

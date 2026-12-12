@@ -82,6 +82,6 @@ check( 'WooCommerce\'s and WordPress\'s routes', function_exists( 'fishotel_guar
 $err = new WP_Error( 'x', 'already refused' );
 check( 'an answer that is already a refusal is passed on untouched', function_exists( 'fishotel_guard_tracking_lookup' ) && $err === fishotel_guard_tracking_lookup( $err, [ 'callback' => [ new FST_REST_API(), 'public_track' ] ], new FH_Request( '/fst/v1/track' ) ) );
 check( 'the theme hooks it where WordPress asks before a route answers', false !== strpos( (string) @file_get_contents( $file ), "add_filter( 'rest_request_before_callbacks', 'fishotel_guard_tracking_lookup', 10, 3 )" ) );
-check( 'functions.php loads the file', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/functions.php' ), '/inc/tracking-lookup-guard.php' ) );
+check( 'functions.php loads the file (a live line, not a comment)', in_array( "'/inc/tracking-lookup-guard.php'", array_column( array_filter( token_get_all( (string) file_get_contents( dirname( __DIR__ ) . '/functions.php' ) ), 'is_array' ), 1 ), true ) );
 
 finish();

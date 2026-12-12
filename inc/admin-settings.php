@@ -43,10 +43,10 @@ class FisHotel_Admin_Settings {
 	public static function default_quarantine_stages() {
 		return [
 			[
-				'label'       => 'Check-In',
+				'label'       => 'Received',
 				'sublabel'    => 'Upon Receiving the Fish',
 				'duration'    => 'Day 1',
-				'description' => "When fish arrive from the wholesaler, we look each one over for anything that needs immediate attention. We then float the bags to match the tank temperature and confirm the salinity matches before anyone checks in.",
+				'description' => "When fish arrive from the wholesaler, we look each one over for anything that needs immediate attention. We then float the bags to match the tank temperature and confirm the salinity matches before any fish goes in.",
 			],
 			[
 				'label'       => 'The Spa',
@@ -218,7 +218,7 @@ class FisHotel_Admin_Settings {
 			// Empty cart state (global)
 			'fh_empty_cart_image_id'                 => 0,
 			'fh_empty_cart_headline_html'            => 'Your room is <em>empty</em>.',
-			'fh_empty_cart_subline'                  => 'No fish checked in yet. Wander the lobby — the gallery is full of healthy guests ready to come home with you.',
+			'fh_empty_cart_subline'                  => 'No fish in your cart yet. Wander the lobby — the gallery is full of healthy guests ready to come home with you.',
 			'fh_empty_cart_cta_label'                => 'VIEW AVAILABLE FISH',
 			'fh_empty_cart_cta_url'                  => '',
 			'fh_empty_cart_secondary_link_label'     => 'OR BROWSE THE FOODS · MEDS · MERCH',
@@ -341,7 +341,7 @@ class FisHotel_Admin_Settings {
 				'trust_3_label'     => 'FAST SHIPPING',
 				'trust_3_body'      => 'Ships within 1–2 business days',
 				'trust_4_label'     => 'WEAR THE LOBBY',
-				'trust_4_body'      => 'Repping the reef from check-in to check-out',
+				'trust_4_body'      => 'Repping the reef from the day they arrive to the day they ship',
 			],
 		];
 	}
@@ -766,7 +766,7 @@ JS;
 				'page'   => 'fishotel-product',
 				'title'  => 'QT Certificate',
 				'fields' => [
-					'fh_qt_line_1' => [ 'label' => 'Protocol line 1', 'type' => 'text', 'placeholder' => '14 days observation', 'description' => 'These two lines show when the Clean Room has no released dates for the fish.' ],
+					'fh_qt_line_1' => [ 'label' => 'Protocol line 1', 'type' => 'text', 'placeholder' => '14 days observation', 'description' => 'These two lines show on a fish page when Systems has no quarantine dates for that fish. When it has them, customers see Received and Finished QT instead; Finished QT is the day the fish is ready to ship, not the day it moved into the Clean Room.' ],
 					'fh_qt_line_2' => [ 'label' => 'Protocol line 2', 'type' => 'text', 'placeholder' => '+ 14 days treatment' ],
 				],
 			],
@@ -860,7 +860,7 @@ JS;
 				'fields' => [
 					'fh_empty_cart_image_id'             => [ 'label' => 'Card image',          'type' => 'image',     'description' => 'Decorative art shown at the top of the empty-cart card. Hidden when empty.' ],
 					'fh_empty_cart_headline_html'        => [ 'label' => 'Headline (HTML)',     'type' => 'text_html', 'placeholder' => 'Your room is <em>empty</em>.', 'description' => 'Allows &lt;em&gt;, &lt;strong&gt;, &lt;i&gt;, &lt;b&gt;.' ],
-					'fh_empty_cart_subline'              => [ 'label' => 'Body text',           'type' => 'textarea',  'placeholder' => 'No fish checked in yet…' ],
+					'fh_empty_cart_subline'              => [ 'label' => 'Body text',           'type' => 'textarea',  'placeholder' => 'No fish in your cart yet…' ],
 					'fh_empty_cart_cta_label'            => [ 'label' => 'Primary CTA — label', 'type' => 'text',      'placeholder' => 'VIEW AVAILABLE FISH' ],
 					'fh_empty_cart_cta_url'              => [ 'label' => 'Primary CTA — URL',   'type' => 'text',      'placeholder' => 'https://… (defaults to the WooCommerce shop page)' ],
 					'fh_empty_cart_secondary_link_label' => [ 'label' => 'Secondary — label',   'type' => 'text',      'placeholder' => 'OR BROWSE THE FOODS · MEDS · MERCH' ],
@@ -1034,7 +1034,7 @@ JS;
 					'fh_cs_placeholder_library' => [
 						'label'       => 'Coming Soon placeholder images',
 						'type'        => 'placeholder_library',
-						'description' => 'Images here stand in whenever a Coming Soon product has no featured image. Drag thumbnails to reorder. Each Coming Soon product gets a stable assignment until its release date passes.',
+						'description' => 'Images here stand in whenever a Coming Soon product has no featured image. Drag thumbnails to reorder. Each Coming Soon product gets a stable assignment until its Coming Soon countdown ends.',
 					],
 				],
 			],
@@ -1683,6 +1683,8 @@ JS;
 			'fishotel-homepage'     => [ 'title' => 'Homepage',      'desc' => 'Available Now count and homepage testimonials.' ],
 			'fishotel-shop'         => [ 'title' => 'Shop Page',     'desc' => 'Display mode and which categories to hide.' ],
 			'fishotel-product'      => [ 'title' => 'Product Page',  'desc' => 'QT certificate, trust strip, care notes by fish category, care guide defaults, calculator/scheduler tool links.' ],
+			'fishotel-cart'         => [ 'title' => 'Cart Page',     'desc' => 'Cart hero, empty-cart card and the five cart presets (Default, Fish, Meds, Food, Merch).' ],
+			'fishotel-checkout'     => [ 'title' => 'Checkout Page', 'desc' => 'Checkout hero, card headings (DELIVERY DATE & NOTES over the delivery date) and the Place Order button wording.' ],
 			'fishotel-account'      => [ 'title' => 'My Account',    'desc' => 'Page subtitles, greeting, empty states, login/register copy.' ],
 			'fishotel-faq'          => [ 'title' => 'FAQ Page',      'desc' => 'Concierge intro, quarantine stages, FAQ items.' ],
 			'fishotel-about'        => [ 'title' => 'About Page',    'desc' => "Founder's Edition masthead, headline, byline, body." ],
@@ -1695,7 +1697,7 @@ JS;
 		?>
 		<div class="wrap">
 			<h1>FisHotel Theme</h1>
-			<p style="color:#666; max-width:760px;">Theme-side content and configuration, organized by where it appears on the site. Pick a section below to edit.</p>
+			<p style="color:#666; max-width:760px;">The website look: theme-side content and configuration, organized by where it appears on the site. Pick a section below to edit.</p>
 			<div class="fh-dash-grid">
 				<?php foreach ( $cards as $slug => $card ) : ?>
 					<a class="fh-dash-card" href="<?php echo esc_url( admin_url( 'admin.php?page=' . $slug ) ); ?>">

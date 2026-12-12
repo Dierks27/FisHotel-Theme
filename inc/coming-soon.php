@@ -90,10 +90,14 @@ function fishotel_cs_render_card_line( $product_id ) {
  * A fish in its observation week (v1.32.0): single-product.php passes
  * $obs from FisHotel_QT_Record::panel() (inc/qt-record.php) when the Clean
  * Room's stored answer says every group is in observation and released at
- * this very moment. The panel then reads "In Observation", the check-in
- * line, a small "Release date" label over the same moment written
- * "Sat 12-05-26 · 9:00 AM CST", and "Notify Me at Release". Without $obs
- * (every other product, every other answer) it prints exactly as 1.31.0.
+ * this very moment. The panel then reads "In Observation", the Received
+ * line, a small "Finished QT" label over the same moment written
+ * "Sat 12-05-26 · 9:00 AM CST" (the moment the fish is ready: the
+ * customer's Finished QT day), "N available when ready" and "Notify Me
+ * When Ready" (the owner's two customer words since theme 1.35.0: no
+ * customer reads "release" or "Ready to ship" anywhere). Without $obs (every other product, every other
+ * answer) it prints exactly as 1.31.0 but for one phrase: "N available at
+ * release" reads "N available when ready" there too.
  *
  * @param WC_Product $product
  * @param int        $release_ts
@@ -107,7 +111,7 @@ function fishotel_cs_render_arrival_panel( $product, $release_ts, $obs = null ) 
 	if ( is_array( $obs ) && isset( $obs['checkin_line'] ) && is_string( $obs['checkin_line'] ) && class_exists( 'FisHotel_Theme_US_Dates' ) ) {
 		// The same moment, once: the weekday, the day as the US-date helper
 		// writes it, and the time in the zone the 1.31.0 line uses.
-		$obs_date = '<span class="fh-arrival-panel__k">Release date</span> <time datetime="' . esc_attr( gmdate( 'c', (int) $release_ts ) ) . '">'
+		$obs_date = '<span class="fh-arrival-panel__k">Finished QT</span> <time datetime="' . esc_attr( gmdate( 'c', (int) $release_ts ) ) . '">'
 			. esc_html( wp_date( 'D', $release_ts ) . ' ' . FisHotel_Theme_US_Dates::show( wp_date( 'Y-m-d', $release_ts ) ) . ' · ' . wp_date( 'g:i A T', $release_ts ) )
 			. '</time>';
 		$obs_line = wp_kses( $obs['checkin_line'], [ 'span' => [ 'class' => true ], 'time' => [ 'datetime' => true ] ] );
@@ -127,7 +131,7 @@ function fishotel_cs_render_arrival_panel( $product, $release_ts, $obs = null ) 
 	if ( $stock_qty > 0 ) {
 		$avail_line .= ' <span class="fh-arrival-panel__avail-sep">·</span> ' . sprintf(
 			/* translators: %d is stock count */
-			esc_html( _n( '%d available at release', '%d available at release', $stock_qty, 'fishotel' ) ),
+			esc_html( _n( '%d available when ready', '%d available when ready', $stock_qty, 'fishotel' ) ),
 			$stock_qty
 		);
 	}
@@ -159,7 +163,7 @@ function fishotel_cs_render_arrival_panel( $product, $release_ts, $obs = null ) 
 		</div>
 		<?php endif; ?>
 		<a href="<?php echo esc_url( $notify_url ); ?>" class="fh-btn fh-btn--ghost fh-btn--full fh-arrival-panel__btn">
-			<?php if ( $obs ) { esc_html_e( 'Notify Me at Release', 'fishotel' ); } else { esc_html_e( 'Notify Me on Arrival', 'fishotel' ); } ?>
+			<?php if ( $obs ) { esc_html_e( 'Notify Me When Ready', 'fishotel' ); } else { esc_html_e( 'Notify Me on Arrival', 'fishotel' ); } ?>
 		</a>
 	</div>
 	<?php

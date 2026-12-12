@@ -218,7 +218,7 @@ check( 'drawing a card asks the database nothing new: no query, no product load,
 );
 check( 'nothing is stored and nothing typed is changed', ! preg_match( '/\b(update_post_meta|add_post_meta|delete_post_meta|update_option|wp_update_post)\b/', $src ) );
 check( 'no Clean Room data, no REST route, no JSON', ! preg_match( '/cleanroom|register_rest_route|json_encode/i', $src ) );
-check( 'loaded by functions.php', false !== strpos( file_get_contents( $root . '/functions.php' ), "'/inc/card-facts.php'" ) );
+check( 'loaded by functions.php (a live line, not a comment)', in_array( "'/inc/card-facts.php'", array_column( array_filter( token_get_all( (string) file_get_contents( $root . '/functions.php' ) ), 'is_array' ), 1 ), true ) );
 
 // ── The styles ──────────────────────────────────────────────────────────
 echo "styles\n";

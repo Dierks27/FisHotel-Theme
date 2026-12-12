@@ -192,7 +192,7 @@ function fishotel_gc_guard_capture_amount( $order_id ) {
 
 	$note = sprintf(
 		/* translators: 1: captured amount, 2: order total, 3: difference */
-		__( 'FisHotel safeguard: payment gateway captured %1$s but the order total is %2$s (difference %3$s). Order placed on-hold instead of completing so the charge can be reconciled — verify the gift-card deduction was reflected in the gateway charge before releasing. See order #34494 for the double-charge this guard protects against.', 'fishotel' ),
+		__( 'FisHotel safeguard: payment gateway captured %1$s but the order total is %2$s (difference %3$s). Order placed on-hold instead of completing so the charge can be reconciled — verify the gift-card deduction was reflected in the gateway charge before taking the order off hold. See order #34494 for the double-charge this guard protects against.', 'fishotel' ),
 		wc_price( $captured ),
 		wc_price( $total ),
 		wc_price( round( $captured - $total, 2 ) )

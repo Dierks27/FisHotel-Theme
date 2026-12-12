@@ -870,9 +870,45 @@
 		return ( picked === 'label' && stored === 'label' ) || ( !! hasCollected && picked === 'local' );
 	}
 
+	/**
+	 * The order lines the Add Shipment form posts (v1.36.0): every line
+	 * ticked, and — because ShipTracker marks an order Shipped only when
+	 * every line of it is in a shipment — each line that is not in the box
+	 * (a gift card: notShipped) of an order with a line ticked. Ids that are
+	 * not numbers above 0 are never sent.
+	 *
+	 * @param {Array} lines [ { id, source, checked, notShipped } ]
+	 * @return {number[]}
+	 */
+	function itemsToSend( lines ) {
+		var ids     = [];
+		var sources = {};
+		function add( id ) {
+			var n = parseInt( id, 10 );
+			if ( n > 0 && ids.indexOf( n ) === -1 ) {
+				ids.push( n );
+			}
+		}
+		( lines || [] ).forEach( function ( line ) {
+			if ( line && line.checked ) {
+				add( line.id );
+				if ( ! line.notShipped ) {
+					sources[ String( line.source ) ] = true;
+				}
+			}
+		} );
+		( lines || [] ).forEach( function ( line ) {
+			if ( line && line.notShipped && ! line.checked && sources[ String( line.source ) ] ) {
+				add( line.id );
+			}
+		} );
+		return ids;
+	}
+
 	if ( typeof module === 'object' && module && module.exports ) {
 		module.exports = {
 			SOURCE_KEY:       SOURCE_KEY,
+			itemsToSend:      itemsToSend,
 			boxDims:          boxDims,
 			addCostFields:    addCostFields,
 			editCostFields:   editCostFields,
@@ -1739,9 +1775,15 @@
 			var carrier   = String( $box.find( '#fhsm-new-carrier' ).val() || 'auto' );
 			// Coerce to int so a bad cast on the server can't silently fall
 			// through to "covers all" because of a string/int mismatch.
-			var itemIds   = $box.find( '.fhsm-line-item-check:checked' ).map( function () {
-				return parseInt( $( this ).val(), 10 );
-			} ).get().filter( function ( n ) { return n > 0; } );
+			// A gift card of an order with a line ticked goes along (v1.36.0).
+			var itemIds   = itemsToSend( $box.find( '.fhsm-line-item-check:not(:disabled)' ).map( function () {
+				return {
+					id:         $( this ).val(),
+					source:     $( this ).attr( 'data-source-id' ),
+					checked:    this.checked,
+					notShipped: $( this ).attr( 'data-not-shipped' ) === '1'
+				};
+			} ).get() );
 			// Empty when ShipTracker does not record costs (no inputs rendered).
 			var costValues = readCostValues( $newFields );
 			var costFields = addCostFields( costValues );

@@ -102,7 +102,7 @@ class FisHotel_Checkout_Reuse {
 	 *
 	 * @return bool
 	 */
-	private static function cart_requires_overnight() {
+	public static function cart_requires_overnight() {
 		if ( ! function_exists( 'WC' ) || ! WC() || ! WC()->cart ) {
 			return false;
 		}
@@ -253,6 +253,11 @@ class FisHotel_Checkout_Reuse {
 		if ( $customer_id <= 0 ) {
 			return [ 'state' => 'none', 'order' => null ];
 		}
+		// Nothing in the cart goes in a box (gift cards only): it rides with no
+		// order, so no $0.00 line and no "riding with" mark (v1.36.0).
+		if ( function_exists( 'fishotel_cart_has_nothing_to_ship' ) && fishotel_cart_has_nothing_to_ship() ) {
+			return [ 'state' => 'none', 'order' => null ];
+		}
 		$dest_hash   = self::normalize_address( $destination );
 		$key         = $customer_id . '|' . $dest_hash;
 		if ( isset( $cache[ $key ] ) ) {
@@ -331,7 +336,10 @@ class FisHotel_Checkout_Reuse {
 		if ( $customer_id <= 0 ) {
 			return [];
 		}
-		return fishotel_get_open_unshipped_orders_for_customer( $customer_id, 10 );
+		// v1.36.0: only open orders whose box still takes this cart (an order
+		// never ships on the day it is placed; see fishotel_open_order_takes_new_order()).
+		$fish = function_exists( 'fishotel_new_order_holds_fish' ) ? fishotel_new_order_holds_fish() : null;
+		return fishotel_get_open_unshipped_orders_for_customer( $customer_id, 10, $fish );
 	}
 
 	/** Normalize an address into a comparable lowercase string. */
@@ -498,6 +506,20 @@ class FisHotel_Checkout_Reuse {
 			return;
 		}
 
+		// v1.36.0: the customer's open order (or its box) ships too soon to add
+		// this cart to, and no other open order takes it: one plain line, so the
+		// shipping charge and the ordinary list of days are not a surprise.
+		if ( class_exists( 'FisHotel_Reorder_Checkout_Lock' ) && method_exists( 'FisHotel_Reorder_Checkout_Lock', 'too_soon_order' ) ) {
+			$too_soon = FisHotel_Reorder_Checkout_Lock::too_soon_order();
+			if ( $too_soon instanceof WC_Order ) {
+				self::add_notice_once(
+					'<span class="fishotel-combine-notice">' . esc_html( self::too_soon_line( $too_soon ) ) . '</span>',
+					'notice'
+				);
+				return;
+			}
+		}
+
 		// No lock / no match: only warn when there's an open order to a
 		// different address (lock off or kill switch on).
 		$state = self::reuse_state();
@@ -507,6 +529,31 @@ class FisHotel_Checkout_Reuse {
 				'notice'
 			);
 		}
+	}
+
+	/**
+	 * The checkout's one line when the customer's open order ships too soon
+	 * to add this order to (v1.36.0).
+	 *
+	 * @param WC_Order $order The customer's open order.
+	 * @return string
+	 */
+	public static function too_soon_line( WC_Order $order ) {
+		// A box whose delivery day has already passed has shipped (or is held):
+		// "ships too soon" would not be true of it.
+		if ( function_exists( 'fishotel_open_order_box_day' ) && function_exists( 'fishotel_day_has_passed' )
+			&& fishotel_day_has_passed( fishotel_open_order_box_day( $order ) ) ) {
+			return sprintf(
+				/* translators: %s = the customer's open order number */
+				__( 'Your order #%s can no longer be added to, so this order ships on its own.', 'fishotel' ),
+				$order->get_order_number()
+			);
+		}
+		return sprintf(
+			/* translators: %s = the customer's open order number */
+			__( 'Your order #%s ships too soon to add to, so this order ships on its own.', 'fishotel' ),
+			$order->get_order_number()
+		);
 	}
 
 	/**

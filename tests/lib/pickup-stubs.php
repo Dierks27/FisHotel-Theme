@@ -115,8 +115,22 @@ function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
 
 class WC_Product {
 	private $class;
-	public function __construct( $shipping_class = '' ) { $this->class = $shipping_class; }
+	private $flags;
+	/**
+	 * $flags (all optional): 'gift_card' => true (the gift card plugin's
+	 * product meta _gift_card = 'yes'), 'virtual' => true (WooCommerce's
+	 * Virtual tick box: needs no shipping), 'id' => product id.
+	 */
+	public function __construct( $shipping_class = '', array $flags = [] ) { $this->class = $shipping_class; $this->flags = $flags; }
 	public function get_shipping_class() { return $this->class; }
+	public function get_id() { return isset( $this->flags['id'] ) ? (int) $this->flags['id'] : 0; }
+	public function get_meta( $key ) { return ( '_gift_card' === $key && ! empty( $this->flags['gift_card'] ) ) ? 'yes' : ''; }
+	public function is_virtual() { return ! empty( $this->flags['virtual'] ); }
+	public function needs_shipping() { return ! $this->is_virtual(); }
+	/** 'parent' => the parent product's id (a variation); 'name' => its name. */
+	public function get_parent_id() { return isset( $this->flags['parent'] ) ? (int) $this->flags['parent'] : 0; }
+	public function is_type( $type ) { return in_array( ! empty( $this->flags['parent'] ) ? 'variation' : 'simple', (array) $type, true ); }
+	public function get_name() { return isset( $this->flags['name'] ) ? (string) $this->flags['name'] : 'Product'; }
 }
 
 class WC_Order_Item_Product {
@@ -131,7 +145,7 @@ class WC_Order_Item_Product {
 	public function set_name( $v ) { $this->data['name'] = $v; }
 	public function get_quantity() { return $this->data['qty']; }
 	public function set_quantity( $v ) { $this->data['qty'] = $v; }
-	public function get_product_id() { return 0; }
+	public function get_product_id() { return isset( $this->data['product'] ) && $this->data['product'] instanceof WC_Product ? $this->data['product']->get_id() : 0; }
 	public function set_product_id( $v ) {}
 	public function get_variation_id() { return 0; }
 	public function set_variation_id( $v ) {}
@@ -141,6 +155,7 @@ class WC_Order_Item_Product {
 	public function set_subtotal( $v ) { $this->data['subtotal'] = $v; }
 	public function get_total() { return $this->data['subtotal']; }
 	public function set_total( $v ) {}
+	public function get_total_tax() { return 0; }
 	public function get_meta( $key ) { return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : ''; }
 	/** As WooCommerce hands item meta over: objects with get_data() = [ key, value ]. */
 	public function get_meta_data() {
@@ -151,7 +166,8 @@ class WC_Order_Item_Product {
 		return $out;
 	}
 	public function add_meta_data( $key, $value ) { $this->meta[ $key ] = $value; }
-	public function get_product() { return new WC_Product( $this->data['class'] ); }
+	/** 'product' => a WC_Product a test made (a gift card, a virtual product); else a product of shipping class 'class'. */
+	public function get_product() { return isset( $this->data['product'] ) ? $this->data['product'] : new WC_Product( $this->data['class'] ); }
 }
 
 /** One piece of item meta, as WC_Order_Item::get_meta_data() returns it. */
@@ -250,6 +266,14 @@ class WC_Order {
 	}
 	public function get_items( $type = 'line_item' ) { return $this->d['items']; }
 	public function add_item( $item ) { $this->d['items'][] = $item; }
+	public function get_item( $item_id ) {
+		foreach ( $this->d['items'] as $key => $item ) {
+			if ( (int) $key === (int) $item_id || ( is_object( $item ) && method_exists( $item, 'get_id' ) && (int) $item->get_id() === (int) $item_id ) ) {
+				return $item;
+			}
+		}
+		return false;
+	}
 	public function get_shipping_methods() { return $this->d['methods']; }
 	public function get_customer_id() { return $this->d['customer']; }
 	public function set_customer_id( $id ) { $this->d['customer'] = $id; }
@@ -275,7 +299,9 @@ class WC_Order {
 	public function get_formatted_shipping_full_name() { return trim( $this->part( 'first_name' ) . ' ' . $this->part( 'last_name' ) ); }
 	public function get_formatted_billing_full_name() { return $this->get_formatted_shipping_full_name(); }
 	public function get_subtotal() { return 10.0; }
-	public function set_total( $total ) {}
+	public function set_total( $total ) { $this->d['total'] = (float) $total; }
+	public function get_total() { return isset( $this->d['total'] ) ? $this->d['total'] : 0.0; }
+	public function get_total_refunded() { return 0.0; }
 	public function get_shipping_total() { return $this->d['shipping']; }
 	public function get_total_shipping_refunded() { return 0; }
 	public function get_refunds() { return isset( $this->d['refunds'] ) ? $this->d['refunds'] : []; }

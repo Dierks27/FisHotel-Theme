@@ -2640,6 +2640,17 @@ h1, h2, h3, h4, h5 {
 .site-header__nav--right .site-header__menu li:nth-child(n+5) { display: none; }
 .site-header__menu a { white-space: nowrap; }
 
+/* Header layout A (1.36.1): the links sit next to the logo, the same distance
+   on each side (the grid's 40px gap), and keep their 32px spacing. The free
+   space goes to the outer side: on the left before the first link, on the
+   right between the last link and the account / cart icons, which stay at the
+   far right and keep their own 20px. Desktop only: below 769px the drawer is
+   untouched. */
+@media (min-width: 769px) {
+  .site-header__nav--left > .site-header__menu  { margin-left: auto; }
+  .site-header__nav--right > .site-header__menu { margin-right: auto; }
+}
+
 /* Mobile drawer */
 .site-header__drawer {
   display: none;
@@ -2717,6 +2728,20 @@ h1, h2, h3, h4, h5 {
   .site-header__nav--right .site-header__menu > .menu-item-has-children > .sub-menu {
     left: auto;
     right: 0;
+  }
+
+  /* 1.36.1: the link next to the logo opens its panel away from the logo —
+     on the left the last link shown (a 5th link is hidden), on the right the
+     first. main.js (navPanelPlace) moves any panel that would still cover the
+     logo or leave the window. */
+  .site-header__nav--left .site-header__menu > li:last-child:nth-child(-n+4) > .sub-menu,
+  .site-header__nav--left .site-header__menu > li:nth-child(4) > .sub-menu {
+    left: auto;
+    right: 0;
+  }
+  .site-header__nav--right .site-header__menu > li:first-child > .sub-menu {
+    left: 0;
+    right: auto;
   }
 
   /* Child links inside the panel. */

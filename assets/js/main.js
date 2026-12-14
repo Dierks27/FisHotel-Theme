@@ -103,12 +103,127 @@
         };
     }
 
+    // ── Header dropdown panels stay clear of the logo — the decision (pure) ──
+    //
+    // Since 1.36.1 the desktop links sit next to the logo (CSS, "Header
+    // layout A"), so a panel opened under a link near the logo could run over
+    // the logo, and one under the first link of a crowded left menu could run
+    // off the window. navPanelPlace() says where the panel goes; the CSS keeps
+    // its usual place whenever that is clear. Geometry is in window pixels:
+    //   g.side   'left' | 'right'       which menu the link is in
+    //   g.li     { left, right }        the top-level link's <li>
+    //   g.panel  { left, width }        the panel where the CSS put it
+    //   g.logo   { left, right }        the logo with its tagline
+    //   g.view   window width (without the scroll bar)
+    //   g.edge   room kept to the window's edge, g.gap room kept to the logo
+    //   g.min    the narrowest the panel may be made (140px by default)
+    // → null (leave the CSS place) or { left } = the panel's left, measured
+    //   from the <li>'s left edge (the panel's `left` in CSS), or
+    //   { left, width } when the room between the window's edge and the logo
+    //   is narrower than the panel: the panel is made as wide as the room
+    //   (its lines may wrap) so it still covers nothing.
+    function navPanelPlace(g) {
+        var edge = g.edge == null ? 8 : g.edge;
+        var gap  = g.gap == null ? 16 : g.gap;
+        var min  = g.min == null ? 140 : g.min;
+        var w    = g.panel.width;
+        var lo   = g.side === 'left' ? edge : g.logo.right + gap;
+        var hi   = g.side === 'left' ? g.logo.left - gap : g.view - edge;
+        function fits(x) { return x >= lo - 0.5 && x + w <= hi + 0.5; }
+        function from(x) { return Math.round((x - g.li.left) * 100) / 100; }
+        if (fits(g.panel.left)) return null;
+        // Lined up with its link: first the edge away from the logo (the
+        // left menu's panel ends where its link ends, the right menu's starts
+        // where its link starts), then the other edge.
+        var away   = g.side === 'left' ? g.li.right - w : g.li.left;
+        var toward = g.side === 'left' ? g.li.left : g.li.right - w;
+        var x;
+        if (fits(away)) {
+            x = away;
+        } else if (fits(toward)) {
+            x = toward;
+        } else if (hi - lo >= w) {
+            // Neither fits: as close to the link as the room allows.
+            x = Math.max(lo, Math.min(away, hi - w));
+        } else if (hi - lo >= min) {
+            // Less room than the panel: the panel fills the room.
+            return { left: from(lo), width: Math.floor((hi - lo) * 100) / 100 };
+        } else {
+            // Hardly any room: at least stay inside the window.
+            x = g.side === 'left' ? edge : g.view - edge - w;
+        }
+        x = Math.round(x * 100) / 100;
+        return Math.abs(x - g.panel.left) < 0.5 ? null : { left: from(x) };
+    }
+
     // Browsers have no `module` and skip this; node has no jQuery and no
     // document, and stops here.
     if (typeof module === 'object' && module && module.exports) {
-        module.exports = { variationImagePlan: variationImagePlan };
+        module.exports = { variationImagePlan: variationImagePlan, navPanelPlace: navPanelPlace };
     }
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+    // The DOM part of navPanelPlace(): just before a panel opens (the pointer
+    // comes onto its link, or the keyboard reaches it) the panel goes back to
+    // its CSS place, is measured, and is moved only when it would cover the
+    // logo or leave the window. Plain DOM, bound at once (no jQuery needed),
+    // desktop widths only. The panel is still hidden while this runs, so
+    // nothing is seen moving. Open panels are placed again when the window
+    // changes size or the header shrinks on scroll.
+    var NAV_PARENT = '.site-header__nav .site-header__menu > .menu-item-has-children';
+    function placeNavPanel(li) {
+        var panel = li.querySelector('.sub-menu');
+        if (!panel) return;
+        panel.style.left = panel.style.right = panel.style.width = panel.style.minWidth = '';
+        panel.classList.remove('is-narrowed');
+        if (!window.matchMedia || !window.matchMedia('(min-width: 769px)').matches) return;
+        var logo = document.querySelector('.site-header .site-logo');
+        if (!logo || !logo.getBoundingClientRect) return;
+        var l = li.getBoundingClientRect(), p = panel.getBoundingClientRect(), o = logo.getBoundingClientRect();
+        if (!p.width) return;
+        var move = navPanelPlace({
+            side:  li.closest('.site-header__nav--left') ? 'left' : 'right',
+            li:    { left: l.left, right: l.right },
+            panel: { left: p.left, width: p.width },
+            logo:  { left: o.left, right: o.right },
+            view:  document.documentElement.clientWidth
+        });
+        if (!move) return;
+        if (move.width != null && move.width < p.width) {
+            panel.style.minWidth = '0';
+            panel.classList.add('is-narrowed'); // its links may wrap (main.css)
+        }
+        panel.style.width = (move.width != null ? move.width : p.width) + 'px';
+        panel.style.right = 'auto';
+        panel.style.left = move.left + 'px';
+    }
+    function navParentFrom(e) {
+        var t = e.target;
+        return t && t.closest ? t.closest(NAV_PARENT) : null;
+    }
+    function onNavEnter(e) {
+        var li = navParentFrom(e);
+        if (!li || (e.relatedTarget && li.contains(e.relatedTarget))) return;
+        placeNavPanel(li);
+    }
+    if (document.addEventListener && Element.prototype.closest) {
+        document.addEventListener('mouseover', onNavEnter);
+        document.addEventListener('focusin', onNavEnter);
+        var navReplace = 0;
+        var placeOpenNavPanels = function() {
+            navReplace = 0;
+            var open = document.querySelectorAll(NAV_PARENT + ':hover, ' + NAV_PARENT + ':focus-within');
+            for (var i = 0; i < open.length; i++) placeNavPanel(open[i]);
+        };
+        var queueNavReplace = function() {
+            if (navReplace) return;
+            navReplace = window.requestAnimationFrame
+                ? window.requestAnimationFrame(placeOpenNavPanels)
+                : window.setTimeout(placeOpenNavPanels, 16);
+        };
+        window.addEventListener('resize', queueNavReplace);
+        window.addEventListener('scroll', queueNavReplace, { passive: true });
+    }
 
     // The quarantine box follows the picked size (v1.32.0). PHP prints one
     // box per size with dates, plus a first box for "no size picked"; this
@@ -841,8 +956,9 @@
         });
     }
 
-    // Nav dropdowns — desktop is pure CSS (:hover / :focus-within); JS only
-    // handles the mobile drawer accordion and the ESC-to-close affordance.
+    // Nav dropdowns — desktop panels open by CSS (:hover / :focus-within) and
+    // are placed clear of the logo by placeNavPanel() / navPanelPlace() above
+    // (1.36.1); this handles the mobile drawer accordion and ESC-to-close.
     function initNavDropdowns() {
         // Mobile: tap a parent <a> to toggle the accordion instead of navigating.
         $(document).on('click', '.site-header__drawer-menu .menu-item-has-children > a', function(e) {

@@ -2640,6 +2640,36 @@ h1, h2, h3, h4, h5 {
 .site-header__nav--right .site-header__menu li:nth-child(n+5) { display: none; }
 .site-header__menu a { white-space: nowrap; }
 
+/* Header layout A (1.36.1): the links sit next to the logo, the same distance
+   on each side (the grid's 40px gap), and keep their 32px spacing. The free
+   space goes to the outer side: on the left before the first link, on the
+   right between the last link and the account / cart icons, which stay at the
+   far right and keep their own 20px. Desktop only: below 769px the drawer is
+   untouched. */
+@media (min-width: 769px) {
+  .site-header__nav--left > .site-header__menu  { margin-left: auto; }
+  .site-header__nav--right > .site-header__menu { margin-right: auto; }
+}
+
+/* 1.36.1: at 769–1100px the tagline is hidden, so the logo box is only as
+   wide as the logo picture. When the header shrinks on scroll the picture
+   keeps its 60px place and is drawn at 45px, so the links next to the logo
+   do not slide sideways (above 1100px the tagline already holds the box). */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .site-logo__img,
+  .site-logo .custom-logo-link img,
+  .site-logo .custom-logo {
+    transition: height 0.3s ease, max-height 0.3s ease, transform 0.3s ease;
+  }
+  .site-header--compact .site-logo__img,
+  .site-header--compact .site-logo .custom-logo-link img,
+  .site-header--compact .site-logo .custom-logo {
+    height: 60px !important;
+    max-height: 60px;
+    transform: scale(0.75);
+  }
+}
+
 /* Mobile drawer */
 .site-header__drawer {
   display: none;
@@ -2719,6 +2749,20 @@ h1, h2, h3, h4, h5 {
     right: 0;
   }
 
+  /* 1.36.1: the link next to the logo opens its panel away from the logo —
+     on the left the last link shown (a 5th link is hidden), on the right the
+     first. main.js (navPanelPlace) moves any panel that would still cover the
+     logo or leave the window. */
+  .site-header__nav--left .site-header__menu > li:last-child:nth-child(-n+4) > .sub-menu,
+  .site-header__nav--left .site-header__menu > li:nth-child(4) > .sub-menu {
+    left: auto;
+    right: 0;
+  }
+  .site-header__nav--right .site-header__menu > li:first-child > .sub-menu {
+    left: 0;
+    right: auto;
+  }
+
   /* Child links inside the panel. */
   .site-header__menu > .menu-item-has-children > .sub-menu li {
     list-style: none;
@@ -2735,6 +2779,10 @@ h1, h2, h3, h4, h5 {
     text-decoration: none;
     border-left: 2px solid transparent; /* reserved so hover doesn't shift layout */
     transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+  /* 1.36.1: a panel main.js made narrower than its links lets them wrap. */
+  .site-header__menu > .menu-item-has-children > .sub-menu.is-narrowed a {
+    white-space: normal;
   }
   .site-header__menu > .menu-item-has-children > .sub-menu a:hover,
   .site-header__menu > .menu-item-has-children > .sub-menu a:focus,

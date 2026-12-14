@@ -72,6 +72,30 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### The desktop header: links next to the logo (v1.36.1 — layout A)
+Files: `assets/css/main.css` ("Header layout A (1.36.1)" after NAV FIXES, and two dropdown rules in NAV DROPDOWNS),
+`assets/js/main.js` (`navPanelPlace()` and the placement after it). Tests: `tests/header-layout-test.php`,
+`tests/header-panel-place.test.js`, `tests/header-layout-browser.test.js` (skipped where Playwright is not installed).
+
+- **What changed.** On desktop (769px and wider) the left menu's links end next to the logo and the right menu's links
+  begin next to it, the same distance on both sides (the header grid's 40px gap; 86 / 86px to the logo mark at 1240px
+  with four links left and three right, where it was 237 / 123px). The links keep their 32px spacing. The free space
+  goes to the outer side: before the first left link, and between the last right link and the account / cart icons.
+  The icons stay at the far right and keep their own 20px, so the space before them is never smaller than before.
+  It is the theme's normal header: no setting and no body class. The trial classes `fh-nav-hug`, `fh-nav-spread` and
+  `fh-nav-justify` are not part of the theme.
+- **Dropdowns.** The link next to the logo opens its panel away from the logo: the last link shown on the left (a 5th
+  link is still hidden) opens to the left, the first link on the right opens to the right. Any other panel that would
+  still cover the logo or its tagline, or leave the window, is moved just before it opens (mouse or keyboard) by
+  `navPanelPlace()`: lined up with its link where it fits, else as close to it as the room allows, and in a very
+  narrow window made as narrow as the room (never under 140px; its links then wrap). Plain DOM, no jQuery, desktop
+  widths only.
+- **Scrolled header at 769–1100px.** The tagline is hidden there, so the logo box is only as wide as the logo picture.
+  When the header shrinks on scroll the picture keeps its 60px place and is drawn at 45px, so the links next to it do
+  not slide sideways (as in 1.36.0, the links never move on scroll).
+- **Unchanged:** the phone / tablet drawer (pixel for pixel at 390 and 768px), the scrolled header's behaviour, the
+  admin bar and announcement bar offsets, the cart count, keyboard order, hover and focus colours.
+
 ### Gift cards stay out of combined boxes (v1.36.0 — Batch Manager 10.41 leaves them off the pick list)
 One rule, `fishotel_line_ships_in_box()` in `inc/order-fulfillment/reorder-helpers.php`: a gift card (product meta `_gift_card` = `yes`),
 a product with the Virtual tick, or a line marked N/A has nothing to put in a box (a customer's invoice always ships). An order of only such

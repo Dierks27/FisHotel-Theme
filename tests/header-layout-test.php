@@ -14,7 +14,11 @@
  *     margin;
  *   - one of the trial body classes (fh-nav-hug, fh-nav-spread,
  *     fh-nav-justify) is anywhere in the theme;
- *   - a layout-A rule sits outside the desktop media query.
+ *   - a layout-A rule sits outside the desktop media query;
+ *   - any other rule touches the icons' left margin, or a later rule sets
+ *     the header menus' margins (that would bring 1.36.0's layout back);
+ *   - at 769–1100px the scrolled header's logo no longer keeps its place,
+ *     so the links would slide sideways as the header shrinks.
  *
  * The browser check is tests/header-layout-browser.test.js (skipped where
  * Playwright is not installed) and the build notes; this test reads the
@@ -138,6 +142,32 @@ $pos_fix  = strpos( $css, '.site-header__nav .site-header__menu {' );
 $pos_hug  = strpos( $css, '.site-header__nav--left > .site-header__menu' );
 check( 'the layout-A margins come after the menus\' margin: 0', false !== $pos_fix && false !== $pos_hug && $pos_hug > $pos_fix );
 
+// No rule after the layout-A block sets a margin on the header menus
+// themselves (e.g. a later ".site-header__nav .site-header__menu { margin: 0 }"
+// would win and bring 1.36.0's layout back).
+$a_index = null;
+foreach ( $rules as $i => $r ) {
+	if ( array_intersect( array( '.site-header__nav--left > .site-header__menu', '.site-header__nav--right > .site-header__menu' ), $r['selectors'] ) ) {
+		$a_index = $i;
+	}
+}
+$later = array();
+if ( null !== $a_index ) {
+	foreach ( array_slice( $rules, $a_index + 1 ) as $r ) {
+		foreach ( $r['selectors'] as $s ) {
+			if ( ! preg_match( '/\.site-header__menu$/', $s ) ) {
+				continue; // only the menu itself, not its links or panels.
+			}
+			foreach ( $r['decls'] as $prop => $val ) {
+				if ( preg_match( '/^margin(-left|-right|-inline|-inline-start|-inline-end)?$/', $prop ) ) {
+					$later[] = "$s { $prop: $val }" . ( '' !== $r['media'] ? " in \"{$r['media']}\"" : '' );
+				}
+			}
+		}
+	}
+}
+check( 'no rule after the layout-A block sets the header menus\' margins', null !== $a_index && array() === $later, implode( '; ', $later ) );
+
 // 2. The icons keep their 20px and nothing gives them an auto margin.
 $icons = header_layout_find( $rules, '.site-header__icons' );
 $base  = array_values(
@@ -156,14 +186,41 @@ foreach ( $rules as $r ) {
 		if ( false === strpos( $s, 'site-header__icons' ) ) {
 			continue;
 		}
-		foreach ( array( 'margin', 'margin-left', 'margin-inline', 'margin-inline-start' ) as $prop ) {
-			if ( isset( $r['decls'][ $prop ] ) && ( false !== strpos( $r['decls'][ $prop ], 'auto' ) || ( '.site-header__icons' !== $s && 'margin-left' === $prop ) ) ) {
-				$moved[] = "$s { $prop: {$r['decls'][ $prop ]} }";
+		foreach ( $r['decls'] as $prop => $val ) {
+			if ( ! preg_match( '/^margin(-left|-inline|-inline-start)?$/', $prop ) ) {
+				continue;
 			}
+			// The one base rule may set margin-left: 20px; nothing else may
+			// touch the icons' left margin (any value, any selector, any query).
+			if ( '' === $r['media'] && '.site-header__icons' === $s && 'margin-left' === $prop && '20px' === $val ) {
+				continue;
+			}
+			$moved[] = "$s { $prop: $val }" . ( '' !== $r['media'] ? " in \"{$r['media']}\"" : '' );
 		}
 	}
 }
-check( 'no rule moves the icons\' left margin', array() === $moved, implode( '; ', $moved ) );
+check( 'no other rule touches the icons\' left margin', array() === $moved, implode( '; ', $moved ) );
+
+// 2b. At 769–1100px (tagline hidden) the logo box is as wide as the logo
+// picture. When the header shrinks on scroll the picture keeps its 60px place
+// in the layout and is drawn smaller, so the links next to it stay put.
+$tablet = '@media (min-width: 769px) and (max-width: 1100px)';
+foreach ( array( '.site-header--compact .site-logo__img', '.site-header--compact .site-logo .custom-logo-link img', '.site-header--compact .site-logo .custom-logo' ) as $sel ) {
+	$held = array_values(
+		array_filter(
+			header_layout_find( $rules, $sel ),
+			static function ( $r ) use ( $tablet ) {
+				return $tablet === $r['media'];
+			}
+		)
+	);
+	$d = isset( $held[0] ) ? $held[0]['decls'] : array();
+	check(
+		"$sel keeps 60px and is drawn at 0.75 inside $tablet",
+		1 === count( $held ) && isset( $d['height'], $d['transform'] ) && '60px !important' === $d['height'] && 'scale(0.75)' === $d['transform'],
+		json_encode( $d )
+	);
+}
 
 // 3. The link next to the logo opens away from it (desktop only).
 $dd = array(
@@ -190,7 +247,7 @@ check( 'a 5th left link is still hidden', 1 === count( $fifth ) && isset( $fifth
 // an auto margin.
 foreach ( $rules as $r ) {
 	foreach ( $r['selectors'] as $s ) {
-		if ( preg_match( '/site-header__nav--(left|right)\s*>\s*\.site-header__menu/', $s ) && $desktop !== $r['media'] ) {
+		if ( preg_match( '/site-header__nav--(left|right)\s*>?\s*\.site-header__menu$/', $s ) && $desktop !== $r['media'] ) {
 			check( "$s outside the desktop query", false, 'in "' . $r['media'] . '"' );
 		}
 		if ( false !== strpos( $s, 'site-header__menu' ) && '' === $r['media'] ) {

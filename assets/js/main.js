@@ -175,6 +175,7 @@
         var panel = li.querySelector('.sub-menu');
         if (!panel) return;
         panel.style.left = panel.style.right = panel.style.width = panel.style.minWidth = '';
+        panel.classList.remove('is-narrowed');
         if (!window.matchMedia || !window.matchMedia('(min-width: 769px)').matches) return;
         var logo = document.querySelector('.site-header .site-logo');
         if (!logo || !logo.getBoundingClientRect) return;
@@ -188,7 +189,10 @@
             view:  document.documentElement.clientWidth
         });
         if (!move) return;
-        if (move.width != null && move.width < p.width) panel.style.minWidth = '0';
+        if (move.width != null && move.width < p.width) {
+            panel.style.minWidth = '0';
+            panel.classList.add('is-narrowed'); // its links may wrap (main.css)
+        }
         panel.style.width = (move.width != null ? move.width : p.width) + 'px';
         panel.style.right = 'auto';
         panel.style.left = move.left + 'px';
@@ -952,8 +956,9 @@
         });
     }
 
-    // Nav dropdowns — desktop is pure CSS (:hover / :focus-within); JS only
-    // handles the mobile drawer accordion and the ESC-to-close affordance.
+    // Nav dropdowns — desktop panels open by CSS (:hover / :focus-within) and
+    // are placed clear of the logo by placeNavPanel() / navPanelPlace() above
+    // (1.36.1); this handles the mobile drawer accordion and ESC-to-close.
     function initNavDropdowns() {
         // Mobile: tap a parent <a> to toggle the accordion instead of navigating.
         $(document).on('click', '.site-header__drawer-menu .menu-item-has-children > a', function(e) {

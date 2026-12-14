@@ -88,7 +88,11 @@ Files: `assets/css/main.css` ("Header layout A (1.36.1)" after NAV FIXES, and tw
   link is still hidden) opens to the left, the first link on the right opens to the right. Any other panel that would
   still cover the logo or its tagline, or leave the window, is moved just before it opens (mouse or keyboard) by
   `navPanelPlace()`: lined up with its link where it fits, else as close to it as the room allows, and in a very
-  narrow window made as narrow as the room (never under 140px). Plain DOM, no jQuery, desktop widths only.
+  narrow window made as narrow as the room (never under 140px; its links then wrap). Plain DOM, no jQuery, desktop
+  widths only.
+- **Scrolled header at 769–1100px.** The tagline is hidden there, so the logo box is only as wide as the logo picture.
+  When the header shrinks on scroll the picture keeps its 60px place and is drawn at 45px, so the links next to it do
+  not slide sideways (as in 1.36.0, the links never move on scroll).
 - **Unchanged:** the phone / tablet drawer (pixel for pixel at 390 and 768px), the scrolled header's behaviour, the
   admin bar and announcement bar offsets, the cart count, keyboard order, hover and focus colours.
 

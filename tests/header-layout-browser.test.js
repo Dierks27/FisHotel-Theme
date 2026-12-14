@@ -15,6 +15,9 @@
  *   - the links keep their 32px spacing;
  *   - the icons stay where they were (the far right) with at least 32 + 20px
  *     before them;
+ *   - the links do not move sideways when the header shrinks on scroll
+ *     (1.36.0's links never did; at 769–1100px the logo box is only as wide
+ *     as the logo picture, which shrinks);
  *   - nothing makes the page wider than the window where the same header
  *     without the layout-A rules (1.36.0's layout, made here by taking the
  *     block out of main.css) fits: a very crowded header at 769–800px
@@ -109,10 +112,11 @@ for (var n = 1; n <= 4; n++) {
 }
 CASES.push({ name: 'dropdown on the 4th left link, 5th hidden', left: words(L, 4, 3) + '|Extra', right: words(R, 3, -1), dd: true });
 
-var WIDTHS = [769, 800, 880, 960, 1024, 1101, 1240, 1440, 1920];
+var WIDTHS = [769, 800, 880, 960, 1024, 1029, 1100, 1101, 1240, 1440, 1920];
 var failures = [];
 var checks = 0;
 var crowded = 0;
+var linksAt = {}; // case @ width -> the links' left edges in the normal header.
 function expect(ok, label) { checks++; if (!ok) failures.push(label); }
 
 (async function () {
@@ -157,6 +161,14 @@ function expect(ok, label) { checks++; if (!ok) failures.push(label); }
           return { la: la, ra: ra, logo: logo, ic: ic, between: between, vw: document.documentElement.clientWidth, docW: document.documentElement.scrollWidth,
             pad: parseFloat(getComputedStyle(document.querySelector('.site-header__inner')).paddingRight) };
         });
+        var xs = m.la.concat(m.ra).map(function (a) { return a.l; });
+        if (!compact) {
+          linksAt[k.name + '@' + w] = xs;
+        } else {
+          var was = linksAt[k.name + '@' + w];
+          expect(was && was.every(function (x, i) { return Math.abs(x - xs[i]) <= 0.6; }),
+            tag + ': links stay put when the header shrinks (' + (was || []).map(function (x) { return x.toFixed(1); }).join(',') + ' -> ' + xs.map(function (x) { return x.toFixed(1); }).join(',') + ')');
+        }
         var gl = m.logo.l - m.la[m.la.length - 1].r, gr = m.ra[0].l - m.logo.r;
         expect(Math.abs(gl - gr) <= 1, tag + ': same gap at the logo (' + gl.toFixed(1) + ' / ' + gr.toFixed(1) + ')');
         expect(gl >= 39.5 && gr >= 39.5, tag + ': at least 40px at the logo (' + gl.toFixed(1) + ' / ' + gr.toFixed(1) + ')');

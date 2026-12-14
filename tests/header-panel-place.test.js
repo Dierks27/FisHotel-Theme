@@ -117,6 +117,14 @@ same(r, { left: 800 - 8 - 220 - 600 }, 'right: no direction fits → ends 8px fr
 x = 600 + r.left;
 same(x >= 530 + 16 && x + 220 <= 792, true, 'right: …inside the window and clear of the logo');
 
+// The edge away from the logo comes first: a wide link where both of its
+// edges would fit, and the panel's CSS place (shifted, as another stylesheet
+// might do) covers the logo.
+var wideL = { left: 240, right: 480 };
+same(left(wideL, 290), { left: 480 - 220 - 240 }, 'left: both edges fit → lined up with the edge away from the logo (its right)');
+var wideR = { left: 760, right: 1000 };
+same(right(wideR, 730), { left: 0 }, 'right: both edges fit → lined up with the edge away from the logo (its left)');
+
 // ── Any link, any width: the result is always inside the window, and clear
 // of the logo whenever there is room for it. ─────────────────────────────
 var n = 0;

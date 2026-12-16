@@ -135,7 +135,7 @@ $waiting_ea_ids    = null !== $waiting ? array_map( 'intval', array_column( $ea_
 									<option value="confirmed" <?php selected( $status, 'confirmed' ); ?>><?php esc_html_e( 'Confirmed', 'fishotel' ); ?></option>
 								</select>
 								<?php if ( '' !== $ts ) :
-									$secs = strtotime( $ts );
+									$secs = FisHotel_Shipments_Metabox::ea_status_time( $ts );
 									if ( $secs ) :
 								?>
 									<small class="fhsm-ea-ts">(<?php echo esc_html( human_time_diff( $secs ) ); ?> ago)</small>

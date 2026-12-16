@@ -1845,6 +1845,34 @@ class FisHotel_Shipments_Metabox {
 		<?php
 	}
 
+	/**
+	 * When a supplier line's status changed, as a Unix time for
+	 * human_time_diff(). `_fishotel_ea_status_at` is stored with
+	 * current_time( 'mysql' ): the shop's own clock with no zone written
+	 * down, so it is read in the shop's time zone (a value that names its
+	 * own zone keeps it). Stored values, old ones included, stay as they are.
+	 * Without wp_timezone() (WordPress before 5.3) it is read as before.
+	 *
+	 * @param string $stored "2026-12-16 10:15:00".
+	 * @return int|null null when there is nothing to read.
+	 */
+	public static function ea_status_time( $stored ) {
+		$stored = trim( (string) $stored );
+		if ( '' === $stored ) {
+			return null;
+		}
+		if ( ! function_exists( 'wp_timezone' ) ) {
+			$secs = strtotime( $stored );
+			return $secs ? $secs : null;
+		}
+		try {
+			$when = new DateTimeImmutable( $stored, wp_timezone() );
+		} catch ( \Exception $e ) {
+			return null;
+		}
+		return $when->getTimestamp();
+	}
+
 	/** Items to show grouped by source order. Standalone → just this order. */
 	public static function resolve_displayable_items( WC_Order $order, $is_fulfillment ) {
 		if ( $is_fulfillment ) {

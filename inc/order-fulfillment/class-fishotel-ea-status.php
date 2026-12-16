@@ -18,6 +18,16 @@
  *     summarizes the order's overall EA status.
  *   - Bulk actions wire via the meta box JS to the AJAX endpoint here.
  *
+ * Moved forward by itself (theme 1.36.2, ShipTracker 1.10.2):
+ *   - fst_waiting_cost_saved: a shipping cost saved for the order (the
+ *     supplier told the shop what the box costs when the order was placed
+ *     there) makes every Not Sent supplier line Sent;
+ *   - fst_tracking_added: the supplier lines a new shipment covers become
+ *     Confirmed (the lines a backorder leaves out stay as they are).
+ *   Only forward (Not Sent → Sent → Confirmed), each with its time; a line
+ *   already further on keeps its status and time. Setting any status by
+ *   hand works as before. With an older ShipTracker the two hooks never run.
+ *
  * @package FisHotel
  */
 
@@ -31,6 +41,10 @@ class FisHotel_EA_Status {
 
 	public static function init() {
 		add_action( 'wp_ajax_fishotel_ea_status_update', [ __CLASS__, 'ajax_update' ] );
+
+		// ShipTracker 1.10.2: the statuses move forward by themselves.
+		add_action( 'fst_waiting_cost_saved', [ __CLASS__, 'on_waiting_cost_saved' ], 10, 3 );
+		add_action( 'fst_tracking_added', [ __CLASS__, 'on_tracking_added' ], 10, 3 );
 
 		// Orders list "EA" column — legacy CPT + HPOS list tables.
 		add_filter( 'manage_edit-shop_order_columns', [ __CLASS__, 'add_column' ], 25 );
@@ -128,6 +142,107 @@ class FisHotel_EA_Status {
 			return false;
 		}
 		return fishotel_is_ea_fulfilled_product( $product_id, $variation_id );
+	}
+
+	// ── Moved forward by itself (ShipTracker 1.10.2) ─────────────────
+
+	/**
+	 * A shipping cost was saved, changed or removed on an order
+	 * (ShipTracker's `fst_waiting_cost_saved`). A cost that is there now
+	 * means the order was placed with the supplier: its Not Sent supplier
+	 * lines become Sent. A removal changes nothing. On a combined
+	 * (fulfillment) order the lines are those of its source orders — the
+	 * ones its EverythingAquatic panel lists.
+	 *
+	 * @param int        $order_id
+	 * @param array|null $now    What waits now (FST_Waiting_Cost::describe()), null when removed.
+	 * @param array|null $before What waited before.
+	 */
+	public static function on_waiting_cost_saved( $order_id, $now = null, $before = null ) {
+		if ( ! is_array( $now ) || ! is_numeric( $order_id ) || (int) $order_id <= 0 ) {
+			return;
+		}
+		$order = wc_get_order( (int) $order_id );
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+		$orders = [ $order ];
+		if ( function_exists( 'fishotel_is_fulfillment' ) && fishotel_is_fulfillment( $order ) ) {
+			$orders = [];
+			foreach ( function_exists( 'fishotel_fulfillment_get_sources' ) ? (array) fishotel_fulfillment_get_sources( $order ) : [] as $sid ) {
+				$source = wc_get_order( (int) $sid );
+				if ( $source instanceof WC_Order ) {
+					$orders[] = $source;
+				}
+			}
+		}
+		foreach ( $orders as $o ) {
+			foreach ( $o->get_items( 'line_item' ) as $item_id => $item ) {
+				self::move_forward( $item_id, $item, 'sent' );
+			}
+		}
+	}
+
+	/**
+	 * A tracking number was added (ShipTracker's `fst_tracking_added`): for
+	 * every shipment row it made, the supplier lines of that row's order
+	 * that the row covers become Confirmed. A row's line_item_ids of null
+	 * covers every line of its order; an id that is not a line of that
+	 * order is left alone.
+	 *
+	 * @param array $rows   [ { order_id, shipment_id, tracking_number, line_item_ids (int[]|null) } ]
+	 * @param array $result ShipTracker's result (not read).
+	 * @param array $args   The add's arguments (not read).
+	 */
+	public static function on_tracking_added( $rows, $result = [], $args = [] ) {
+		if ( ! is_array( $rows ) ) {
+			return;
+		}
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['order_id'] ) || ! is_numeric( $row['order_id'] ) || (int) $row['order_id'] <= 0 ) {
+				continue;
+			}
+			$ids = array_key_exists( 'line_item_ids', $row ) ? $row['line_item_ids'] : null;
+			if ( null !== $ids && ! is_array( $ids ) ) {
+				continue;
+			}
+			$order = wc_get_order( (int) $row['order_id'] );
+			if ( ! $order instanceof WC_Order ) {
+				continue;
+			}
+			$covered = null === $ids ? null : array_map( 'intval', $ids );
+			foreach ( $order->get_items( 'line_item' ) as $item_id => $item ) {
+				if ( null === $covered || in_array( (int) $item_id, $covered, true ) ) {
+					self::move_forward( $item_id, $item, 'confirmed' );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Set a supplier line's status to $to with the time, only when that is
+	 * a step forward (Not Sent → Sent → Confirmed).
+	 *
+	 * @param int    $item_id
+	 * @param mixed  $item
+	 * @param string $to 'sent' or 'confirmed'.
+	 * @return bool Whether it was written.
+	 */
+	private static function move_forward( $item_id, $item, $to ) {
+		if ( ! self::is_ea_item( $item ) ) {
+			return false;
+		}
+		$order_of = array_flip( self::VALID_STATUSES );
+		$current  = (string) $item->get_meta( self::META_STATUS );
+		if ( ! isset( $order_of[ $current ] ) ) {
+			$current = 'not_sent';
+		}
+		if ( $order_of[ $to ] <= $order_of[ $current ] ) {
+			return false;
+		}
+		wc_update_order_item_meta( (int) $item_id, self::META_STATUS, $to );
+		wc_update_order_item_meta( (int) $item_id, self::META_STATUS_AT, current_time( 'mysql' ) );
+		return true;
 	}
 
 	// ── Orders list "EA" column ──────────────────────────────────────

@@ -91,8 +91,8 @@ order until a box takes it.
   `The cost waits here until you add the tracking number.` Once saved: `Waiting for a tracking number: $12.50 ·
   EverythingAquatic · saved 12-16-26` with **Change** and **Remove**. When a box has taken the cost the empty row is
   back, so the backordered rest can get its own. A combined order shows the row on itself; the cost is stored on the
-  order whose screen it is. No row on a local pickup, on an order that went in another order's box, or where nothing
-  is left to add a shipment for — unless a cost still waits there, so it can be seen and removed.
+  order whose screen it is. No row on a local pickup, on an order that went in another order's box, or where the box
+  has no Add Shipment (every line went by letter) — unless a cost still waits there, so it can be seen and removed.
 - **Sent by itself.** Saving a cost (ShipTracker's `fst_waiting_cost_saved`) makes every Not Sent supplier line of the
   order Sent, with the time — on a combined order, the supplier lines of its source orders. Sent and Confirmed lines
   keep their status and time; removing the cost changes no status.

@@ -82,8 +82,9 @@ if ( $from_packing && null !== $packing_data ) {
 
 // A shipping cost that waits for its tracking number (ShipTracker v1.10.2,
 // theme v1.36.2). The row is for an order that ships a box of its own and
-// still has something to put in one — or that has a cost waiting, so it
-// can still be seen and removed. While a cost waits the supplier lines are
+// shows Add Shipment (not one whose every line went by letter) — or that
+// has a cost waiting, so it can still be seen and removed. While a cost
+// waits the supplier lines are
 // marked for the Add Shipment form's tick box. With an older ShipTracker
 // none of it is printed.
 $waiting_supported = isset( $waiting_supported ) && $waiting_supported;
@@ -91,7 +92,7 @@ $waiting           = $waiting_supported && isset( $waiting ) && is_array( $waiti
 $waiting_row       = $waiting_supported
 	&& 'label' === ( $has_packing ? $packing['ship_mode']['mode'] : 'label' )
 	&& ! ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && null !== FisHotel_Theme_Pickup::box_view( $order ) )
-	&& ( $line_counts['open'] > 0 || null !== $waiting );
+	&& ( ! $letters_closed || null !== $waiting );
 $waiting_ea_ids    = null !== $waiting ? array_map( 'intval', array_column( $ea_items, 'item_id' ) ) : [];
 ?>
 <div class="fishotel-shipments-metabox"<?php echo $has_packing ? ' data-packing="' . esc_attr( wp_json_encode( $packing_data ) ) . '"' : ''; ?>>

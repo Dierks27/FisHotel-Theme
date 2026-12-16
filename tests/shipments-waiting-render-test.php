@@ -19,8 +19,8 @@
  *     EverythingAquatic · saved 12-16-26" with Change and Remove, the form
  *     hidden with the saved values in it;
  *   - no row on a local pickup or an order that went in another order's
- *     box, nor where there is no Add Shipment (unless a cost already waits:
- *     then it can still be seen and removed);
+ *     box, nor where there is no Add Shipment (every line went by letter),
+ *     unless a cost already waits: then it can still be seen and removed;
  *   - a combined order shows the row on itself;
  *   - while a cost waits: the Add Shipment form's tick box "This box is the
  *     one that cost $12.50 (EverythingAquatic)", the supplier lines carry
@@ -184,9 +184,14 @@ if ( '' === $opts['scene'] ) {
 	check( 'a local pickup: no row', false === strpos( $html, 'fhsm-waiting' ) );
 	$html = render( 'with' );
 	check( 'went in another order\'s box: no row', false === strpos( $html, 'fhsm-waiting' ) );
+	$html = render( 'letters' );
+	check( 'every line went by letter (no Add Shipment heading): no row', false === strpos( $html, '<h3>Add Shipment</h3>' ) && false === strpos( $html, 'fhsm-waiting' ) );
+
+	echo "\nEvery line shipped, nothing waiting\n";
 	$html = render( 'done' );
-	check( 'every line shipped, nothing waiting: no Add Shipment and no row', false === strpos( $html, 'id="fhsm-save-shipment"' ) && false === strpos( $html, 'fhsm-waiting' ) );
-	check( 'and no "Use the waiting cost" button', false === strpos( $html, 'fhsm-use-waiting-cost' ) );
+	check( 'the Add Shipment heading is there, with no button', false !== strpos( $html, '<h3>Add Shipment</h3>' ) && false === strpos( $html, 'id="fhsm-save-shipment"' ) );
+	check( 'the empty row is there, in the panel (a box with no cost can still get one)', false !== strpos( row( $html ), 'fhsm-waiting-save' ) && false === strpos( row( $html ), 'fhsm-waiting-saved' ) );
+	check( 'no "Use the waiting cost" button (nothing waits)', false === strpos( $html, 'fhsm-use-waiting-cost' ) );
 
 	echo "\nEvery line shipped, a cost still waiting\n";
 	$html = render( 'done-saved' );
@@ -360,11 +365,12 @@ $orders    = [
 	7207 => new WC_Order( 7207, $med_lines, [ 'shipping' => '25.00' ] ),
 	7208 => new WC_Order( 7208, $med_lines, [ 'shipping' => '25.00' ] + $ea_wait ),
 	7209 => new WC_Order( 7209, $med_lines, [ 'shipping' => '25.00', '_fst_waiting_cost' => '6.00', '_fst_waiting_cost_source' => 'EverythingAquatic', '_fst_waiting_cost_date' => '2026-12-16 11:00:00', '_fst_waiting_cost_by' => 1 ] ),
+	7210 => new WC_Order( 7210, [ 9221 => [ 'Reef Sticker', 1, 601 ] ], [ 'shipping' => '1.00' ] ),
 	7301 => new WC_Order( 7301, [ 9301 => [ 'Medication A', 1, 501 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7300 ] ),
 	7302 => new WC_Order( 7302, [ 9302 => [ 'Firefish Goby', 1, 601 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7300 ] ),
 	7300 => new WC_Order( 7300, [], [ 'sources' => [ 7301, 7302 ], '_fst_waiting_cost' => '4.25', '_fst_waiting_cost_source' => 'EverythingAquatic', '_fst_waiting_cost_date' => '2026-12-14 09:00:00', '_fst_waiting_cost_by' => 1 ] ),
 ];
-const SCENES = [ 'ea' => 7201, 'ea-saved' => 7202, 'plain' => 7203, 'plain-saved' => 7204, 'local' => 7205, 'with' => 7206, 'done' => 7207, 'done-saved' => 7208, 'split' => 7209, 'combined' => 7300 ];
+const SCENES = [ 'ea' => 7201, 'ea-saved' => 7202, 'plain' => 7203, 'plain-saved' => 7204, 'local' => 7205, 'with' => 7206, 'done' => 7207, 'done-saved' => 7208, 'split' => 7209, 'letters' => 7210, 'combined' => 7300 ];
 
 function wc_get_order( $id ) {
 	global $orders;
@@ -397,12 +403,13 @@ class FST_Shipment {
 		87 => [ 7207, '1ZTEST0000000087', [ 9201, 9202, 9203 ], null, null, null ],
 		89 => [ 7208, '1ZTEST0000000089', [ 9201, 9202, 9203 ], null, null, null ],
 		88 => [ 7209, '1ZTEST0000000088', [ 9201, 9203 ], null, '14.20', 'EverythingAquatic' ],
+		93 => [ 7210, 'TESTLETTER0000000093', [ 9221 ], null, null, null, 'usps_letter' ],
 	];
 	public static function get_by_order( $order_id ) {
 		$rows = [];
 		foreach ( self::ROWS as $id => $r ) {
 			if ( $r[0] === (int) $order_id ) {
-				$rows[] = (object) [ 'id' => $id, 'order_id' => $r[0], 'tracking_number' => $r[1], 'line_item_ids' => $r[2], 'status' => 'in_transit', 'carrier' => 'ups' ];
+				$rows[] = (object) [ 'id' => $id, 'order_id' => $r[0], 'tracking_number' => $r[1], 'line_item_ids' => $r[2], 'status' => 'in_transit', 'carrier' => isset( $r[6] ) ? $r[6] : 'ups' ];
 			}
 		}
 		return $rows;
@@ -410,7 +417,7 @@ class FST_Shipment {
 	public static function get_order_boxes( $order_ids ) {
 		$boxes = [];
 		foreach ( self::ROWS as $id => $r ) {
-			if ( in_array( $r[0], array_map( 'intval', (array) $order_ids ), true ) ) {
+			if ( ! isset( $r[6] ) && in_array( $r[0], array_map( 'intval', (array) $order_ids ), true ) ) {
 				$boxes[] = [
 					'tracking_number' => $r[1], 'label_cost' => $r[4], 'box_weight' => null, 'box_dims' => $r[3], 'label_source' => $r[5],
 					'shared_box' => false, 'order_ids' => [ $r[0] ], 'shipment_ids' => [ $id ], 'materials' => null, 'materials_total' => null, 'total_cost' => $r[4],
@@ -420,6 +427,11 @@ class FST_Shipment {
 		return $boxes;
 	}
 	public static function get_box_cost( $tracking_number ) { return null; }
+}
+class FST_Letters {
+	public static function get_by_shipment( $shipment_id ) {
+		return 93 === (int) $shipment_id ? (object) [ 'id' => 593, 'shipment_id' => 93, 'contents' => 'sticker', 'state' => 'active', 'mailed_at' => '2026-12-15 09:00:00' ] : null;
+	}
 }
 class FST_Carrier {
 	public static function get_status_color( $status ) { return '#2271b1'; }

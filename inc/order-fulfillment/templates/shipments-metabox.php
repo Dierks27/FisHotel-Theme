@@ -81,19 +81,22 @@ if ( $from_packing && null !== $packing_data ) {
 }
 
 // A shipping cost that waits for its tracking number (ShipTracker v1.10.2,
-// theme v1.36.2). The row is for an order that ships a box of its own and
-// shows Add Shipment (not one whose every line went by letter) — or that
-// has a cost waiting, so it can still be seen and removed. While a cost
-// waits the supplier lines are
-// marked for the Add Shipment form's tick box. With an older ShipTracker
-// none of it is printed.
+// theme v1.36.2). A cost can be saved for an order that ships a box of its
+// own (not a local pickup, not one that went in another order's box) and
+// shows Add Shipment (not one whose every line went by letter). A cost
+// that waits is always shown, with Change and Remove, wherever this box is
+// drawn; the Add Shipment form's tick box, a card's "Use the waiting cost"
+// and the supplier lines' marks for the tick box only where the cost can
+// go on a box ($waiting_use). With an older ShipTracker none of it is
+// printed.
 $waiting_supported = isset( $waiting_supported ) && $waiting_supported;
 $waiting           = $waiting_supported && isset( $waiting ) && is_array( $waiting ) ? $waiting : null;
-$waiting_row       = $waiting_supported
+$waiting_open      = $waiting_supported
 	&& 'label' === ( $has_packing ? $packing['ship_mode']['mode'] : 'label' )
-	&& ! ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && null !== FisHotel_Theme_Pickup::box_view( $order ) )
-	&& ( ! $letters_closed || null !== $waiting );
-$waiting_ea_ids    = null !== $waiting ? array_map( 'intval', array_column( $ea_items, 'item_id' ) ) : [];
+	&& ! ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && null !== FisHotel_Theme_Pickup::box_view( $order ) );
+$waiting_use       = $waiting_open && null !== $waiting;
+$waiting_row       = ( $waiting_open && ! $letters_closed ) || null !== $waiting;
+$waiting_ea_ids    = $waiting_use ? array_map( 'intval', array_column( $ea_items, 'item_id' ) ) : [];
 ?>
 <div class="fishotel-shipments-metabox"<?php echo $has_packing ? ' data-packing="' . esc_attr( wp_json_encode( $packing_data ) ) . '"' : ''; ?>>
 
@@ -242,7 +245,7 @@ $waiting_ea_ids    = null !== $waiting ? array_map( 'intval', array_column( $ea_
 						// A box recorded without a size is offered Packing's box; a recorded size stays.
 						$card_key     = isset( $cost_cards[ $ship_id ]['box']['tracking_number'] ) ? FisHotel_Shipment_Cost::box_key( $cost_cards[ $ship_id ]['box']['tracking_number'] ) : '';
 						$card_packing = $from_packing && 'plan' === $from_packing['state'] && '' !== $card_key && isset( $from_packing['cards'][ $card_key ] ) ? $from_packing['cards'][ $card_key ] : null;
-						FisHotel_Shipments_Metabox::render_shipment_cost( $ship_id, $cost_cards[ $ship_id ], $cost_boxes, $cost_sources, $has_packing && isset( $packing['cards'][ $ship_id ] ) ? $packing['cards'][ $ship_id ] : null, $card_packing, $waiting );
+						FisHotel_Shipments_Metabox::render_shipment_cost( $ship_id, $cost_cards[ $ship_id ], $cost_boxes, $cost_sources, $has_packing && isset( $packing['cards'][ $ship_id ] ) ? $packing['cards'][ $ship_id ] : null, $card_packing, $waiting_use ? $waiting : null );
 						?>
 					<?php endif; ?>
 					<div class="fhsm-shipment-actions">
@@ -497,7 +500,7 @@ $waiting_ea_ids    = null !== $waiting ? array_map( 'intval', array_column( $ea_
 						<strong><?php esc_html_e( 'What this box cost to ship', 'fishotel' ); ?></strong>
 						<span class="description"><?php esc_html_e( '(optional — it can be added later)', 'fishotel' ); ?></span>
 					</p>
-<?php if ( null !== $waiting ) { FisHotel_Shipments_Metabox::render_waiting_use( $waiting, ! empty( $ea_items ) ); } ?>
+<?php if ( $waiting_use ) { FisHotel_Shipments_Metabox::render_waiting_use( $waiting, ! empty( $ea_items ) ); } ?>
 					<?php
 					// A source order packed with a combined box: its box is on that
 					// order. (One tag with the fields: nothing is printed between

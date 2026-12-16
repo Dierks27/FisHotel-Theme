@@ -20,8 +20,12 @@
  *     hidden with the saved values in it;
  *   - no row on a local pickup or an order that went in another order's
  *     box, nor where there is no Add Shipment (every line went by letter),
- *     unless a cost already waits: then it can still be seen and removed;
- *   - a combined order shows the row on itself;
+ *     unless a cost already waits: then it is always shown with Change and
+ *     Remove (also on the theme's own local pickup), and only the tick box
+ *     and the card button are left out where the cost cannot be used;
+ *   - a combined order shows the row on itself; "Use the waiting cost"
+ *     carries data-waiting-order-id, the order whose cost it names (the
+ *     combined order on a combined order's card);
  *   - while a cost waits: the Add Shipment form's tick box "This box is the
  *     one that cost $12.50 (EverythingAquatic)", the supplier lines carry
  *     data-ea="1", a box card with no label cost has "Use the waiting cost
@@ -214,6 +218,31 @@ if ( '' === $opts['scene'] ) {
 	check( 'the row is in its own EverythingAquatic panel', '' !== $row && false !== strpos( part( $html, '<div class="fhsm-ea-panel">', '<div class="fhsm-shipments-list">' ), '<div class="fhsm-waiting"' ) );
 	check( 'reading the cost stored on the combined order', false !== strpos( words( $row ), '$4.25' ) );
 
+	echo "\nA cost that waits is always shown, with Change and Remove (round 2)\n";
+	foreach ( [ 'pickup-saved' => 'a local pickup (theme)', 'with-saved' => 'went in another order\'s box', 'letters-saved' => 'every line went by letter' ] as $scene => $what ) {
+		$html = render( $scene );
+		$row  = row( $html );
+		check( "$what: the saved row is shown", false !== strpos( $row, 'fhsm-waiting-saved' ) && false !== strpos( words( $row ), 'Waiting for a tracking number: $12.50' ), words( $row ) );
+		check( "$what: with Change and Remove", false !== strpos( $row, 'fhsm-waiting-change' ) && false !== strpos( $row, 'fhsm-waiting-remove' ) );
+		check( "$what: no tick box on Add Shipment (the cost cannot be used here)", false === strpos( $html, 'id="fhsm-use-waiting"' ) );
+		check( "$what: no \"Use the waiting cost\" button", false === strpos( $html, 'fhsm-use-waiting-cost' ) );
+		check( "$what: no data-ea on the lines", false === strpos( $html, 'data-ea=' ) );
+	}
+	$html = render( 'pickup-saved' );
+	check( 'a local pickup (theme): the row once, in the supplier panel', 1 === substr_count( $html, '<div class="fhsm-waiting"' ) && false !== strpos( part( $html, '<div class="fhsm-ea-panel">', '<div class="fhsm-shipments-list">' ), '<div class="fhsm-waiting"' ) );
+	check( 'a local pickup (theme): its box card with no cost has no button either', false !== strpos( $html, 'data-shipment-id="96"' ) && false === strpos( $html, 'fhsm-use-waiting-cost' ) );
+	$html = render( 'pickup' );
+	check( 'a local pickup (theme) with nothing waiting: no row', false === strpos( $html, 'fhsm-waiting' ) );
+
+	echo "\n\"Use the waiting cost\" names the order whose cost it shows (round 2)\n";
+	$html   = render( 'done-saved' );
+	$button = part( $html, '<button type="button" class="button fhsm-use-waiting-cost"', '>' );
+	check( 'an order\'s own card: data-waiting-order-id is the order', false !== strpos( $button, 'data-waiting-order-id="7208"' ), $button );
+	$html   = render( 'combined-box' );
+	$button = part( $html, '<button type="button" class="button fhsm-use-waiting-cost"', '</button>' );
+	check( 'a combined order\'s card: the button is there with the combined order\'s amount', 'Use the waiting cost ($4.25)' === words( $button . '</button>' ), words( $button . '</button>' ) );
+	check( 'a combined order\'s card: data-waiting-order-id is the combined order, not the source', false !== strpos( $button, 'data-waiting-order-id="7310"' ) && false !== strpos( $button, 'data-shipment-id="95"' ), $button );
+
 	echo "\nAn older ShipTracker (no set_waiting_cost): the box of 1.36.1\n";
 	// sha256 of theme 1.36.1's output for these scenes (tests/shipments-waiting-render-test.php
 	// rendering db329974774d with --st=old --sources=ea).
@@ -369,8 +398,27 @@ $orders    = [
 	7301 => new WC_Order( 7301, [ 9301 => [ 'Medication A', 1, 501 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7300 ] ),
 	7302 => new WC_Order( 7302, [ 9302 => [ 'Firefish Goby', 1, 601 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7300 ] ),
 	7300 => new WC_Order( 7300, [], [ 'sources' => [ 7301, 7302 ], '_fst_waiting_cost' => '4.25', '_fst_waiting_cost_source' => 'EverythingAquatic', '_fst_waiting_cost_date' => '2026-12-14 09:00:00', '_fst_waiting_cost_by' => 1 ] ),
+	// Round 2: a cost waiting where it cannot be used, and a combined order with a box.
+	7212 => new WC_Order( 7212, $med_lines, [ 'shipping' => '0.00', 'theme_pickup' => 1 ] + $ea_wait ),
+	7213 => new WC_Order( 7213, $med_lines, [ 'shipping' => '0.00', 'theme_pickup' => 1 ] ),
+	7214 => new WC_Order( 7214, $med_lines, [ 'shipping' => '0.00', '_fst_ship_mode' => 'with_order', '_fst_ship_with_order' => 7203 ] + $ea_wait ),
+	7215 => new WC_Order( 7215, [ 9231 => [ 'Reef Sticker', 1, 601 ] ], [ 'shipping' => '1.00' ] + $ea_wait ),
+	7311 => new WC_Order( 7311, [ 9311 => [ 'Medication A', 1, 501 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7310 ] ),
+	7312 => new WC_Order( 7312, [ 9312 => [ 'Firefish Goby', 1, 601 ] ], [ 'shipping' => '25.00', '_fishotel_fulfilled_by_order' => 7310 ] ),
+	7310 => new WC_Order( 7310, [], [ 'sources' => [ 7311, 7312 ], '_fst_waiting_cost' => '4.25', '_fst_waiting_cost_source' => 'EverythingAquatic', '_fst_waiting_cost_date' => '2026-12-14 09:00:00', '_fst_waiting_cost_by' => 1 ] ),
 ];
-const SCENES = [ 'ea' => 7201, 'ea-saved' => 7202, 'plain' => 7203, 'plain-saved' => 7204, 'local' => 7205, 'with' => 7206, 'done' => 7207, 'done-saved' => 7208, 'split' => 7209, 'letters' => 7210, 'combined' => 7300 ];
+// The theme's own local pickup (FisHotel_Theme_Pickup, theme 1.33.0), only in its scenes.
+if ( in_array( $opts['scene'], [ 'pickup', 'pickup-saved' ], true ) ) {
+	class FisHotel_Theme_Pickup {
+		public static function box_view( $order ) {
+			if ( ! $order instanceof WC_Order || ! $order->get_meta( 'theme_pickup' ) ) {
+				return null;
+			}
+			return [ 'date' => '', 'day_text' => 'Pickup day: not chosen yet — set it in the date box.', 'button' => true, 'open' => true, 'unpaid' => false, 'nonce' => 'nonce' ];
+		}
+	}
+}
+const SCENES = [ 'ea' => 7201, 'ea-saved' => 7202, 'plain' => 7203, 'plain-saved' => 7204, 'local' => 7205, 'with' => 7206, 'done' => 7207, 'done-saved' => 7208, 'split' => 7209, 'letters' => 7210, 'combined' => 7300, 'pickup-saved' => 7212, 'pickup' => 7213, 'with-saved' => 7214, 'letters-saved' => 7215, 'combined-box' => 7310 ];
 
 function wc_get_order( $id ) {
 	global $orders;
@@ -404,6 +452,9 @@ class FST_Shipment {
 		89 => [ 7208, '1ZTEST0000000089', [ 9201, 9202, 9203 ], null, null, null ],
 		88 => [ 7209, '1ZTEST0000000088', [ 9201, 9203 ], null, '14.20', 'EverythingAquatic' ],
 		93 => [ 7210, 'TESTLETTER0000000093', [ 9221 ], null, null, null, 'usps_letter' ],
+		94 => [ 7215, 'TESTLETTER0000000094', [ 9231 ], null, null, null, 'usps_letter' ],
+		95 => [ 7311, '1ZTEST0000000095', [ 9311 ], null, null, null ],
+		96 => [ 7212, '1ZTEST0000000096', [ 9203 ], null, null, null ],
 	];
 	public static function get_by_order( $order_id ) {
 		$rows = [];
@@ -430,7 +481,7 @@ class FST_Shipment {
 }
 class FST_Letters {
 	public static function get_by_shipment( $shipment_id ) {
-		return 93 === (int) $shipment_id ? (object) [ 'id' => 593, 'shipment_id' => 93, 'contents' => 'sticker', 'state' => 'active', 'mailed_at' => '2026-12-15 09:00:00' ] : null;
+		return in_array( (int) $shipment_id, [ 93, 94 ], true ) ? (object) [ 'id' => 500 + (int) $shipment_id, 'shipment_id' => (int) $shipment_id, 'contents' => 'sticker', 'state' => 'active', 'mailed_at' => '2026-12-15 09:00:00' ] : null;
 	}
 }
 class FST_Carrier {

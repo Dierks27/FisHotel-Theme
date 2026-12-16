@@ -74,8 +74,11 @@
  * $12.50" (posted as use_waiting_cost=1), a box with no label cost has
  * "Use the waiting cost ($12.50)" (fst_set_label_cost), and the line under
  * the list says so. ShipTracker moves the cost onto the box; the panel's
- * statuses follow by themselves (FisHotel_EA_Status). Against an older
- * ShipTracker none of it is rendered and the box is the one of v1.36.1.
+ * statuses follow by themselves (FisHotel_EA_Status). A cost that waits is
+ * shown with Change and Remove wherever the box is drawn (also on a local
+ * pickup); the tick box and the card button only where it can go on a box.
+ * Against an older ShipTracker none of it is rendered and the box is the
+ * one of v1.36.1.
  *
  * Kill switch: define( 'FISHOTEL_NEW_SHIPMENTS_UI_OFF', true ) in wp-config.php
  * disables this UI and restores Phase 1 + the default ShipTracker widget.
@@ -847,7 +850,9 @@ class FisHotel_Shipments_Metabox {
 	 *                                 (FisHotel_Packing_Prefill::entry()). Only a box recorded
 	 *                                 without a size gets the offer: a record is never replaced.
 	 * @param array|null $waiting      The cost waiting on the order (waiting_cost(), v1.36.2):
-	 *                                 a box with no label cost offers to take it.
+	 *                                 a box with no label cost offers to take it; the button
+	 *                                 names the order it waits on (data-waiting-order-id).
+	 *                                 null where the cost cannot go on a box.
 	 */
 	public static function render_shipment_cost( $shipment_id, array $card, array $boxes, array $sources, $packing = null, $from_packing = null, $waiting = null ) {
 		$shipment_id = (int) $shipment_id;
@@ -896,7 +901,7 @@ class FisHotel_Shipments_Metabox {
 			</p>
 <?php if ( null === $about['cost'] && is_array( $waiting ) ) : // v1.36.2: only while a cost waits — else the card of v1.36.1. ?>
 			<p class="fhsm-cost-waiting">
-				<button type="button" class="button fhsm-use-waiting-cost" data-shipment-id="<?php echo esc_attr( $shipment_id ); ?>">
+				<button type="button" class="button fhsm-use-waiting-cost" data-shipment-id="<?php echo esc_attr( $shipment_id ); ?>"<?php echo ! empty( $waiting['order_id'] ) ? ' data-waiting-order-id="' . esc_attr( (string) (int) $waiting['order_id'] ) . '"' : ''; ?>>
 					<?php
 					printf(
 						/* translators: %s amount, e.g. $12.50 */
@@ -1694,7 +1699,9 @@ class FisHotel_Shipments_Metabox {
 	 *
 	 * @param WC_Order $order
 	 * @return array|null label_cost ("12.50"), label_source (string, '' = none), date
-	 *                    (stored "2026-12-16 10:15:00" or ''); null when nothing waits.
+	 *                    (stored "2026-12-16 10:15:00" or ''), order_id (the order it
+	 *                    waits on: what a card's "Use the waiting cost" sends as
+	 *                    waiting_from_order_id); null when nothing waits.
 	 */
 	public static function waiting_cost( WC_Order $order ) {
 		$raw = FST_Waiting_Cost::describe( $order );
@@ -1705,6 +1712,7 @@ class FisHotel_Shipments_Metabox {
 			'label_cost'   => number_format( (float) $raw['label_cost'], 2, '.', '' ),
 			'label_source' => isset( $raw['label_source'] ) && is_scalar( $raw['label_source'] ) ? trim( (string) $raw['label_source'] ) : '',
 			'date'         => isset( $raw['date'] ) && is_scalar( $raw['date'] ) ? trim( (string) $raw['date'] ) : '',
+			'order_id'     => (int) $order->get_id(),
 		];
 	}
 

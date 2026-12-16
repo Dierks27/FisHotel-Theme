@@ -533,3 +533,62 @@
 .fhsm-message-success {
 	color: #5aaa78;
 }
+
+/* ── A shipping cost that waits for its tracking number (v1.36.2) ── */
+/* No colours of their own: the row takes its text and background from the
+   panel or block it sits in, so it reads the same in the dark admin skin. */
+.fhsm-waiting {
+	margin: 10px 0 0;
+	padding: 8px 0 0;
+	border-top: 1px dashed;
+}
+.fhsm-waiting[data-place="plain"] {
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border: 1px dashed;
+	border-radius: 3px;
+}
+.fhsm-waiting-form[hidden] {
+	display: none;
+}
+.fhsm-waiting-fields,
+.fhsm-waiting-saved {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+	margin: 0 0 4px;
+}
+.fhsm-waiting-fields label {
+	font-weight: 600;
+}
+.fhsm-waiting-fields .fhsm-waiting-amount {
+	width: 7em;
+}
+.fhsm-waiting-help {
+	margin: 0 0 4px;
+}
+.fhsm-waiting .fhsm-message {
+	display: block;
+	margin-left: 0;
+}
+.fhsm-waiting .fhsm-message:empty {
+	display: none;
+}
+.fhsm-use-waiting {
+	margin: 0 0 8px;
+}
+.fhsm-use-waiting label {
+	font-weight: 600;
+}
+/* The form's own cost and source while they show the waiting ones. */
+.fhsm-new-cost .fhsm-cost-amount[readonly],
+.fhsm-new-cost .fhsm-cost-source:disabled {
+	background-color: transparent;
+	color: inherit;
+	border-style: dashed;
+	opacity: 1;
+}
+.fhsm-cost-waiting {
+	margin: 4px 0 0;
+}

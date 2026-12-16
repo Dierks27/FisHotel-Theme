@@ -22,6 +22,9 @@
  *                              does not record packing (before its v1.9.18)
  *   ?array   $from_packing     FisHotel_Packing_Prefill::for_order(); null when the FisHotel Misc
  *                              plugin's Packing section has no plan for the order (or is not there)
+ *   bool     $waiting_supported ShipTracker keeps a shipping cost on the order until a box takes
+ *                              it (its v1.10.2; theme v1.36.2)
+ *   ?array   $waiting          FisHotel_Shipments_Metabox::waiting_cost(): what waits now, or null
  */
 defined( 'ABSPATH' ) || exit;
 
@@ -76,6 +79,20 @@ $packing_with = $from_packing && 'folded' === $from_packing['state'] ? $from_pac
 if ( $from_packing && null !== $packing_data ) {
 	$packing_data['bagNote'] = $from_packing['bag_note'];
 }
+
+// A shipping cost that waits for its tracking number (ShipTracker v1.10.2,
+// theme v1.36.2). The row is for an order that ships a box of its own and
+// still has something to put in one — or that has a cost waiting, so it
+// can still be seen and removed. While a cost waits the supplier lines are
+// marked for the Add Shipment form's tick box. With an older ShipTracker
+// none of it is printed.
+$waiting_supported = isset( $waiting_supported ) && $waiting_supported;
+$waiting           = $waiting_supported && isset( $waiting ) && is_array( $waiting ) ? $waiting : null;
+$waiting_row       = $waiting_supported
+	&& 'label' === ( $has_packing ? $packing['ship_mode']['mode'] : 'label' )
+	&& ! ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && null !== FisHotel_Theme_Pickup::box_view( $order ) )
+	&& ( $line_counts['open'] > 0 || null !== $waiting );
+$waiting_ea_ids    = null !== $waiting ? array_map( 'intval', array_column( $ea_items, 'item_id' ) ) : [];
 ?>
 <div class="fishotel-shipments-metabox"<?php echo $has_packing ? ' data-packing="' . esc_attr( wp_json_encode( $packing_data ) ) . '"' : ''; ?>>
 
@@ -132,6 +149,7 @@ if ( $from_packing && null !== $packing_data ) {
 				<button type="button" class="button fhsm-ea-bulk" data-status="confirmed"><?php esc_html_e( 'Mark Selected as Confirmed', 'fishotel' ); ?></button>
 				<span class="fhsm-message fhsm-ea-message" aria-live="polite"></span>
 			</div>
+<?php if ( $waiting_row ) { FisHotel_Shipments_Metabox::render_waiting_cost( 'ea', $waiting, $cost_sources ); } ?>
 		</div>
 	<?php endif; ?>
 
@@ -223,7 +241,7 @@ if ( $from_packing && null !== $packing_data ) {
 						// A box recorded without a size is offered Packing's box; a recorded size stays.
 						$card_key     = isset( $cost_cards[ $ship_id ]['box']['tracking_number'] ) ? FisHotel_Shipment_Cost::box_key( $cost_cards[ $ship_id ]['box']['tracking_number'] ) : '';
 						$card_packing = $from_packing && 'plan' === $from_packing['state'] && '' !== $card_key && isset( $from_packing['cards'][ $card_key ] ) ? $from_packing['cards'][ $card_key ] : null;
-						FisHotel_Shipments_Metabox::render_shipment_cost( $ship_id, $cost_cards[ $ship_id ], $cost_boxes, $cost_sources, $has_packing && isset( $packing['cards'][ $ship_id ] ) ? $packing['cards'][ $ship_id ] : null, $card_packing );
+						FisHotel_Shipments_Metabox::render_shipment_cost( $ship_id, $cost_cards[ $ship_id ], $cost_boxes, $cost_sources, $has_packing && isset( $packing['cards'][ $ship_id ] ) ? $packing['cards'][ $ship_id ] : null, $card_packing, $waiting );
 						?>
 					<?php endif; ?>
 					<div class="fhsm-shipment-actions">
@@ -286,7 +304,7 @@ if ( $from_packing && null !== $packing_data ) {
 
 		<?php // A local pickup or an order that went in another box has its own line, printed with the mark. ?>
 		<?php if ( $cost_supported && is_array( $cost_summary ) && 'label' === $ship_mode ) : ?>
-			<?php FisHotel_Shipments_Metabox::render_cost_summary( $cost_summary ); ?>
+			<?php FisHotel_Shipments_Metabox::render_cost_summary( $cost_summary, $waiting ); ?>
 		<?php endif; ?>
 	</div>
 
@@ -299,6 +317,7 @@ if ( $from_packing && null !== $packing_data ) {
 <?php if ( ! $is_fulfillment && class_exists( 'FisHotel_Theme_Pickup' ) && ! empty( FisHotel_Theme_Pickup::box_view( $order )['open'] ) ) : // Local pickup (v1.33.0), not yet finished. ?>
 		<p class="description fhsm-pickup-note"><?php esc_html_e( 'This order is a local pickup. To ship it instead, see the date box.', 'fishotel' ); ?></p>
 <?php endif; ?>
+<?php if ( $waiting_row && empty( $ea_items ) ) { FisHotel_Shipments_Metabox::render_waiting_cost( 'plain', $waiting, $cost_sources ); } ?>
 <?php if ( $letters_closed ) : ?>
 		<p><strong><?php esc_html_e( 'Items on this order:', 'fishotel' ); ?></strong></p>
 <?php else : ?>
@@ -412,6 +431,9 @@ if ( $from_packing && null !== $packing_data ) {
 <?php if ( $not_in_box ) : ?>
 								data-not-shipped="1"
 <?php endif; ?>
+<?php if ( in_array( (int) $item_id, $waiting_ea_ids, true ) ) : ?>
+								data-ea="1"
+<?php endif; ?>
 								<?php if ( $has_packing ) : ?>
 									data-fish="<?php echo esc_attr( isset( $packing['item_fish'][ (int) $item_id ] ) ? $packing['item_fish'][ (int) $item_id ] : '0' ); ?>"
 								<?php endif; ?>
@@ -474,6 +496,7 @@ if ( $from_packing && null !== $packing_data ) {
 						<strong><?php esc_html_e( 'What this box cost to ship', 'fishotel' ); ?></strong>
 						<span class="description"><?php esc_html_e( '(optional — it can be added later)', 'fishotel' ); ?></span>
 					</p>
+<?php if ( null !== $waiting ) { FisHotel_Shipments_Metabox::render_waiting_use( $waiting, ! empty( $ea_items ) ); } ?>
 					<?php
 					// A source order packed with a combined box: its box is on that
 					// order. (One tag with the fields: nothing is printed between

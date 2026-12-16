@@ -35,6 +35,14 @@
  *     that order → wp_ajax_fst_set_ship_mode.
  *   - Re-check / Remove → wp_ajax_fst_recheck_tracking / fst_remove_tracking.
  *   - EA Status dropdown + bulk actions → wp_ajax_fishotel_ea_status_update.
+ *   - A shipping cost that waits for its tracking number (only rendered when
+ *     ShipTracker v1.10.2+ keeps one): the row saves, changes and removes
+ *     it → wp_ajax_fst_set_waiting_cost; while it waits, Add Shipment's
+ *     "This box is the one that cost $12.50" posts use_waiting_cost=1 (no
+ *     label cost) and follows the lines ticked until it is clicked, and a
+ *     box with no label cost can take it → wp_ajax_fst_set_label_cost with
+ *     use_waiting_cost=1. A success draws the page again; a refusal shows
+ *     ShipTracker's sentence and keeps what was typed.
  *
  * The helpers above the jQuery block are pure and exported for
  * `node tests/admin-shipments.test.js` and
@@ -905,6 +913,118 @@
 		return ids;
 	}
 
+	// ── Waiting cost helpers (pure) ─────────────────────────────────────
+
+	/**
+	 * Whether "This box is the one that cost $12.50" is ticked: as the
+	 * person left it once they clicked it (`touched`); else ticked when a
+	 * ticked line is a supplier line, when the order has no supplier lines,
+	 * or when nothing is ticked yet — unticked when lines are ticked and none
+	 * of them is a supplier line.
+	 *
+	 * @param {Object} o { lines: [ { checked, ea } ], hasEa, touched, current }
+	 * @return {boolean}
+	 */
+	function waitingTickStart( o ) {
+		o = o || {};
+		if ( o.touched ) {
+			return !! o.current;
+		}
+		if ( ! o.hasEa ) {
+			return true;
+		}
+		var ticked = ( o.lines || [] ).filter( function ( line ) {
+			return line && line.checked;
+		} );
+		if ( ! ticked.length ) {
+			return true;
+		}
+		return ticked.some( function ( line ) {
+			return !! line.ea;
+		} );
+	}
+
+	/**
+	 * What Add Shipment posts besides the tracking number and lines: with the
+	 * tick, use_waiting_cost=1 and no label cost or source of its own (the
+	 * form only shows the waiting ones); without it, the fields as given.
+	 */
+	function waitingAddFields( fields, useWaiting ) {
+		var out = {};
+		Object.keys( fields || {} ).forEach( function ( key ) {
+			out[ key ] = fields[ key ];
+		} );
+		if ( useWaiting ) {
+			delete out.label_cost;
+			delete out.label_source;
+			out.use_waiting_cost = '1';
+		}
+		return out;
+	}
+
+	/**
+	 * The row's Save: fst_set_waiting_cost with the amount as typed (and the
+	 * source, when the row has a dropdown). null when no amount is typed —
+	 * removing is its own button.
+	 *
+	 * @param {Object} v { nonce, orderId, cost, source (null = no dropdown) }
+	 */
+	function waitingSaveRequest( v ) {
+		v = v || {};
+		var cost = clean( v.cost );
+		if ( ! cost ) {
+			return null;
+		}
+		var out = {
+			action:     'fst_set_waiting_cost',
+			nonce:      clean( v.nonce ),
+			order_id:   clean( v.orderId ),
+			label_cost: cost
+		};
+		if ( v.source !== undefined && v.source !== null ) {
+			out.label_source = clean( v.source );
+		}
+		return out;
+	}
+
+	/** The row's Remove: the same action with an empty cost. */
+	function waitingRemoveRequest( v ) {
+		v = v || {};
+		return {
+			action:     'fst_set_waiting_cost',
+			nonce:      clean( v.nonce ),
+			order_id:   clean( v.orderId ),
+			label_cost: ''
+		};
+	}
+
+	/** "Use the waiting cost" on a box with no label cost. */
+	function useWaitingRequest( v ) {
+		v = v || {};
+		return {
+			action:           'fst_set_label_cost',
+			nonce:            clean( v.nonce ),
+			shipment_id:      clean( v.shipmentId ),
+			use_waiting_cost: '1'
+		};
+	}
+
+	/**
+	 * What the box shows after ShipTracker answers: its sentence; a success
+	 * draws the page again (the box then shows the server's state), a
+	 * refusal keeps everything as typed.
+	 */
+	function waitingAnswer( response, fallback ) {
+		if ( response && response.success ) {
+			return {
+				ok:     true,
+				text:   ( response.data && typeof response.data.message === 'string' && response.data.message ) ? response.data.message : fallback,
+				reload: true
+			};
+		}
+		return { ok: false, text: responseError( response, fallback ), reload: false };
+	}
+
 	if ( typeof module === 'object' && module && module.exports ) {
 		module.exports = {
 			SOURCE_KEY:       SOURCE_KEY,
@@ -949,7 +1069,13 @@
 			sharedBoxQuestion: sharedBoxQuestion,
 			shipModeFields:   shipModeFields,
 			pickupCollectedFields: pickupCollectedFields,
-			shipModeActionsHidden: shipModeActionsHidden
+			shipModeActionsHidden: shipModeActionsHidden,
+			waitingTickStart: waitingTickStart,
+			waitingAddFields: waitingAddFields,
+			waitingSaveRequest: waitingSaveRequest,
+			waitingRemoveRequest: waitingRemoveRequest,
+			useWaitingRequest: useWaitingRequest,
+			waitingAnswer:    waitingAnswer
 		};
 	}
 
@@ -1083,6 +1209,8 @@
 		var $newCost   = $box.find( '.fhsm-new-cost' );
 		var $newFields = $newCost.find( '.fhsm-cost-fields' );
 		var $newSource = $newFields.find( '.fhsm-cost-source' );
+		// Only while a shipping cost waits (ShipTracker v1.10.2+).
+		var $useWaiting = $newCost.find( '#fhsm-use-waiting' );
 
 		// ── Packing ─────────────────────────────────────────────────────
 
@@ -1786,7 +1914,9 @@
 			} ).get() );
 			// Empty when ShipTracker does not record costs (no inputs rendered).
 			var costValues = readCostValues( $newFields );
-			var costFields = addCostFields( costValues );
+			// While a cost waits and "This box is the one that cost …" is
+			// ticked, ShipTracker puts that cost on the box (use_waiting_cost).
+			var costFields = waitingAddFields( addCostFields( costValues ), $useWaiting.length > 0 && $useWaiting.prop( 'checked' ) );
 			// The form is still on the box Packing filled in: nobody chose it
 			// for this tracking number.
 			var prefilled  = !! ( costValues.boxPrefilled && costFields.box_dims );
@@ -1956,6 +2086,120 @@
 				$row.find( '.fhsm-ea-status' ).val( newStatus ).trigger( 'change' );
 			} );
 		} );
+
+		// ── A shipping cost that waits for its tracking number ──────────
+
+		// Send one of the waiting cost's requests; a success draws the page
+		// again, a refusal shows ShipTracker's sentence and keeps the rest.
+		function waitingPost( data, $btn, $msg, fallback ) {
+			$btn.prop( 'disabled', true );
+			setMessage( $msg, 'Saving…', '' );
+			$.post( window.ajaxurl, data ).done( function ( response ) {
+				var answer = waitingAnswer( response, fallback );
+				setMessage( $msg, answer.text, answer.ok ? 'success' : 'error' );
+				if ( answer.reload ) {
+					setTimeout( function () { window.location.reload(); }, 600 );
+				} else {
+					$btn.prop( 'disabled', false );
+				}
+			} ).fail( function ( xhr ) {
+				setMessage( $msg, responseError( xhr ? xhr.responseJSON : null, 'Network error — please retry.' ), 'error' );
+				$btn.prop( 'disabled', false );
+			} );
+		}
+
+		$box.on( 'click', '.fhsm-waiting-change', function () {
+			var $form  = $box.find( '#fhsm-waiting-form' );
+			var opened = $form.prop( 'hidden' );
+			$form.prop( 'hidden', ! opened );
+			$( this ).attr( 'aria-expanded', opened ? 'true' : 'false' );
+			if ( opened ) {
+				$form.find( '.fhsm-waiting-amount' ).trigger( 'focus' );
+			}
+		} );
+
+		$box.on( 'click', '.fhsm-waiting-save', function () {
+			var $wait   = $( this ).closest( '.fhsm-waiting' );
+			var $source = $wait.find( '.fhsm-waiting-source' );
+			var data    = waitingSaveRequest( {
+				nonce:   nonce,
+				orderId: orderId,
+				cost:    $wait.find( '.fhsm-waiting-amount' ).val(),
+				source:  $source.length ? $source.val() : null
+			} );
+			if ( ! data ) {
+				setMessage( $wait.find( '.fhsm-waiting-message' ), 'Type the amount first.', 'error' );
+				$wait.find( '.fhsm-waiting-amount' ).trigger( 'focus' );
+				return;
+			}
+			waitingPost( data, $( this ), $wait.find( '.fhsm-waiting-message' ), 'Could not save the shipping cost.' );
+		} );
+
+		$box.on( 'click', '.fhsm-waiting-remove', function () {
+			var $wait = $( this ).closest( '.fhsm-waiting' );
+			waitingPost( waitingRemoveRequest( { nonce: nonce, orderId: orderId } ), $( this ), $wait.find( '.fhsm-waiting-message' ), 'Could not remove the shipping cost.' );
+		} );
+
+		$box.on( 'keydown', '.fhsm-waiting input', function ( e ) {
+			// Enter in the amount saves the row, never the whole order form.
+			if ( e.key === 'Enter' ) {
+				e.preventDefault();
+				$( this ).closest( '.fhsm-waiting' ).find( '.fhsm-waiting-save' ).trigger( 'click' );
+			}
+		} );
+
+		$box.on( 'click', '.fhsm-use-waiting-cost', function () {
+			var $btn = $( this );
+			waitingPost( useWaitingRequest( { nonce: nonce, shipmentId: $btn.data( 'shipment-id' ) } ), $btn, $btn.closest( '.fhsm-cost-waiting' ).find( '.fhsm-cost-waiting-message' ), 'Could not use the waiting cost.' );
+		} );
+
+		// Add Shipment's "This box is the one that cost …": while it is
+		// ticked the form's own cost and source show the waiting ones and
+		// cannot be changed; unticked they are what the person had there.
+		var useTouched = false;
+		function waitingFormShow() {
+			if ( ! $useWaiting.length ) {
+				return;
+			}
+			var on      = $useWaiting.prop( 'checked' );
+			var $amount = $newFields.find( '.fhsm-cost-amount' );
+			if ( on && ! $amount.prop( 'readOnly' ) ) {
+				$amount.data( 'fhsmOwn', $amount.val() );
+				$amount.val( String( $useWaiting.attr( 'data-cost' ) || '' ) ).prop( 'readOnly', true ).attr( 'aria-readonly', 'true' );
+				if ( $newSource.length ) {
+					var waitSource = String( $useWaiting.attr( 'data-source' ) || '' );
+					$newSource.data( 'fhsmOwn', $newSource.val() );
+					if ( waitSource && ! $newSource.find( 'option' ).filter( function () { return this.value === waitSource; } ).length ) {
+						$newSource.append( $( '<option class="fhsm-waiting-option"></option>' ).val( waitSource ).text( waitSource ) );
+					}
+					$newSource.val( waitSource ).prop( 'disabled', true );
+				}
+			} else if ( ! on && $amount.prop( 'readOnly' ) ) {
+				$amount.val( $amount.data( 'fhsmOwn' ) || '' ).prop( 'readOnly', false ).removeAttr( 'aria-readonly' );
+				if ( $newSource.length ) {
+					$newSource.find( '.fhsm-waiting-option' ).remove();
+					$newSource.val( $newSource.data( 'fhsmOwn' ) || '' ).prop( 'disabled', false );
+				}
+			}
+		}
+		function waitingFollowItems() {
+			if ( ! $useWaiting.length || useTouched ) {
+				return;
+			}
+			$useWaiting.prop( 'checked', waitingTickStart( {
+				hasEa: $useWaiting.attr( 'data-has-ea' ) === '1',
+				lines: $box.find( '.fhsm-line-item-check:not(:disabled)' ).map( function () {
+					return { checked: this.checked, ea: $( this ).attr( 'data-ea' ) === '1' };
+				} ).get()
+			} ) );
+			waitingFormShow();
+		}
+		$box.on( 'change', '#fhsm-use-waiting', function () {
+			useTouched = true;
+			waitingFormShow();
+		} );
+		$box.on( 'change', '.fhsm-line-item-check, #fhsm-select-all-uncovered', waitingFollowItems );
+		waitingFollowItems();
 	} );
 
 } )( typeof jQuery === 'undefined' ? null : jQuery );

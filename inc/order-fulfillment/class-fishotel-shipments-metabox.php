@@ -64,6 +64,19 @@
  * Without ShipTracker's letters (its v1.9.18 and older) none of this
  * happens.
  *
+ * A shipping cost that waits for its tracking number (v1.36.2, ShipTracker
+ * 1.10.2 — waiting_supported()): the supplier says what the box costs when
+ * the order is placed there, days before the tracking number. A row saves
+ * it on the order (fst_set_waiting_cost) — in the "Items at
+ * EverythingAquatic" panel when the order has supplier lines, else just
+ * above Add Shipment — and shows it while it waits, with Change and
+ * Remove. While it waits, Add Shipment has "This box is the one that cost
+ * $12.50" (posted as use_waiting_cost=1), a box with no label cost has
+ * "Use the waiting cost ($12.50)" (fst_set_label_cost), and the line under
+ * the list says so. ShipTracker moves the cost onto the box; the panel's
+ * statuses follow by themselves (FisHotel_EA_Status). Against an older
+ * ShipTracker none of it is rendered and the box is the one of v1.36.1.
+ *
  * Kill switch: define( 'FISHOTEL_NEW_SHIPMENTS_UI_OFF', true ) in wp-config.php
  * disables this UI and restores Phase 1 + the default ShipTracker widget.
  *
@@ -252,6 +265,19 @@ class FisHotel_Shipments_Metabox {
 				$from_packing = FisHotel_Packing_Prefill::for_order( $order, $cost_boxes, $order_boxes, $shipments );
 			} catch ( \Throwable $e ) {
 				$from_packing = null;
+			}
+		}
+
+		// A shipping cost that waits for its tracking number (ShipTracker
+		// 1.10.2). A failure here leaves the box of v1.36.1.
+		$waiting_supported = false;
+		$waiting           = null;
+		if ( $cost_supported && self::waiting_supported() ) {
+			try {
+				$waiting           = self::waiting_cost( $order );
+				$waiting_supported = true;
+			} catch ( \Throwable $e ) {
+				$waiting = null;
 			}
 		}
 
@@ -820,8 +846,10 @@ class FisHotel_Shipments_Metabox {
 	 * @param array|null $from_packing The Packing box offered to this card
 	 *                                 (FisHotel_Packing_Prefill::entry()). Only a box recorded
 	 *                                 without a size gets the offer: a record is never replaced.
+	 * @param array|null $waiting      The cost waiting on the order (waiting_cost(), v1.36.2):
+	 *                                 a box with no label cost offers to take it.
 	 */
-	public static function render_shipment_cost( $shipment_id, array $card, array $boxes, array $sources, $packing = null, $from_packing = null ) {
+	public static function render_shipment_cost( $shipment_id, array $card, array $boxes, array $sources, $packing = null, $from_packing = null, $waiting = null ) {
 		$shipment_id = (int) $shipment_id;
 		if ( empty( $card['primary'] ) ) {
 			echo '<p class="fhsm-cost fhsm-cost-same-box">' . esc_html__( 'Same box as the shipment above — its label cost is shown once.', 'fishotel' ) . '</p>';
@@ -866,6 +894,20 @@ class FisHotel_Shipments_Metabox {
 					<?php echo null !== $about['cost'] || null !== $record ? esc_html__( 'Edit', 'fishotel' ) : esc_html__( 'Add', 'fishotel' ); ?>
 				</button>
 			</p>
+<?php if ( null === $about['cost'] && is_array( $waiting ) ) : // v1.36.2: only while a cost waits — else the card of v1.36.1. ?>
+			<p class="fhsm-cost-waiting">
+				<button type="button" class="button fhsm-use-waiting-cost" data-shipment-id="<?php echo esc_attr( $shipment_id ); ?>">
+					<?php
+					printf(
+						/* translators: %s amount, e.g. $12.50 */
+						esc_html__( 'Use the waiting cost (%s)', 'fishotel' ),
+						esc_html( self::waiting_money( $waiting['label_cost'] ) )
+					);
+					?>
+				</button>
+				<span class="fhsm-message fhsm-cost-waiting-message" aria-live="polite"></span>
+			</p>
+<?php endif; ?>
 			<?php if ( is_array( $packing ) ) : ?>
 				<p class="fhsm-materials-line<?php echo null === $record ? ' fhsm-materials-none' : ''; ?>">
 					<?php self::render_materials_text( $record ); ?>
@@ -1512,9 +1554,14 @@ class FisHotel_Shipments_Metabox {
 	 * When nothing was paid towards the boxes the line says so instead of
 	 * showing a loss: "Shipped free: this box cost $59.83".
 	 *
-	 * @param array $summary FisHotel_Shipment_Cost::view_summary() result.
+	 * While a shipping cost waits for its tracking number (v1.36.2) the line
+	 * ends with "$12.50 waiting for a tracking number": it is in no total
+	 * until a box takes it.
+	 *
+	 * @param array      $summary FisHotel_Shipment_Cost::view_summary() result.
+	 * @param array|null $waiting_cost waiting_cost(); null when nothing waits.
 	 */
-	public static function render_cost_summary( array $summary ) {
+	public static function render_cost_summary( array $summary, $waiting_cost = null ) {
 		$missing = (int) $summary['boxes_without_cost'];
 		$boxes   = isset( $summary['boxes'] ) ? (int) $summary['boxes'] : 0;
 		$free    = ! empty( $summary['free'] );
@@ -1608,6 +1655,17 @@ class FisHotel_Shipments_Metabox {
 					<?php endif; ?>
 				</span>
 			<?php endif; ?>
+<?php if ( is_array( $waiting_cost ) ) : // v1.36.2: only while a cost waits — else the line of v1.36.1. ?>
+			<span class="fhsm-cost-total fhsm-cost-waiting-total">
+				<?php
+				printf(
+					/* translators: %s amount, e.g. $12.50 */
+					esc_html__( '%s waiting for a tracking number', 'fishotel' ),
+					esc_html( self::waiting_money( $waiting_cost['label_cost'] ) )
+				);
+				?>
+			</span>
+<?php endif; ?>
 		</p>
 		<?php
 	}
@@ -1620,6 +1678,171 @@ class FisHotel_Shipments_Metabox {
 			self::money( $summary['label_cost'] ), // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in money().
 			self::money( $summary['materials'] ) // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in money().
 		);
+	}
+
+	// ── A shipping cost that waits for its tracking number (v1.36.2) ───
+
+	/** ShipTracker keeps a shipping cost on an order until a box takes it (its v1.10.2). */
+	public static function waiting_supported() {
+		return FisHotel_Shipment_Cost::supported()
+			&& class_exists( 'FST_Order' ) && method_exists( 'FST_Order', 'set_waiting_cost' )
+			&& class_exists( 'FST_Waiting_Cost' ) && method_exists( 'FST_Waiting_Cost', 'describe' );
+	}
+
+	/**
+	 * The cost waiting on an order, as the box shows it.
+	 *
+	 * @param WC_Order $order
+	 * @return array|null label_cost ("12.50"), label_source (string, '' = none), date
+	 *                    (stored "2026-12-16 10:15:00" or ''); null when nothing waits.
+	 */
+	public static function waiting_cost( WC_Order $order ) {
+		$raw = FST_Waiting_Cost::describe( $order );
+		if ( ! is_array( $raw ) || ! isset( $raw['label_cost'] ) || ! is_numeric( $raw['label_cost'] ) ) {
+			return null;
+		}
+		return [
+			'label_cost'   => number_format( (float) $raw['label_cost'], 2, '.', '' ),
+			'label_source' => isset( $raw['label_source'] ) && is_scalar( $raw['label_source'] ) ? trim( (string) $raw['label_source'] ) : '',
+			'date'         => isset( $raw['date'] ) && is_scalar( $raw['date'] ) ? trim( (string) $raw['date'] ) : '',
+		];
+	}
+
+	/** "$12.50" — an amount as plain text, with the shop's currency symbol. */
+	public static function waiting_money( $amount ) {
+		$symbol = function_exists( 'get_woocommerce_currency_symbol' ) ? html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) : '$';
+		return $symbol . number_format( (float) $amount, 2, '.', ',' );
+	}
+
+	/** A stored "2026-12-16 10:15:00" as the shop reads it: "12-16-26" ('' when there is none). */
+	public static function waiting_date( $stored ) {
+		$day = substr( trim( (string) $stored ), 0, 10 );
+		if ( 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ) {
+			return '';
+		}
+		if ( class_exists( 'FisHotel_Theme_US_Dates' ) ) {
+			return FisHotel_Theme_US_Dates::show( $day );
+		}
+		return substr( $day, 5, 2 ) . '-' . substr( $day, 8, 2 ) . '-' . substr( $day, 2, 2 );
+	}
+
+	/**
+	 * The label source the row picks for a supplier order: the saved one
+	 * whose name, lower-cased with spaces removed, is "everythingaquatic".
+	 *
+	 * @param string[] $sources FisHotel_Shipment_Cost::label_sources().
+	 * @return string '' when there is none.
+	 */
+	public static function supplier_source( array $sources ) {
+		foreach ( $sources as $source ) {
+			if ( 'everythingaquatic' === strtolower( str_replace( ' ', '', (string) $source ) ) ) {
+				return (string) $source;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Print the row that saves, shows, changes and removes the shipping cost
+	 * waiting on the order (posted by admin-shipments.js to ShipTracker's
+	 * fst_set_waiting_cost). Like the rest of the box no input has a name,
+	 * so nothing is posted with the order form itself.
+	 *
+	 * @param string     $place   'ea' (in the "Items at EverythingAquatic" panel) or
+	 *                            'plain' (above Add Shipment, an order without supplier lines).
+	 * @param array|null $waiting waiting_cost().
+	 * @param string[]   $sources FisHotel_Shipment_Cost::label_sources().
+	 */
+	public static function render_waiting_cost( $place, $waiting, array $sources ) {
+		$is_ea  = 'ea' === $place;
+		$saved  = is_array( $waiting );
+		$source = $saved ? $waiting['label_source'] : ( $is_ea ? self::supplier_source( $sources ) : '' );
+		$parts  = [];
+		if ( $saved ) {
+			if ( '' !== $waiting['label_source'] ) {
+				$parts[] = $waiting['label_source'];
+			}
+			$when = self::waiting_date( $waiting['date'] );
+			if ( '' !== $when ) {
+				/* translators: %s date, e.g. 12-16-26 */
+				$parts[] = sprintf( __( 'saved %s', 'fishotel' ), $when );
+			}
+		}
+		$symbol = function_exists( 'get_woocommerce_currency_symbol' ) ? html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) : '$';
+		?>
+		<div class="fhsm-waiting" data-place="<?php echo esc_attr( $is_ea ? 'ea' : 'plain' ); ?>" data-cost="<?php echo esc_attr( $saved ? $waiting['label_cost'] : '' ); ?>" data-source="<?php echo esc_attr( $saved ? $waiting['label_source'] : '' ); ?>">
+			<?php if ( $saved ) : ?>
+				<p class="fhsm-waiting-saved">
+					<span class="fhsm-waiting-text">
+						<?php esc_html_e( 'Waiting for a tracking number:', 'fishotel' ); ?>
+						<strong><?php echo esc_html( self::waiting_money( $waiting['label_cost'] ) ); ?></strong><?php foreach ( $parts as $part ) : ?> <span class="fhsm-cost-sep" aria-hidden="true">&middot;</span> <?php echo esc_html( $part ); ?><?php endforeach; ?>
+					</span>
+					<button type="button" class="button-link fhsm-waiting-change" aria-expanded="false" aria-controls="fhsm-waiting-form"><?php esc_html_e( 'Change', 'fishotel' ); ?></button>
+					<button type="button" class="button-link fhsm-waiting-remove"><?php esc_html_e( 'Remove', 'fishotel' ); ?></button>
+				</p>
+			<?php endif; ?>
+			<div class="fhsm-waiting-form" id="fhsm-waiting-form"<?php echo $saved ? ' hidden' : ''; ?>>
+				<p class="fhsm-waiting-fields">
+					<label for="fhsm-waiting-cost">
+						<?php
+						echo $is_ea
+							? esc_html__( 'Shipping EverythingAquatic charges for this order:', 'fishotel' )
+							: esc_html__( 'Shipping cost known before the tracking number:', 'fishotel' );
+						?>
+					</label>
+					<span class="fhsm-waiting-currency" aria-hidden="true"><?php echo esc_html( $symbol ); ?></span>
+					<input type="text" id="fhsm-waiting-cost" class="fhsm-waiting-amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="<?php echo esc_attr( $saved ? $waiting['label_cost'] : '' ); ?>">
+					<?php if ( ! empty( $sources ) || '' !== $source ) : ?>
+						<label for="fhsm-waiting-source"><?php esc_html_e( 'Bought through', 'fishotel' ); ?></label>
+						<select id="fhsm-waiting-source" class="fhsm-waiting-source" autocomplete="off">
+							<option value=""><?php esc_html_e( '— Not recorded —', 'fishotel' ); ?></option>
+							<?php foreach ( $sources as $saved_source ) : ?>
+								<option value="<?php echo esc_attr( $saved_source ); ?>" <?php selected( $saved_source, $source ); ?>><?php echo esc_html( $saved_source ); ?></option>
+							<?php endforeach; ?>
+							<?php if ( '' !== $source && ! in_array( $source, $sources, true ) ) : ?>
+								<option value="<?php echo esc_attr( $source ); ?>" selected><?php echo esc_html( $source ); ?></option>
+							<?php endif; ?>
+						</select>
+					<?php endif; ?>
+					<button type="button" class="button fhsm-waiting-save"><?php esc_html_e( 'Save', 'fishotel' ); ?></button>
+				</p>
+				<p class="description fhsm-waiting-help">
+					<?php
+					echo $is_ea
+						? esc_html__( 'Saving marks the items above as Sent. The cost waits here until you add the tracking number.', 'fishotel' )
+						: esc_html__( 'The cost waits here until you add the tracking number.', 'fishotel' );
+					?>
+				</p>
+			</div>
+			<span class="fhsm-message fhsm-waiting-message" aria-live="polite"></span>
+		</div><!-- /fhsm-waiting -->
+		<?php
+	}
+
+	/**
+	 * Print the Add Shipment form's tick box while a cost waits: "This box
+	 * is the one that cost $12.50 (EverythingAquatic)". admin-shipments.js
+	 * ticks it or not by the lines ticked until the person clicks it, shows
+	 * the waiting amount in the form's own cost field while it is ticked,
+	 * and posts use_waiting_cost=1 instead of a label cost.
+	 *
+	 * @param array $waiting waiting_cost().
+	 * @param bool  $has_ea  The order (or its source orders) has supplier lines.
+	 */
+	public static function render_waiting_use( array $waiting, $has_ea ) {
+		$text = '' !== $waiting['label_source']
+			/* translators: 1: amount, e.g. $12.50, 2: where it was bought */
+			? sprintf( __( 'This box is the one that cost %1$s (%2$s)', 'fishotel' ), self::waiting_money( $waiting['label_cost'] ), $waiting['label_source'] )
+			/* translators: %s amount, e.g. $12.50 */
+			: sprintf( __( 'This box is the one that cost %s', 'fishotel' ), self::waiting_money( $waiting['label_cost'] ) );
+		?>
+					<p class="fhsm-use-waiting">
+						<label>
+							<input type="checkbox" id="fhsm-use-waiting" class="fhsm-use-waiting-check" autocomplete="off" data-cost="<?php echo esc_attr( $waiting['label_cost'] ); ?>" data-source="<?php echo esc_attr( $waiting['label_source'] ); ?>" data-has-ea="<?php echo $has_ea ? '1' : '0'; ?>" checked>
+							<?php echo esc_html( $text ); ?>
+						</label>
+					</p>
+		<?php
 	}
 
 	/** Items to show grouped by source order. Standalone → just this order. */

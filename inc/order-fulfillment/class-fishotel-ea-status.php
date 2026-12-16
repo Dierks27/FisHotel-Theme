@@ -159,6 +159,16 @@ class FisHotel_EA_Status {
 	 * @param array|null $before What waited before.
 	 */
 	public static function on_waiting_cost_saved( $order_id, $now = null, $before = null ) {
+		// It runs inside ShipTracker's save: nothing it throws may reach there.
+		try {
+			self::waiting_cost_saved( $order_id, $now );
+		} catch ( \Throwable $e ) {
+			self::log_failure( 'fst_waiting_cost_saved', is_scalar( $order_id ) ? (string) $order_id : '?', $e );
+		}
+	}
+
+	/** on_waiting_cost_saved()'s work. */
+	private static function waiting_cost_saved( $order_id, $now ) {
 		if ( ! is_array( $now ) || ! is_numeric( $order_id ) || (int) $order_id <= 0 ) {
 			return;
 		}
@@ -195,6 +205,44 @@ class FisHotel_EA_Status {
 	 * @param array $args   The add's arguments (not read).
 	 */
 	public static function on_tracking_added( $rows, $result = [], $args = [] ) {
+		// It runs inside ShipTracker's add: nothing it throws may reach there.
+		try {
+			self::tracking_added( $rows );
+		} catch ( \Throwable $e ) {
+			$ids = [];
+			foreach ( is_array( $rows ) ? $rows : [] as $row ) {
+				if ( is_array( $row ) && isset( $row['order_id'] ) && is_scalar( $row['order_id'] ) ) {
+					$ids[] = (string) $row['order_id'];
+				}
+			}
+			self::log_failure( 'fst_tracking_added', $ids ? implode( ', ', $ids ) : '?', $e );
+		}
+	}
+
+	/**
+	 * A listener failed: written to WooCommerce's log (source
+	 * fishotel-ea-status), else PHP's error log. Nothing is shown on the
+	 * screen and the statuses already moved stay moved.
+	 *
+	 * @param string     $hook
+	 * @param string     $orders The order id(s) it was for.
+	 * @param \Throwable $e
+	 */
+	private static function log_failure( $hook, $orders, $e ) {
+		$text = sprintf( 'Supplier line statuses were not moved on %s for order %s: %s', $hook, $orders, $e->getMessage() );
+		try {
+			if ( function_exists( 'wc_get_logger' ) ) {
+				wc_get_logger()->error( $text, [ 'source' => 'fishotel-ea-status' ] );
+				return;
+			}
+		} catch ( \Throwable $ignored ) {
+			// Fall through to PHP's own log.
+		}
+		error_log( 'FisHotel: ' . $text ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+	}
+
+	/** on_tracking_added()'s work. */
+	private static function tracking_added( $rows ) {
 		if ( ! is_array( $rows ) ) {
 			return;
 		}

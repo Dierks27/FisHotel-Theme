@@ -41,8 +41,12 @@
  *     "This box is the one that cost $12.50" posts use_waiting_cost=1 (no
  *     label cost) and follows the lines ticked until it is clicked, and a
  *     box with no label cost can take it → wp_ajax_fst_set_label_cost with
- *     use_waiting_cost=1. A success draws the page again; a refusal shows
- *     ShipTracker's sentence and keeps what was typed.
+ *     use_waiting_cost=1 (and waiting_from_order_id, the order whose cost
+ *     the card's button names). A success draws the page again; a refusal
+ *     shows ShipTracker's sentence and keeps what was typed. After an add
+ *     that asked for the waiting cost, and after a Remove whose answer says
+ *     the box's cost waits again (or went with the box), ShipTracker's own
+ *     message stays a few seconds before the page is drawn again.
  *
  * The helpers above the jQuery block are pure and exported for
  * `node tests/admin-shipments.test.js` and
@@ -998,15 +1002,51 @@
 		};
 	}
 
-	/** "Use the waiting cost" on a box with no label cost. */
+	/**
+	 * "Use the waiting cost" on a box with no label cost. waitingFromOrderId
+	 * is the order whose cost the button names (data-waiting-order-id): on a
+	 * combined order's card that is the combined order, and ShipTracker
+	 * (1.10.2) then moves that order's cost and no other.
+	 */
 	function useWaitingRequest( v ) {
 		v = v || {};
-		return {
+		var out = {
 			action:           'fst_set_label_cost',
 			nonce:            clean( v.nonce ),
 			shipment_id:      clean( v.shipmentId ),
 			use_waiting_cost: '1'
 		};
+		var from = clean( v.waitingFromOrderId );
+		if ( from ) {
+			out.waiting_from_order_id = from;
+		}
+		return out;
+	}
+
+	/**
+	 * How long Add Shipment's answer stays before the box is drawn again:
+	 * as before, unless the waiting cost was asked for — then ShipTracker's
+	 * sentence about it (on the box, no cost was waiting any more, ...) is
+	 * left long enough to be read. The sentence is shown as it comes.
+	 */
+	function addReloadDelay( fields ) {
+		return fields && fields.use_waiting_cost ? 4000 : 800;
+	}
+
+	/**
+	 * What Remove shows before the box is drawn again: ShipTracker's
+	 * message when it says more than "Tracking removed." (1.10.2: the box's
+	 * shipping cost waits for a tracking number again, or went with the
+	 * box), left long enough to be read; else nothing, at once, as before —
+	 * also for ShipTracker 1.10.1's plain "Tracking removed." string.
+	 */
+	function removeAnswer( response ) {
+		var data = response && response.success ? response.data : null;
+		var text = data && typeof data === 'object' && typeof data.message === 'string' ? data.message : '';
+		if ( ! text || text === 'Tracking removed.' ) {
+			return { text: '', delay: 0 };
+		}
+		return { text: text, delay: 4000 };
 	}
 
 	/**
@@ -1075,7 +1115,9 @@
 			waitingSaveRequest: waitingSaveRequest,
 			waitingRemoveRequest: waitingRemoveRequest,
 			useWaitingRequest: useWaitingRequest,
-			waitingAnswer:    waitingAnswer
+			waitingAnswer:    waitingAnswer,
+			addReloadDelay:   addReloadDelay,
+			removeAnswer:     removeAnswer
 		};
 	}
 
@@ -1962,7 +2004,7 @@
 						var msgText = ( response.data && response.data.message ) ? response.data.message : 'Shipment saved.';
 						rememberSource( browserStorage(), costFields.label_source );
 						setMessage( $msg, msgText, 'success' );
-						setTimeout( function () { window.location.reload(); }, 800 );
+						setTimeout( function () { window.location.reload(); }, addReloadDelay( costFields ) );
 					} else {
 						// Nothing was saved and nothing typed is cleared; a cost
 						// value ShipTracker refused is reported next to its field.
@@ -2034,7 +2076,15 @@
 				action:      'fst_remove_tracking',
 				nonce:       nonce,
 				shipment_id: id
-			} ).always( function () {
+			} ).done( function ( response ) {
+				// ShipTracker 1.10.2 says when the box's shipping cost waits
+				// again (the row then shows it) or went with the box.
+				var answer = removeAnswer( response );
+				if ( answer.text ) {
+					$btn.after( ' ', $( '<span class="fhsm-message fhsm-message-success fhsm-remove-message" aria-live="polite"></span>' ).text( answer.text ) );
+				}
+				setTimeout( function () { window.location.reload(); }, answer.delay );
+			} ).fail( function () {
 				window.location.reload();
 			} );
 		} );
@@ -2150,7 +2200,7 @@
 
 		$box.on( 'click', '.fhsm-use-waiting-cost', function () {
 			var $btn = $( this );
-			waitingPost( useWaitingRequest( { nonce: nonce, shipmentId: $btn.data( 'shipment-id' ) } ), $btn, $btn.closest( '.fhsm-cost-waiting' ).find( '.fhsm-cost-waiting-message' ), 'Could not use the waiting cost.' );
+			waitingPost( useWaitingRequest( { nonce: nonce, shipmentId: $btn.data( 'shipment-id' ), waitingFromOrderId: $btn.attr( 'data-waiting-order-id' ) } ), $btn, $btn.closest( '.fhsm-cost-waiting' ).find( '.fhsm-cost-waiting-message' ), 'Could not use the waiting cost.' );
 		} );
 
 		// Add Shipment's "This box is the one that cost …": while it is

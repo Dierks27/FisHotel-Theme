@@ -18,7 +18,8 @@
  *     row's order) become Confirmed, with the time; a line already
  *     Confirmed keeps its old time; lines not covered stay as they are;
  *   - an id that is not a line of the row's order is left alone;
- *   - nothing ever moves backward; bad input changes nothing.
+ *   - nothing ever moves backward — also when a removed box's cost waits
+ *     again (fst_waiting_cost_saved after Confirmed); bad input changes nothing.
  *
  * All orders, items and products here are invented.
  *
@@ -226,6 +227,15 @@ reset_meta();
 set_status( 9001, 'confirmed', '2026-12-11 09:00:00' );
 fire( 'fst_waiting_cost_saved', [ 7001, $waiting, null ] );
 check( 'a cost saved after Confirmed leaves it Confirmed, with its time', 'confirmed' === status( 9001 ) && '2026-12-11 09:00:00' === status_at( 9001 ) );
+
+echo "\nA box removed, its cost waiting again (ShipTracker 1.10.2 fires fst_waiting_cost_saved with before = null)\n";
+reset_meta();
+set_status( 9001, 'confirmed', '2026-12-11 09:00:00' );
+set_status( 9002, 'confirmed', '2026-12-11 09:00:00' );
+set_status( 9003, 'sent', '2026-12-10 08:00:00' );
+fire( 'fst_waiting_cost_saved', [ 7001, $waiting, null ] );
+check( 'Confirmed lines are not moved back: status and time kept', 'confirmed' === status( 9001 ) && 'confirmed' === status( 9002 ) && '2026-12-11 09:00:00' === status_at( 9001 ) );
+check( 'a Sent line keeps its status and time', 'sent' === status( 9003 ) && '2026-12-10 08:00:00' === status_at( 9003 ) );
 
 echo "\nBad input changes nothing\n";
 reset_meta();

@@ -123,8 +123,8 @@ order until a box takes it.
 - **Remove on a box that took the waiting cost:** ShipTracker 1.10.2 puts the box's cost back on the order ("Tracking
   removed. Its shipping cost $12.50 (EverythingAquatic) waits for a tracking number again.") or, when another cost
   already waits, says it went with the box. That message stays 4 seconds next to Remove, then the box is drawn again
-  and the row shows the cost waiting. The supplier lines keep their statuses (they only move forward; set them by hand
-  if needed). With ShipTracker 1.10.1, or a plain removal, Remove draws the box again at once as before.
+  and the row shows the cost waiting. Lines already Sent or Confirmed keep their status (statuses only move forward;
+  set them by hand if needed). With ShipTracker 1.10.1, or a plain removal, Remove draws the box again at once as before.
 - **With an older ShipTracker** (no `FST_Order::set_waiting_cost()`) none of this is printed and the box is, to the
   character, the box of 1.36.1 (`tests/shipments-waiting-render-test.php` holds the sha256 of 1.36.1's output and, with
   `FISHOTEL_THEME_BASE=<a copy of 1.36.1>` or where git has commit db329974774d, compares with it).

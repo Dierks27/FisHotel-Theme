@@ -72,6 +72,70 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### A shipping cost that waits for its tracking number (v1.36.2 — needs ShipTracker 1.10.2)
+Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php` (`waiting_supported()`, `waiting_cost()`,
+`render_waiting_cost()`, `render_waiting_use()`), `inc/order-fulfillment/templates/shipments-metabox.php`,
+`inc/order-fulfillment/class-fishotel-ea-status.php` (`on_waiting_cost_saved()`, `on_tracking_added()`),
+`assets/js/admin-shipments.js`, `assets/css/admin-shipments.css`. Tests: `php tests/shipments-waiting-render-test.php`,
+`php tests/ea-auto-status-test.php`, `php tests/ea-listener-guard-test.php`, `php tests/ea-status-time-test.php`,
+`node tests/admin-shipments-waiting.test.js`, `node tests/admin-shipments-waiting-answers.test.js`.
+
+EverythingAquatic says what the shipping costs when the order is placed on its site; the tracking number comes days
+later, and a backordered part follows with a tracking number of its own. ShipTracker 1.10.2 keeps that cost on the
+order until a box takes it.
+
+- **The row.** On an order with supplier lines it sits in "Items at EverythingAquatic", under the two bulk buttons:
+  `Shipping EverythingAquatic charges for this order: $ [amount]  Bought through [label sources]  [Save]`, with
+  `Saving marks the items above as Sent. The cost waits here until you add the tracking number.` The dropdown picks
+  the saved label source called EverythingAquatic (any capitals or spaces) when there is one. On an order without
+  supplier lines the same row is just above Add Shipment: `Shipping cost known before the tracking number: …` and
+  `The cost waits here until you add the tracking number.` Once saved: `Waiting for a tracking number: $12.50 ·
+  EverythingAquatic · saved 12-16-26` with **Change** and **Remove**. When a box has taken the cost the empty row is
+  back, so the backordered rest can get its own. A combined order shows the row on itself; the cost is stored on the
+  order whose screen it is. No empty row on a local pickup (ShipTracker's or the theme's own), on an order that went in
+  another order's box, or where the box has no Add Shipment (every line went by letter). A cost that waits is always
+  shown with **Change** and **Remove** wherever the box is drawn, those places included; the tick box and the card
+  button below are printed only where the cost can go on a box (no local pickup, not in another order's box).
+- **Sent by itself.** Saving a cost (ShipTracker's `fst_waiting_cost_saved`) makes every Not Sent supplier line of the
+  order Sent, with the time — on a combined order, the supplier lines of its source orders. Sent and Confirmed lines
+  keep their status and time; removing the cost changes no status.
+- **Confirmed by itself.** Adding a tracking number (ShipTracker's `fst_tracking_added`) makes the supplier lines in
+  that box Confirmed, with the time: with every line ticked all of them, with a backorder only the ones ticked; the
+  rest stay Sent until their own tracking number. A line already Confirmed keeps its time. Statuses only move forward;
+  removing a tracking number changes none, and any status can still be set by hand. The two listeners never throw at
+  ShipTracker: a failure is written to WooCommerce's log (source `fishotel-ea-status`) and nothing is shown.
+- **The age under a status** ("(2 minutes ago)") reads `_fishotel_ea_status_at` in the shop's time zone
+  (`FisHotel_Shipments_Metabox::ea_status_time()`): it is stored with `current_time( 'mysql' )`, shop time, and was
+  read as UTC before, so a status changed a moment ago said "(6 hours ago)" in Chicago. Stored values are unchanged.
+- **Add Shipment, while a cost waits:** `This box is the one that cost $12.50 (EverythingAquatic)`. It starts ticked
+  when a ticked line is a supplier line, when nothing is ticked yet, or when the order has no supplier lines; unticked
+  when lines are ticked and none is a supplier line; once clicked it stays as the person left it. While ticked the
+  form's own label cost and source show the waiting ones and cannot be changed, and the post carries
+  `use_waiting_cost=1` and no label cost. Unticked, the form posts exactly what it did in 1.36.1.
+- **A box with no label cost**, while a cost waits: `Use the waiting cost ($12.50)` (`fst_set_label_cost` with
+  `use_waiting_cost=1` and `waiting_from_order_id` = the order whose cost the button names — on a combined order's card
+  the combined order, so ShipTracker 1.10.2 moves that cost and no other). The line under the list ends with `$12.50 waiting for a tracking number`; the cost is in no
+  total until a box has it.
+- After each of these the page is drawn again, as after the box's other actions; a refusal shows ShipTracker's
+  sentence and keeps what was typed. After an add that asked for the waiting cost ShipTracker's message (for example
+  "The waiting shipping cost $12.50 is now on this box." or "No shipping cost was waiting any more: this box has no cost
+  yet.") stays 4 seconds before the box is drawn again; it is shown as ShipTracker sends it.
+- **Remove on a box that took the waiting cost:** ShipTracker 1.10.2 puts the box's cost back on the order ("Tracking
+  removed. Its shipping cost $12.50 (EverythingAquatic) waits for a tracking number again.") or, when another cost
+  already waits, says it went with the box. That message stays 4 seconds next to Remove, then the box is drawn again
+  and the row shows the cost waiting. Lines already Sent or Confirmed keep their status (statuses only move forward;
+  set them by hand if needed). With ShipTracker 1.10.1, or a plain removal, Remove draws the box again at once as before.
+- **With an older ShipTracker** (no `FST_Order::set_waiting_cost()`) none of this is printed and the box is, to the
+  character, the box of 1.36.1 (`tests/shipments-waiting-render-test.php` holds the sha256 of 1.36.1's output and, with
+  `FISHOTEL_THEME_BASE=<a copy of 1.36.1>` or where git has commit db329974774d, compares with it).
+
+DOM for tests: the row `.fhsm-waiting` (`data-place` `ea` / `plain`, `data-cost`, `data-source`), `#fhsm-waiting-cost`,
+`#fhsm-waiting-source`, `.fhsm-waiting-save`, `.fhsm-waiting-text`, `.fhsm-waiting-change` (controls
+`#fhsm-waiting-form`), `.fhsm-waiting-remove`, `.fhsm-waiting-message`; Add Shipment's `#fhsm-use-waiting` (`data-cost`,
+`data-source`, `data-has-ea`) and `data-ea="1"` on the supplier lines' tick boxes; a box card's
+`.fhsm-use-waiting-cost` (`data-shipment-id`, `data-waiting-order-id`) with `.fhsm-cost-waiting-message`; the
+summary's `.fhsm-cost-waiting-total`; Remove's answer `.fhsm-remove-message`.
+
 ### The desktop header: links next to the logo (v1.36.1 — layout A)
 Files: `assets/css/main.css` ("Header layout A (1.36.1)" after NAV FIXES, and two dropdown rules in NAV DROPDOWNS),
 `assets/js/main.js` (`navPanelPlace()` and the placement after it). Tests: `tests/header-layout-test.php`,

@@ -119,7 +119,7 @@ check( 'summary of nothing is empty', '' === FisHotel_Invoice_Lines::summary( []
 
 check( 'invoices slug → invoice',            FisHotel_Invoice_Lines::classify_invoice( [ 'quarantined-fish', 'invoices' ], 'Blue Tang' ) );
 check( 'slug match is case-insensitive',      FisHotel_Invoice_Lines::classify_invoice( [ ' INVOICES ' ], '' ) );
-check( '"Invoice" in the name → invoice',    FisHotel_Invoice_Lines::classify_invoice( [], 'jpreef Invoice (7/3/26)' ) );
+check( '"Invoice" in the name → invoice',    FisHotel_Invoice_Lines::classify_invoice( [], 'reefkeeper_example Invoice (7/3/26)' ) );
 check( 'whole word only: "Invoices Guide"',  ! FisHotel_Invoice_Lines::classify_invoice( [], 'Invoices Guide' ) );
 check( 'a fish is not an invoice',           ! FisHotel_Invoice_Lines::classify_invoice( [ 'quarantined-fish' ], 'Blue Tang' ) );
 

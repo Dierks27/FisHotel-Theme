@@ -1020,6 +1020,19 @@ body.woocommerce-account { background: var(--fha-bg); }
 	font-size: 0.9rem;
 	margin: 0 0 0.75rem;
 }
+/* The hint in the "Redeem a Gift Card" form (v1.37.0): a line of its own in
+   the form's flex row, between the heading and the code field. */
+.fh-giftcard-add-hint {
+	flex: 1 0 100%;
+	color: var(--fh-cream, #EDE0C0);
+	font-size: 0.9rem;
+	margin: 0;
+}
+/* Room between the code field and the next heading: the 32px this page's
+   section blocks use. */
+.fh-account-plugin-wrap .woocommerce-MyAccount-Giftcards-form {
+	margin-bottom: 32px;
+}
 .fh-flash {
 	padding: 0.75rem 1rem;
 	margin: 0 0 1rem;

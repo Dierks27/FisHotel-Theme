@@ -98,6 +98,19 @@ Tests: `php tests/card-tag-line-test.php`, `php tests/card-tags-contrast-test.ph
 - Removed with it: the styles of the tags on the picture (`.fh-fish-card__stock`, `.fh-cs-badge`) and of two older ones
   nothing printed any more (`.fh-fish-card__status`, `.fh-fish-card__days`).
 
+### My Account → Gift Cards: the cards you bought, and adding one by its code (v1.37.0)
+Files: `inc/giftcards-account.php` (`fishotel_giftcard_is_buyer()`), `woocommerce/myaccount/giftcards.php`,
+`inc/gift-card-checkout.php` (`fishotel_giftcard_code_tail()`), `assets/css/my-account.css`. Tests:
+`php tests/giftcards-account-test.php`, `php tests/gift-card-notes-test.php`.
+
+- **"Unclaimed Gift Cards"** lists the cards this account bought that nobody has added to a balance yet: the card's
+  sender e-mail is the account's e-mail and the card's order was placed by the account. Each row has the full code,
+  "Sent to …" and Redeem, as before. The Redeem link follows the same rule.
+- **A card received by e-mail is added by its code**, in the "Redeem a Gift Card" form on the same page. The form says
+  so: `Got a gift card by e-mail? Enter the code from that e-mail here and press Redeem.` Every account sees that line.
+- **Staff notes and logs** name a gift card by the last four characters of its code (`…WXYZ`). The customer's own Gift
+  Cards page shows codes in full.
+
 ### A shipping cost that waits for its tracking number (v1.36.2 — needs ShipTracker 1.10.2)
 Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php` (`waiting_supported()`, `waiting_cost()`,
 `render_waiting_cost()`, `render_waiting_use()`), `inc/order-fulfillment/templates/shipments-metabox.php`,
@@ -1376,7 +1389,7 @@ out normally. Since v1.25.0 the resulting order shows the fish, not the invoice:
   has no fish lines, a fish line has no price, or the lines (fish qty × price plus credits) do not
   add up to the line subtotal within a cent (so an invoice sold at a sale price, whose lines add
   up to the regular price, stays one line). The line then carries a visible "Includes" meta with
-  the fish list and a hidden line snapshot. Either way the order gets a note: `Invoice jpreef
+  the fish list and a hidden line snapshot. Either way the order gets a note: `Invoice reefkeeper_example
   Invoice (7/3/26) (#123) itemised into 2 fish lines and 1 credit.` or `Invoice … kept as one
   line: <reason>.`
 - **Paid orders stay in Processing:** WooCommerce would auto-complete a paid order whose lines have

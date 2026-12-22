@@ -3,7 +3,7 @@
  * FisHotel — Invoice products become itemised orders.
  *
  * An "invoice" at FisHotel is a hidden WooCommerce product (product_cat
- * `invoices`, title like "jpreef Invoice (7/3/26)") whose description is a
+ * `invoices`, title like "reefkeeper_example Invoice (7/3/26)") whose description is a
  * <ul> of lines such as "Blue Tang x2 — $90", "Firefish x1 — $12" and
  * "Credit: lost Cleaner Wrasse — -$82", with the regular price = the total.
  * The customer adds it by link and goes through the normal checkout, so the

@@ -57,14 +57,17 @@ function fishotel_cs_format_card_line( $release_ts ) {
 }
 
 /**
- * Render the small turquoise "Arriving Soon" badge in the top-right of
- * the placard image. Echoes nothing if the product isn't on a release.
+ * Render the "Arriving Soon" tag: a blue dot and the words, in the card's
+ * tag line (.fh-fish-card__tag-line, under the picture — v1.37.0; until
+ * then a pill on the picture). Used by template-parts/product/fish-card.php
+ * and the related products of single-product.php. Echoes nothing for a
+ * product with no coming arrival.
  */
 function fishotel_cs_render_card_badge( $product_id ) {
 	if ( ! fishotel_cs_release_ts( $product_id ) ) {
 		return;
 	}
-	echo '<span class="fh-cs-badge">Arriving Soon</span>';
+	echo '<span class="fh-fish-card__tag" data-state="arriving">Arriving Soon</span>';
 }
 
 /**

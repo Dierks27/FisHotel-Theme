@@ -377,9 +377,13 @@ function fishotel_pdp_display_tags( $tags, $product_id ) {
  * managed with n in stock. JS in main.js mirrors this exactly — keep them
  * in sync when copy or thresholds change.
  *
+ * 'short' (v1.37.0) is the same thing in fewer words, for the tag line of a
+ * narrow shop card, where 'text' would not fit on one line. Only the card
+ * reads it; the product page and main.js use 'text'.
+ *
  * @param bool $in_stock  Whether the product/variation is purchasable now.
  * @param int  $max_qty   WC max purchase quantity (see above).
- * @return array{state:string,text:string}
+ * @return array{state:string,text:string,short:string}
  */
 function fishotel_stock_badge_label( $in_stock, $max_qty ) {
     // WC's variation payload (get_available_variations → max_qty) uses ''
@@ -390,15 +394,15 @@ function fishotel_stock_badge_label( $in_stock, $max_qty ) {
     }
     $max_qty = (int) $max_qty;
     if ( ! $in_stock || $max_qty === 0 ) {
-        return [ 'state' => 'soldout', 'text' => 'Sold Out' ];
+        return [ 'state' => 'soldout', 'text' => 'Sold Out', 'short' => 'Sold out' ];
     }
     if ( $max_qty === 1 ) {
-        return [ 'state' => 'last', 'text' => 'Last one — Just 1 left' ];
+        return [ 'state' => 'last', 'text' => 'Last one — Just 1 left', 'short' => 'Last one' ];
     }
     if ( $max_qty >= 2 && $max_qty < 5 ) {
-        return [ 'state' => 'low', 'text' => 'Only ' . $max_qty . ' left in stock' ];
+        return [ 'state' => 'low', 'text' => 'Only ' . $max_qty . ' left in stock', 'short' => 'Only ' . $max_qty . ' left' ];
     }
-    return [ 'state' => 'in-stock', 'text' => 'In Stock — Ready to Ship' ];
+    return [ 'state' => 'in-stock', 'text' => 'In Stock — Ready to Ship', 'short' => 'Ready to ship' ];
 }
 
 /**

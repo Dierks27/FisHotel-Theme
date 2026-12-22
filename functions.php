@@ -274,7 +274,7 @@ add_filter( 'woocommerce_gc_cart_contains_gift_card', '__return_false' );
 $includes = [
 	'/inc/account-icons.php',     // My Account inline-SVG icon set
 	'/inc/account-relabels.php',  // My Account labels, copy, page-header lookup
-	'/inc/giftcards-account.php', // Gift Cards tab: reveal codes, copy button, unclaimed section + redeem
+	'/inc/giftcards-account.php', // Gift Cards tab: full codes, the buyer's unclaimed cards + redeem
 	'/inc/template-functions.php',
 	'/inc/template-tags.php',
 	'/inc/woocommerce.php',

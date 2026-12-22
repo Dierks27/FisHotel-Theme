@@ -16,10 +16,12 @@
  * @package WooCommerce Gift Cards
  * @version 1.16.0
  *
- * FisHotel override: the ONLY change from the plugin default is the Code cell
- * below, which renders the full (unmasked) code via fishotel_giftcard_code_html()
- * (see inc/giftcards-account.php). If the plugin bumps this template's @version,
- * reconcile this file against the new default.
+ * FisHotel override: the ONLY two changes from the plugin default are the Code
+ * cell below, which renders the full (unmasked) code via
+ * fishotel_giftcard_code_html() (see inc/giftcards-account.php), and the
+ * .fh-giftcard-add-hint line in the form (v1.36.3), printed for every account
+ * alike. If the plugin bumps this template's @version, reconcile this file
+ * against the new default.
  */
 
 // Exit if accessed directly.
@@ -35,6 +37,7 @@ do_action( 'woocommerce_gc_before_account_giftcards', $has_giftcards ); ?>
 	<form method="POST">
 		<?php wp_nonce_field( 'customer_redeems_gift_card' ); ?>
 		<h4><?php esc_html_e( 'Add a gift card?', 'woocommerce-gift-cards' ); ?></h4>
+		<p class="fh-giftcard-add-hint"><?php esc_html_e( 'Got a gift card by e-mail? Enter the code from that e-mail here and press Redeem.', 'fishotel' ); ?></p>
 		<div class="woocommerce-Giftcards woocommerce-MyAccount-Giftcards-form">
 			<input type="text"  class="input-text" name="wc_gc_redeem_code" placeholder="<?php esc_attr_e( 'Enter code&hellip;', 'woocommerce-gift-cards' ); ?>"/>
 			<button name="wc_gc_redeem_save" value="wc_gc_redeem_save" class="<?php echo isset( $button_class ) ? esc_attr( $button_class ) : 'woocommerce-Button button'; ?>"><?php esc_html_e( 'Add to your account', 'woocommerce-gift-cards' ); ?></button>

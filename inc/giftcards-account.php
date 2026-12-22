@@ -7,17 +7,18 @@
  *  1. Unmask full codes on the Gift Cards endpoint (Active table + Activity
  *     descriptions) — scoped to the account page so codes are never unmasked
  *     in transactional emails or admin.
- *  2. Provide the shared "code + Copy button" markup consumed by both the
- *     Unclaimed section below and the template override
+ *  2. Provide the shared full-code markup consumed by both the Unclaimed
+ *     section below and the template override
  *     (woocommerce/myaccount/giftcards.php).
  *  3. Relabel the plugin's "Add a gift card?" / "Add to your account" strings.
  *  4. Render an "Unclaimed Gift Cards" section (above "Your Balance") listing
- *     cards the current user owns — as recipient, or as the buyer (sender
- *     email match AND the card's order was placed by this account) — that
- *     haven't yet been claimed to their balance, each with a nonce'd Redeem
- *     button that runs WC_GC_Gift_Card::redeem(). Full codes are shown on
- *     purpose (saves a support email); the ownership rule is what keeps
- *     them private.
+ *     cards the current user BOUGHT (sender email match AND the card's order
+ *     was placed by this account: fishotel_giftcard_is_buyer()) that haven't
+ *     been added to a balance yet, each with its full code and a nonce'd
+ *     Redeem button that runs WC_GC_Gift_Card::redeem(). (v1.36.3)
+ *  5. A card received by e-mail is added by its code: the template override
+ *     prints one line saying so in the plugin's own form ("Redeem a Gift
+ *     Card"), the same line for every account. (v1.36.3)
  *
  * Everything that reaches into plugin internals is guarded: a missing class,
  * accessor, DB table, or column degrades to "no section / keep masking"
@@ -126,14 +127,14 @@ add_action( 'woocommerce_gc_before_account_giftcards', function () {
 		return;
 	}
 
-	// The list includes cards the viewer BOUGHT for someone else (sender
-	// match). Redeeming one of those claims it to the buyer's balance and
-	// the intended recipient can no longer use the code — so foreign cards
-	// show the recipient and Redeem asks for confirmation.
+	// The viewer bought these cards, some of them for someone else. Redeeming
+	// one of those claims it to the buyer's balance and the intended
+	// recipient can no longer use the code — so foreign cards show the
+	// recipient and Redeem asks for confirmation.
 	$my_mail = strtolower( trim( (string) wp_get_current_user()->user_email ) );
 
 	echo '<h2>' . esc_html__( 'Unclaimed Gift Cards', 'fishotel' ) . '</h2>';
-	echo '<p class="fh-unclaimed-hint">' . esc_html__( "Cards sent to you, or bought by you, that haven't been added to a balance yet. Redeeming a card you bought for someone else adds it to YOUR balance and the recipient can no longer use it.", 'fishotel' ) . '</p>';
+	echo '<p class="fh-unclaimed-hint">' . esc_html__( "Cards you bought that haven't been added to a balance yet. Redeeming a card you bought for someone else adds it to YOUR balance and the recipient can no longer use it.", 'fishotel' ) . '</p>';
 	echo '<table class="woocommerce-orders-table woocommerce-giftcards-table fh-giftcards-unclaimed shop_table shop_table_responsive account-orders-table">';
 	echo '<thead><tr>';
 	echo '<th>' . esc_html__( 'Date', 'fishotel' ) . '</th>';
@@ -197,12 +198,10 @@ add_action( 'woocommerce_gc_before_account_giftcards', function () {
 /**
  * Handle a Redeem-button click: nonce'd GET → WC_GC_Gift_Card::redeem().
  *
- * Runs on template_redirect so the redirect fires before any output. Ownership
- * is enforced here so a guessed/forged gc_id can't claim someone else's card:
- * the current user must be the card's RECIPIENT by email, or its SENDER by
- * email on a card whose purchase order was placed by this very account
- * (fishotel_giftcard_order_owned_by). A sender-email match alone is not
- * enough — that email is free text at purchase time.
+ * Runs on template_redirect so the redirect fires before any output. The
+ * link is for the card's buyer, by the same rule as the listing
+ * (fishotel_giftcard_is_buyer); every other account gets the same answer. A
+ * card received by e-mail is added by its code, in the plugin's own form.
  */
 add_action( 'template_redirect', function () {
 	if ( ! is_user_logged_in() ) {
@@ -232,15 +231,8 @@ add_action( 'template_redirect', function () {
 		exit;
 	}
 
-	// Ownership: recipient by email, or sender by email whose own account
-	// placed the order the card was bought on. Same rule as the listing.
-	$me           = wp_get_current_user();
-	$my_mail      = strtolower( trim( (string) $me->user_email ) );
-	$sender       = strtolower( trim( (string) $gc->get_sender_email() ) );
-	$recip        = strtolower( trim( (string) $gc->get_recipient() ) );
-	$is_recipient = '' !== $my_mail && $recip === $my_mail;
-	$is_buyer     = '' !== $my_mail && $sender === $my_mail && fishotel_giftcard_order_owned_by( $gc, $me->ID );
-	if ( ! $is_recipient && ! $is_buyer ) {
+	$me = wp_get_current_user();
+	if ( ! fishotel_giftcard_is_buyer( $gc, $me ) ) {
 		wp_safe_redirect( add_query_arg( 'fh_gc_error', 'forbidden', $endpoint ) );
 		exit;
 	}
@@ -329,15 +321,38 @@ function fishotel_giftcards_db_table() {
 }
 
 /**
+ * Did this account buy this gift card? The one rule for the Unclaimed list
+ * and for its Redeem link: the card's sender e-mail is the account's e-mail
+ * AND the card was bought on an order placed by this very account. The
+ * card's recipient e-mail plays no part: a card received by e-mail is added
+ * by its code.
+ *
+ * Any doubt (a getter that is not there) returns false.
+ *
+ * @param WC_GC_Gift_Card $gc   Gift card (already instantiated).
+ * @param WP_User         $user Account to test against.
+ * @return bool
+ */
+function fishotel_giftcard_is_buyer( $gc, $user ) {
+	$my_mail = strtolower( trim( (string) $user->user_email ) );
+	if ( '' === $my_mail ) {
+		return false;
+	}
+	try {
+		$sender = strtolower( trim( (string) $gc->get_sender_email() ) );
+	} catch ( \Throwable $e ) {
+		return false;
+	}
+	return $sender === $my_mail && fishotel_giftcard_order_owned_by( $gc, $user->ID );
+}
+
+/**
  * Does this gift card's purchase order belong to the given account?
  *
- * The sender-only entitlement rule: a card the viewer did NOT receive is
- * theirs to list/redeem only when it was bought on an order placed by their
- * account — WC_GC_Gift_Card::get_order_id() → wc_get_order() → customer id.
- * A card whose sender_email merely matches (no order, a guest order, another
- * customer's order, or an order id the plugin can't report) is NOT theirs:
- * sender_email is free text at purchase time, so on its own it would let a
- * shared or spoofed address list and claim somebody else's full code.
+ * One half of the buyer rule (fishotel_giftcard_is_buyer): the card was
+ * bought on an order placed by this account — WC_GC_Gift_Card::get_order_id()
+ * → wc_get_order() → customer id. No order, a guest order, another
+ * customer's order, or an order id the plugin can't report: not theirs.
  *
  * Every plugin touch is guarded; any doubt returns false (excluded).
  *
@@ -376,18 +391,14 @@ function fishotel_giftcard_order_owned_by( $gc, $user_id ) {
 }
 
 /**
- * Gift cards the current user is entitled to claim: they are the RECIPIENT
- * (by email), or the SENDER (by email) on a card whose purchase order was
- * placed by this account (fishotel_giftcard_order_owned_by); and the card is
- * not yet linked to any account, is active, unexpired, and carries a positive
- * balance. A sender-only match with no order, or another customer's order,
- * is excluded — recipient matches are unaffected by that rule.
+ * Gift cards the current user bought (fishotel_giftcard_is_buyer) that are
+ * not yet linked to any account, are active, unexpired, and carry a positive
+ * balance.
  *
- * Candidate IDs are pulled by email from the plugin table (recipient OR
- * sender_email); the ownership rule and final eligibility are decided in PHP
- * on the instantiated card, the latter by WC_GC_Gift_Card::is_usable() so the
- * plugin's own rules (active, not expired, not redeemed, balance > 0) are
- * authoritative.
+ * Candidate IDs are pulled by sender_email from the plugin table; the buyer
+ * rule and final eligibility are decided in PHP on the instantiated card, the
+ * latter by WC_GC_Gift_Card::is_usable() so the plugin's own rules (active,
+ * not expired, not redeemed, balance > 0) are authoritative.
  *
  * @return WC_GC_Gift_Card[]
  */
@@ -401,10 +412,9 @@ function fishotel_giftcards_unclaimed_for_current_user() {
 		return array();
 	}
 
-	$user    = wp_get_current_user();
-	$email   = $user->user_email;
-	$my_mail = strtolower( trim( (string) $email ) );
-	if ( '' === $my_mail ) {
+	$user  = wp_get_current_user();
+	$email = $user->user_email;
+	if ( '' === trim( (string) $email ) ) {
 		return array();
 	}
 
@@ -412,9 +422,8 @@ function fishotel_giftcards_unclaimed_for_current_user() {
 	$ids = $wpdb->get_col(
 		$wpdb->prepare(
 			'SELECT id FROM `' . esc_sql( $table ) . '`'
-			. " WHERE ( recipient = %s OR sender_email = %s )"
+			. ' WHERE sender_email = %s'
 			. " AND ( redeemed_by IS NULL OR redeemed_by = '' OR redeemed_by = '0' )",
-			$email,
 			$email
 		)
 	);
@@ -432,10 +441,7 @@ function fishotel_giftcards_unclaimed_for_current_user() {
 		if ( ! $gc->is_usable() ) {
 			continue;
 		}
-		// Not the recipient → this row got here on sender_email alone, so it
-		// must also be the buyer's own order (see fishotel_giftcard_order_owned_by).
-		$recip = strtolower( trim( (string) $gc->get_recipient() ) );
-		if ( $recip !== $my_mail && ! fishotel_giftcard_order_owned_by( $gc, $user->ID ) ) {
+		if ( ! fishotel_giftcard_is_buyer( $gc, $user ) ) {
 			continue;
 		}
 		$cards[] = $gc;
@@ -455,7 +461,7 @@ function fishotel_giftcard_error_text( $key ) {
 		case 'notfound':
 			return __( 'That gift card could not be found.', 'fishotel' );
 		case 'forbidden':
-			return __( 'You are not the sender or recipient of that gift card.', 'fishotel' );
+			return __( 'That gift card can only be redeemed here by the account that bought it. If you got a card by e-mail, add it with the code in that e-mail.', 'fishotel' );
 		case 'exception':
 			return __( 'That gift card could not be redeemed. It may already be claimed, expired, or empty.', 'fishotel' );
 	}

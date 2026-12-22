@@ -760,49 +760,6 @@ h1, h2, h3, h4, h5 {
   transform: scale(1.04);
 }
 
-.fh-fish-card__status {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  font-family: var(--fh-font);
-  font-size: 9px; /* v1.34.0: a bit bigger (was 7px), the same as the stock tag */
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  padding: 5px 10px;
-}
-
-/* Solid backgrounds (v1.34.0): a tag on a photo reads the same over a
-   light picture and a dark one — the see-through tints of before took the
-   photo's colour. Each text is at least 4.5:1 on its own background
-   (tests/card-tags-contrast-test.php). */
-.fh-fish-card__status--available { background: #101c15; color: var(--fh-green); border: 1px solid rgba(90,170,120,.3); }
-.fh-fish-card__status--qt        { background: #0d1a1f; color: var(--fh-blue);  border: 1px solid rgba(74,157,184,.3); }
-.fh-fish-card__status--reserved  { background: #1f170d; color: var(--fh-amber); border: 1px solid rgba(212,144,58,.3); }
-
-/* Card stock badge — same four states as the PDP .fh-stock-badge
-   (in-stock / low / last / soldout), sized as a pill in the image corner. */
-.fh-fish-card__stock {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  font-family: var(--fh-font);
-  font-size: 9px; /* v1.34.0: a bit bigger (was 7px), owner's ask */
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  padding: 5px 10px;
-  /* Solid (v1.34.0): the same dark green whatever photo is under it. */
-  background: #101c15;
-  color: var(--fh-green);
-  border: 1px solid rgba(90, 170, 120, 0.3);
-}
-/* Red and grey text are lighter than the page's own --fh-red / --fh-text-3
-   so they keep 4.5:1 on their solid backgrounds. */
-.fh-fish-card__stock[data-state="low"]     { background: #1f170d; color: var(--fh-amber); border-color: rgba(212, 144, 58, 0.3); }
-.fh-fish-card__stock[data-state="last"]    { background: #221212; color: #e07b7b;         border-color: rgba(192, 90, 90, 0.3); }
-.fh-fish-card__stock[data-state="soldout"] { background: #151515; color: #a59d92;         border-color: var(--fh-border); }
-
 /* "Shop page display: Both" — the category tiles sit between the hero and
    the product grid, so drop the landing-page min-height woocommerce.css
    gives .fh-shop-categories. */
@@ -811,37 +768,74 @@ h1, h2, h3, h4, h5 {
   padding-bottom: 0;
 }
 
-.fh-fish-card__days {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: rgba(21,21,21,0.88);
-  border: 1px solid var(--fh-border-gold);
-  padding: 6px 10px;
-  text-align: center;
-}
-
-.fh-fish-card__days-num {
-  font-family: var(--fh-serif);
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--fh-gold-lt);
-  line-height: 1;
-  display: block;
-}
-
-.fh-fish-card__days-label {
-  font-size: 6px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: var(--fh-text-3);
-  display: block;
-  margin-top: 2px;
-}
-
 .fh-fish-card__body {
   padding: 16px 18px;
+}
+
+/* The tag line (v1.37.0): one quiet line under the picture, above the name:
+   a dot and the words in the state's colour. Nothing sits on the picture.
+   States: the four of the product page's .fh-stock-badge, and "Arriving
+   Soon" (inc/coming-soon.php). Every card prints the line, tag or no tag,
+   so the names of a row stay level. It is the query container for the two
+   wordings below: its width is the room the words have. */
+.fh-fish-card__tag-line {
+  container-type: inline-size;
+  margin-bottom: 6px;
+  font-size: 9px;
+  line-height: 1.6;
+  min-height: 1.6em; /* the same height with and without a tag */
+}
+/* No card of this grid has a tag: no empty line. A browser without :has()
+   keeps the space. */
+.fh-product-grid:not(:has(.fh-fish-card__tag)) .fh-fish-card__tag-line {
+  display: none;
+}
+
+.fh-fish-card__tag {
+  display: flex;
+  align-items: center;
+  font-family: var(--fh-font);
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  white-space: nowrap; /* the words never break onto a second line */
+  color: var(--fh-green);
+}
+.fh-fish-card__tag::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* At least 4.5:1 on the tile, at rest and hovered
+   (tests/card-tags-contrast-test.php). The red and the blue are lighter than
+   --fh-red / --fh-blue, which are too dark on the hovered tile. */
+.fh-fish-card__tag[data-state="low"]      { color: var(--fh-amber); }
+.fh-fish-card__tag[data-state="last"]     { color: #e58484; }
+.fh-fish-card__tag[data-state="soldout"]  { color: #a59d92; }
+.fh-fish-card__tag[data-state="arriving"] { color: #56a8c2; }
+
+/* One wording shows, the other is display:none (a screen reader reads one).
+   The short one is the default, so a browser without container queries shows
+   that at every width and never wraps. The widest long wording, "In Stock —
+   Ready to Ship", needs 183px with its dot; every tag turns to its long
+   wording at the same width, 21em of the line's 9px = 189px, so a row reads
+   the same way. */
+.fh-fish-card__tag-long {
+  display: none;
+}
+@container (min-width: 21em) {
+  .fh-fish-card__tag-long { display: inline; }
+  .fh-fish-card__tag-short { display: none; }
+}
+/* Very narrow cards: closer letters, "Arriving Soon" then needs 100px. No
+   page is that narrow today (the grid is one across up to 480px, and the
+   smallest line is 164px); it would take two across on a 320px screen. */
+@container (max-width: 13em) {
+  .fh-fish-card__tag { letter-spacing: 0.7px; }
 }
 
 .fh-fish-card__name {

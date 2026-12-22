@@ -556,26 +556,6 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    and the homepage Arrival Notifications CTA.
 ═══════════════════════════════════════ */
 
-/* Card-level badge — small turquoise pill in the top-right of the
-   placard image. Replaces the diagonal red ribbon. */
-.fh-cs-badge {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  background: #0d1a1f; /* solid (v1.34.0): reads the same over any photo */
-  border: 1px solid rgba(74, 157, 184, 0.5);
-  color: var(--fh-blue);
-  font-family: var(--fh-font);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-radius: 2px;
-  z-index: 2;
-  pointer-events: none;
-}
-
 /* Card-level arrival line — sits where price normally lives. Quiet
    gold caps, no border, no background. */
 .fh-cs-arrival-line {
@@ -766,8 +746,8 @@ del .woocommerce-Price-amount { color: var(--fh-text-3); font-size: .85em; }
    the FisHotel Misc plugin may emit inside our wrappers, in case the
    hook-removal scan in inc/coming-soon.php misses a callback. */
 .fh-fish-card-wrap [class*="ribbon"],
-.fh-fish-card-wrap [class*="coming-soon"]:not(.fh-cs-badge):not(.fh-cs-arrival-line),
-.fh-fish-card-wrap [class*="ComingSoon"]:not(.fh-cs-badge):not(.fh-cs-arrival-line),
+.fh-fish-card-wrap [class*="coming-soon"]:not(.fh-cs-arrival-line),
+.fh-fish-card-wrap [class*="ComingSoon"]:not(.fh-cs-arrival-line),
 .fh-fish-card-wrap [class*="cs-countdown"],
 .fh-fish-card-wrap [class*="cs-ribbon"],
 .fh-fish-card-wrap [class*="cs-notify"],

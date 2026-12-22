@@ -1085,9 +1085,10 @@ if (!empty($related_ids)) :
                         <div class="fh-fish-card__image">
                             <?php fishotel_product_thumbnail( $rel_id, 'fishotel-product-card' ); ?>
                             <?php do_action( 'woocommerce_before_shop_loop_item_title' ); ?>
-                            <?php fishotel_cs_render_card_badge( $rel_id ); ?>
                         </div>
                         <div class="fh-fish-card__body">
+                            <?php /* The tag line of the shop card; no stock tag here, only "Arriving Soon". */ ?>
+                            <div class="fh-fish-card__tag-line"><?php fishotel_cs_render_card_badge( $rel_id ); ?></div>
                             <div class="fh-fish-card__name"><?php echo esc_html($rel->get_name()); ?></div>
                             <?php do_action( 'woocommerce_after_shop_loop_item_title' ); ?>
                             <div class="fh-fish-card__latin"><?php echo wp_kses_post($rel->get_short_description()); ?></div>

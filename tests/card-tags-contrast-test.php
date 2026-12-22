@@ -1,12 +1,13 @@
 <?php
 /**
- * Test for the tags on a shop card's photo (v1.34.0, assets/css/main.css
- * and assets/css/woocommerce.css): "In stock — Ready to ship", "Only 3
- * left", "Last one", "Sold out", the older status tags and "Arriving Soon"
- * sit on a SOLID background, so they read the same over a light photo and
- * a dark one: every text at least 4.5:1 against its own background, and
- * the same size and place as before. No browser: the stylesheets are read
- * as text and the colours worked out here (WCAG 2 contrast).
+ * Test for the colours of the tag line on a shop card (v1.37.0,
+ * assets/css/main.css): "In Stock — Ready to Ship", "Only 3 left in stock",
+ * "Last one — Just 1 left", "Sold Out" and "Arriving Soon" stand under the
+ * picture straight on the card's tile, with no box of their own. The tile
+ * is a white tint over the page's grey, stronger while the mouse is on the
+ * card; every tag must be at least 4.5:1 on both. No browser: the
+ * stylesheet is read as text and the colours worked out here (WCAG 2
+ * contrast). Until 1.36.2 the tags sat on the picture in solid boxes.
  *
  *   php tests/card-tags-contrast-test.php
  *
@@ -30,7 +31,6 @@ function check( $label, $ok, $detail = '' ) {
 
 $root = dirname( __DIR__ );
 $main = file_get_contents( $root . '/assets/css/main.css' );
-$woo  = file_get_contents( $root . '/assets/css/woocommerce.css' );
 
 /** Declarations of every rule whose selector list holds exactly $selector, outside @media, later ones winning. */
 function decls( $css, $selector ) {
@@ -83,42 +83,47 @@ function ratio( $a, $b ) {
 	return ( max( $l1, $l2 ) + 0.05 ) / ( min( $l1, $l2 ) + 0.05 );
 }
 
-$base = decls( $main, '.fh-fish-card__stock' );
-$tags = [
-	'In stock (.fh-fish-card__stock)'     => [ $main, '.fh-fish-card__stock' ],
-	'Only N left (data-state="low")'      => [ $main, '.fh-fish-card__stock[data-state="low"]' ],
-	'Last one (data-state="last")'        => [ $main, '.fh-fish-card__stock[data-state="last"]' ],
-	'Sold out (data-state="soldout")'     => [ $main, '.fh-fish-card__stock[data-state="soldout"]' ],
-	'status tag: available'               => [ $main, '.fh-fish-card__status--available' ],
-	'status tag: in quarantine'           => [ $main, '.fh-fish-card__status--qt' ],
-	'status tag: reserved'                => [ $main, '.fh-fish-card__status--reserved' ],
-	'Arriving Soon (.fh-cs-badge)'        => [ $woo, '.fh-cs-badge' ],
-];
-foreach ( $tags as $label => $t ) {
-	echo "$label\n";
-	$d = decls( $t[0], $t[1] );
-	if ( 0 === strpos( $t[1], '.fh-fish-card__stock[' ) ) {
-		$d = array_merge( $base, $d );
-	}
-	$bg = isset( $d['background'] ) ? $d['background'] : ( isset( $d['background-color'] ) ? $d['background-color'] : '' );
-	$fg = isset( $d['color'] ) ? $d['color'] : '';
-	$b  = rgba( $bg, $vars );
-	$f  = rgba( $fg, $vars );
-	check( 'a background colour is set', null !== $b, $bg );
-	check( 'the background is solid (no see-through)', null !== $b && $b[3] >= 1.0, $bg );
-	check( 'the text colour is solid', null !== $f && $f[3] >= 1.0, $fg );
-	if ( $b && $f ) {
-		$r = ratio( $f, $b );
-		check( sprintf( 'text contrast %.2f:1 is at least 4.5:1', $r ), $r >= 4.5 );
-	}
+/** A see-through colour laid over a solid one, in whole steps as a screen paints it. */
+function over( $top, $under ) {
+	$out = [];
+	for ( $i = 0; $i < 3; $i++ ) $out[] = (int) round( $top[ $i ] * $top[3] + $under[ $i ] * ( 1 - $top[3] ) );
+	$out[] = 1.0;
+	return $out;
 }
 
-echo "same size and place\n";
-check( 'stock tag: 9px (a bit bigger than the 7px of before), bottom 10px, left 10px, padding 5px 10px', '9px' === ( $base['font-size'] ?? '' ) && '10px' === ( $base['bottom'] ?? '' ) && '10px' === ( $base['left'] ?? '' ) && '5px 10px' === ( $base['padding'] ?? '' ) && 'absolute' === ( $base['position'] ?? '' ) );
-$cs = decls( $woo, '.fh-cs-badge' );
-check( 'Arriving Soon: 11px, top 12px, right 12px, padding 4px 10px', '11px' === ( $cs['font-size'] ?? '' ) && '12px' === ( $cs['top'] ?? '' ) && '12px' === ( $cs['right'] ?? '' ) && '4px 10px' === ( $cs['padding'] ?? '' ) );
-$st = decls( $main, '.fh-fish-card__status' );
-check( 'status tags: 9px like the stock tag, bottom 10px, left 10px', '9px' === ( $st['font-size'] ?? '' ) && '10px' === ( $st['bottom'] ?? '' ) && '10px' === ( $st['left'] ?? '' ) );
+echo "the tile\n";
+$page  = rgba( 'var(--fh-bg)', $vars );
+$tiles = [];
+foreach ( [ 'at rest' => '.fh-fish-card', 'under the mouse' => '.fh-fish-card:hover' ] as $when => $sel ) {
+	$d    = decls( $main, $sel );
+	$tint = rgba( isset( $d['background'] ) ? $d['background'] : '', $vars );
+	check( "$when: a tint over the page grey", null !== $tint && null !== $page );
+	if ( $tint && $page ) $tiles[ $when ] = over( $tint, $page );
+}
+check( 'at rest #2a2a2a, under the mouse #323232', [ 'at rest' => [ 42, 42, 42, 1.0 ], 'under the mouse' => [ 50, 50, 50, 1.0 ] ] === $tiles, json_encode( $tiles ) );
+
+$base = decls( $main, '.fh-fish-card__tag' );
+$tags = [
+	'In stock'      => '.fh-fish-card__tag',
+	'Only N left'   => '.fh-fish-card__tag[data-state="low"]',
+	'Last one'      => '.fh-fish-card__tag[data-state="last"]',
+	'Sold out'      => '.fh-fish-card__tag[data-state="soldout"]',
+	'Arriving Soon' => '.fh-fish-card__tag[data-state="arriving"]',
+];
+$seen = [];
+foreach ( $tags as $label => $sel ) {
+	echo "$label\n";
+	$own = decls( $main, $sel );
+	$d   = array_merge( $base, $own );
+	$f   = rgba( isset( $own['color'] ) ? $own['color'] : '', $vars );
+	check( 'a solid colour of its own', null !== $f && $f[3] >= 1.0 && ! in_array( $f, $seen, true ) );
+	$seen[] = $f;
+	check( 'no box, no background, no border, not laid over anything', ! array_intersect( [ 'background', 'background-color', 'border', 'box-shadow', 'padding', 'position' ], array_keys( $d ) ), implode( ', ', array_keys( $d ) ) );
+	foreach ( $tiles as $when => $tile ) {
+		$r = $f ? ratio( $f, $tile ) : 0;
+		check( sprintf( '%s: %.2f:1 is at least 4.5:1', $when, $r ), $r >= 4.5 );
+	}
+}
 
 echo $failures ? "\n$failures FAILED\n" : "\nall passed\n";
 exit( $failures ? 1 : 0 );

@@ -72,6 +72,45 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### The stock tag is a line under the picture (v1.37.0)
+Files: `template-parts/product/fish-card.php`, `woocommerce/single-product.php` (related products),
+`inc/template-functions.php` (`fishotel_stock_badge_label()`), `inc/coming-soon.php` (`fishotel_cs_render_card_badge()`),
+`assets/css/main.css` (`.fh-fish-card__tag-line`, `.fh-fish-card__tag`), `assets/css/woocommerce.css`.
+Tests: `php tests/card-tag-line-test.php`, `php tests/card-tags-contrast-test.php`.
+
+- **What a visitor sees.** Nothing sits on a product's picture any more. "In Stock — Ready to Ship", "Only 3 left in
+  stock", "Last one — Just 1 left", "Sold Out" and "Arriving Soon" are one quiet line right under the picture, above
+  the name: a small dot and the words in small capitals, green, amber, soft red, grey or blue. The same on the shop
+  and category pages, the front page's "Available Now", search, Load More, and the related products of a product page
+  (which show "Arriving Soon" only, as before). When there is a tag, and which one, has not changed.
+- **The words stay on one line.** A narrow card shows fewer words: "Ready to ship", "Only 3 left", "Last one", "Sold
+  out". Both wordings are in the page and exactly one is shown; the other is `display: none`, so a screen reader reads
+  one. The line itself is a CSS container: the long words show from 21em (189px) of room; the widest needs 183px. All
+  tags change at the same width, so a row reads the same way. On a phone up to 480px wide the grid is one card across
+  and the long words fit; the short ones show in narrow windows just above 480px and, on the front page and search,
+  just above 768px. A browser without container queries shows the short words at every width.
+- **Names line up.** Every card prints the line, tag or no tag, so a card without one keeps the space. When no card of
+  a grid has a tag the line goes away (`:has()`; a browser without it keeps the space).
+- **Colours.** At least 4.5:1 on the card's tile, at rest and under the mouse: green 5.1 / 4.5, amber 5.4 / 4.8, red
+  5.4 / 4.9, grey 5.4 / 4.8, blue 5.3 / 4.8. Red (`#e58484`) and blue (`#56a8c2`) are a little lighter than before.
+- **The words come from one place.** `fishotel_stock_badge_label()` gives `short` beside `state` and `text`; those two
+  are unchanged, and the product page's own badge and `assets/js/main.js` still use `text`.
+- Removed with it: the styles of the tags on the picture (`.fh-fish-card__stock`, `.fh-cs-badge`) and of two older ones
+  nothing printed any more (`.fh-fish-card__status`, `.fh-fish-card__days`).
+
+### My Account → Gift Cards: the cards you bought, and adding one by its code (v1.37.0)
+Files: `inc/giftcards-account.php` (`fishotel_giftcard_is_buyer()`), `woocommerce/myaccount/giftcards.php`,
+`inc/gift-card-checkout.php` (`fishotel_giftcard_code_tail()`), `assets/css/my-account.css`. Tests:
+`php tests/giftcards-account-test.php`, `php tests/gift-card-notes-test.php`.
+
+- **"Unclaimed Gift Cards"** lists the cards this account bought that nobody has added to a balance yet: the card's
+  sender e-mail is the account's e-mail and the card's order was placed by the account. Each row has the full code,
+  "Sent to …" and Redeem, as before. The Redeem link follows the same rule.
+- **A card received by e-mail is added by its code**, in the "Redeem a Gift Card" form on the same page. The form says
+  so: `Got a gift card by e-mail? Enter the code from that e-mail here and press Redeem.` Every account sees that line.
+- **Staff notes and logs** name a gift card by the last four characters of its code (`…WXYZ`). The customer's own Gift
+  Cards page shows codes in full.
+
 ### A shipping cost that waits for its tracking number (v1.36.2 — needs ShipTracker 1.10.2)
 Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php` (`waiting_supported()`, `waiting_cost()`,
 `render_waiting_cost()`, `render_waiting_use()`), `inc/order-fulfillment/templates/shipments-metabox.php`,
@@ -595,7 +634,7 @@ but parked behind a gate of its own, off, until it can be true for each customer
   deleted), else the Selling Price the FisHotel Batch plugin keeps on the product
   (`_fishotel_selling_price`, read only: Batch keeps it when Regular price is emptied). The regular
   price is shown, not a sale price. Orders are never read. The product page is unchanged.
-- **Solid tags on card photos.** "In stock — Ready to ship", "Only 3 left", "Last one", "Sold out",
+- **Solid tags on card photos** (until 1.37.0, which moved the tags under the picture). "In stock — Ready to ship", "Only 3 left", "Last one", "Sold out",
   the older status tags and "Arriving Soon" now sit on a solid dark background instead of a
   see-through tint, so they read the same over a light photo and a dark one. Each text is at least
   4.5:1 (green 6.2:1, amber 6.6:1, red 6.3:1, grey 6.8:1, Arriving Soon 5.8:1); the red and grey
@@ -1350,7 +1389,7 @@ out normally. Since v1.25.0 the resulting order shows the fish, not the invoice:
   has no fish lines, a fish line has no price, or the lines (fish qty × price plus credits) do not
   add up to the line subtotal within a cent (so an invoice sold at a sale price, whose lines add
   up to the regular price, stays one line). The line then carries a visible "Includes" meta with
-  the fish list and a hidden line snapshot. Either way the order gets a note: `Invoice jpreef
+  the fish list and a hidden line snapshot. Either way the order gets a note: `Invoice reefkeeper_example
   Invoice (7/3/26) (#123) itemised into 2 fish lines and 1 credit.` or `Invoice … kept as one
   line: <reason>.`
 - **Paid orders stay in Processing:** WooCommerce would auto-complete a paid order whose lines have

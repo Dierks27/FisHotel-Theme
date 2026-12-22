@@ -83,7 +83,7 @@ Files: `inc/giftcards-account.php` (`fishotel_giftcard_is_buyer()`), `woocommerc
 - **A card received by e-mail is added by its code**, in the "Redeem a Gift Card" form on the same page. The form says
   so: `Got a gift card by e-mail? Enter the code from that e-mail here and press Redeem.` Every account sees that line.
 - **Staff notes and logs** name a gift card by the last four characters of its code (`…WXYZ`). The customer's own Gift
-  Cards page shows codes in full. Notes and log lines written before 1.36.3 stay as they were written.
+  Cards page shows codes in full.
 
 ### A shipping cost that waits for its tracking number (v1.36.2 — needs ShipTracker 1.10.2)
 Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php` (`waiting_supported()`, `waiting_cost()`,

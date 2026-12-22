@@ -1028,6 +1028,11 @@ body.woocommerce-account { background: var(--fha-bg); }
 	font-size: 0.9rem;
 	margin: 0;
 }
+/* Room between the code field and the next heading: the 32px this page's
+   section blocks use. */
+.fh-account-plugin-wrap .woocommerce-MyAccount-Giftcards-form {
+	margin-bottom: 32px;
+}
 .fh-flash {
 	padding: 0.75rem 1rem;
 	margin: 0 0 1rem;

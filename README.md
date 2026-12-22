@@ -1350,7 +1350,7 @@ out normally. Since v1.25.0 the resulting order shows the fish, not the invoice:
   has no fish lines, a fish line has no price, or the lines (fish qty × price plus credits) do not
   add up to the line subtotal within a cent (so an invoice sold at a sale price, whose lines add
   up to the regular price, stays one line). The line then carries a visible "Includes" meta with
-  the fish list and a hidden line snapshot. Either way the order gets a note: `Invoice jpreef
+  the fish list and a hidden line snapshot. Either way the order gets a note: `Invoice reefkeeper_example
   Invoice (7/3/26) (#123) itemised into 2 fish lines and 1 credit.` or `Invoice … kept as one
   line: <reason>.`
 - **Paid orders stay in Processing:** WooCommerce would auto-complete a paid order whose lines have

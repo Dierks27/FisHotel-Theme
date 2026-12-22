@@ -46,6 +46,20 @@ function fishotel_gc_capture_tolerance( $order = null ) {
 }
 
 /**
+ * How staff notes, logs and e-mails to staff name a gift card: "…" and the
+ * last four characters of its code (v1.36.3). A code of four characters or
+ * fewer gives "…" alone. The whole code stays on the customer's own Gift
+ * Cards page (inc/giftcards-account.php).
+ *
+ * @param string $code Raw gift card code.
+ * @return string Plain text; escape it where it goes into HTML.
+ */
+function fishotel_giftcard_code_tail( $code ) {
+	$code = trim( (string) $code );
+	return '…' . ( strlen( $code ) > 4 ? substr( $code, -4 ) : '' );
+}
+
+/**
  * Normalise a PPCP fee-breakdown value to a float.
  *
  * PPCP has stored these as plain floats, as `['currency_code'=>…,'value'=>…]`
@@ -315,10 +329,10 @@ function fishotel_gc_restore_on_payment_failure( $order_id, $old_status, $new_st
 		}
 		if ( $gc->credit( $amt, $order, true ) ) {
 			$order->add_order_note( sprintf(
-				/* translators: 1: amount, 2: gift card code, 3: old status, 4: new status */
+				/* translators: 1: amount, 2: end of the gift card code, 3: old status, 4: new status */
 				__( 'FisHotel safeguard: reversed $%1$s debit on gift card %2$s (order transitioned %3$s → %4$s without payment).', 'fishotel' ),
 				number_format_i18n( $amt, 2 ),
-				$gc->get_code(),
+				fishotel_giftcard_code_tail( $gc->get_code() ),
 				$old_status,
 				$new_status
 			) );
@@ -329,7 +343,7 @@ function fishotel_gc_restore_on_payment_failure( $order_id, $old_status, $new_st
 					$order_id,
 					$old_status,
 					$new_status,
-					$gc->get_code()
+					fishotel_giftcard_code_tail( $gc->get_code() )
 				), $context );
 			}
 		}

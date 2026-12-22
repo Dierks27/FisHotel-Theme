@@ -72,6 +72,19 @@ Composer step, so dompdf (used for the EA packing-slip PDF) has to ship in the r
 
 ## ★ FisHotel Custom Features
 
+### My Account → Gift Cards: the cards you bought, and adding one by its code (v1.36.3)
+Files: `inc/giftcards-account.php` (`fishotel_giftcard_is_buyer()`), `woocommerce/myaccount/giftcards.php`,
+`inc/gift-card-checkout.php` (`fishotel_giftcard_code_tail()`), `assets/css/my-account.css`. Tests:
+`php tests/giftcards-account-test.php`, `php tests/gift-card-notes-test.php`.
+
+- **"Unclaimed Gift Cards"** lists the cards this account bought that nobody has added to a balance yet: the card's
+  sender e-mail is the account's e-mail and the card's order was placed by the account. Each row has the full code,
+  "Sent to …" and Redeem, as before. The Redeem link follows the same rule.
+- **A card received by e-mail is added by its code**, in the "Redeem a Gift Card" form on the same page. The form says
+  so: `Got a gift card by e-mail? Enter the code from that e-mail here and press Redeem.` Every account sees that line.
+- **Staff notes and logs** name a gift card by the last four characters of its code (`…WXYZ`). The customer's own Gift
+  Cards page shows codes in full. Notes and log lines written before 1.36.3 stay as they were written.
+
 ### A shipping cost that waits for its tracking number (v1.36.2 — needs ShipTracker 1.10.2)
 Files: `inc/order-fulfillment/class-fishotel-shipments-metabox.php` (`waiting_supported()`, `waiting_cost()`,
 `render_waiting_cost()`, `render_waiting_use()`), `inc/order-fulfillment/templates/shipments-metabox.php`,
